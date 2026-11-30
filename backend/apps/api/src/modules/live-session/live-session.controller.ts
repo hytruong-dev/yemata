@@ -1,18 +1,42 @@
 import { Body, Controller, Delete, Get, Post } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiBody,
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import { UpsertLiveSessionDto, UpsertLiveSessionSchema } from '@zomate/shared';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import {
+  ApiErrorResponseDto,
+  DeactivateLiveSessionResponseDto,
+  ExtendLiveSessionResponseDto,
+  GetLiveSessionResponseDto,
+  UpsertLiveSessionResponseDto,
+  UpsertLiveSessionSwaggerDto,
+} from '../../common/swagger';
 import { LiveSessionService } from './live-session.service';
 
 @ApiTags('Live Session (Chế độ Lên Đèn)')
 @ApiBearerAuth()
+@ApiCookieAuth('access_token')
+@ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Thiếu hoặc sai JWT Access Token' })
+@ApiForbiddenResponse({ type: ApiErrorResponseDto, description: 'Chưa xác minh đủ 18 tuổi' })
 @Controller('sessions/live')
 export class LiveSessionController {
   constructor(private readonly liveSessionService: LiveSessionService) {}
 
   @Get()
   @ApiOperation({ summary: 'Xem trạng thái Lên Đèn hiện tại của bản thân (FR-03)' })
+  @ApiOkResponse({ type: GetLiveSessionResponseDto, description: 'Trạng thái phiên Lên Đèn (isActive + session nếu đang bật)' })
   getMyLiveSession(@CurrentUser() user: AuthUserPayload) {
     return this.liveSessionService.getActiveSession(user.sub);
   }
@@ -20,6 +44,14 @@ export class LiveSessionController {
   @Post()
   @ApiOperation({
     summary: 'Bật / Cập nhật phiên Lên Đèn (Redis GEO + Location Fuzzing + BullMQ TTL 6h)',
+    description:
+      'Tạo/cập nhật trạng thái Lên Đèn. Hệ thống tự làm mờ tọa độ (200-400m) thành `radarLocation`, lưu vào Redis GEO và tự động tắt sau 6h (hoặc 03:00 sáng).',
+  })
+  @ApiBody({ type: UpsertLiveSessionSwaggerDto })
+  @ApiCreatedResponse({ type: UpsertLiveSessionResponseDto, description: 'Đã bật/cập nhật Lên Đèn thành công' })
+  @ApiBadRequestResponse({
+    type: ApiErrorResponseDto,
+    description: 'statusQuote vi phạm bộ lọc kiểm duyệt (chứa SĐT/link) hoặc tọa độ sai',
   })
   upsertLiveSession(
     @CurrentUser() user: AuthUserPayload,
@@ -30,14 +62,16 @@ export class LiveSessionController {
 
   @Post('extend')
   @ApiOperation({ summary: 'Gia hạn phiên Lên Đèn thêm 2 giờ (BR-03.2)' })
+  @ApiCreatedResponse({ type: ExtendLiveSessionResponseDto, description: 'Gia hạn thành công' })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto, description: 'Không có phiên Lên Đèn nào đang bật' })
   extendLiveSession(@CurrentUser() user: AuthUserPayload) {
     return this.liveSessionService.extendLiveSession(user.sub);
   }
 
   @Delete()
   @ApiOperation({ summary: 'Tắt trạng thái Lên Đèn thủ công (giữ nguyên các Match đã tạo)' })
+  @ApiOkResponse({ type: DeactivateLiveSessionResponseDto, description: 'Đã tắt Lên Đèn' })
   deactivateLiveSession(@CurrentUser() user: AuthUserPayload) {
     return this.liveSessionService.deactivateLiveSession(user.sub);
   }
 }
-

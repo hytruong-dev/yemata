@@ -277,7 +277,7 @@ export class SafetyService {
         `UPDATE matches SET meetup_status = 'reviewed', updated_at = NOW() WHERE id = $1`,
         [matchId],
       );
-    } else if (!dto.didMeet || dto.negativeFlag === 'no_show') {
+    } else {
       trustUpdate = await this.trustScoreService.applyDelta(
         revieweeId,
         -ZOMATE_CONSTANTS.NO_SHOW_PENALTY,

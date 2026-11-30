@@ -1,5 +1,16 @@
-import { Body, Controller, Get, Post, Res } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, Post, Req, Res } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiBody,
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import {
   GoogleAuthDto,
   GoogleAuthSchema,
@@ -12,10 +23,25 @@ import {
   VerifyAgeKycDto,
   VerifyAgeKycSchema,
 } from '@zomate/shared';
-import { FastifyReply } from 'fastify';
+import { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public, SkipAgeCheck } from '../../common/decorators/public.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import {
+  ApiErrorResponseDto,
+  AuthTokensResponseDto,
+  GoogleAuthSwaggerDto,
+  KycChallengeResponseDto,
+  LogoutResponseDto,
+  LogoutSwaggerDto,
+  OtpRequestResponseDto,
+  OtpRequestSwaggerDto,
+  OtpVerifySwaggerDto,
+  RefreshTokenSwaggerDto,
+  RefreshTokensResponseDto,
+  VerifyAgeKycResponseDto,
+  VerifyAgeKycSwaggerDto,
+} from '../../common/swagger';
 import { AuthService } from './auth.service';
 
 @ApiTags('Auth & 18+ KYC')
@@ -25,14 +51,34 @@ export class AuthController {
 
   @Public()
   @Post('otp/request')
-  @ApiOperation({ summary: 'Gửi mã OTP đăng nhập qua số điện thoại (FR-01)' })
+  @ApiOperation({
+    summary: 'Gửi mã OTP đăng nhập qua số điện thoại (FR-01)',
+    description:
+      'Gửi mã OTP 6 chữ số tới SĐT Việt Nam (hiệu lực 5 phút). Trong môi trường dev sẽ trả về thêm trường `devOtp` để tiện test.',
+  })
+  @ApiBody({ type: OtpRequestSwaggerDto })
+  @ApiCreatedResponse({ type: OtpRequestResponseDto, description: 'Đã tạo và gửi mã OTP thành công' })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'SĐT Việt Nam không hợp lệ' })
+  @ApiForbiddenResponse({
+    type: ApiErrorResponseDto,
+    description: 'SĐT bị chặn 24h do chưa đủ 18 tuổi (AUTH_UNDERAGE_BLOCKED)',
+  })
   requestOtp(@Body(new ZodValidationPipe(OtpRequestSchema)) dto: OtpRequestDto) {
     return this.authService.requestOtp(dto);
   }
 
   @Public()
   @Post('otp/verify')
-  @ApiOperation({ summary: 'Xác thực mã OTP và cấp JWT + HttpOnly Cookie (FR-01)' })
+  @ApiOperation({
+    summary: 'Xác thực mã OTP và cấp JWT + HttpOnly Cookie (FR-01)',
+    description:
+      'Xác thực OTP 6 chữ số, tự động tạo user nếu là người mới và cấp cặp accessToken (15m) + refreshToken (7d). Nếu `requiresAgeVerification = true`, Frontend cần điều hướng sang bước xác nhận 18+.',
+  })
+  @ApiBody({ type: OtpVerifySwaggerDto })
+  @ApiCreatedResponse({ type: AuthTokensResponseDto, description: 'Đăng nhập OTP thành công' })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'Payload không hợp lệ' })
+  @ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Mã OTP sai hoặc đã hết hạn' })
+  @ApiForbiddenResponse({ type: ApiErrorResponseDto, description: 'Tài khoản bị khóa vĩnh viễn' })
   async verifyOtp(
     @Body(new ZodValidationPipe(OtpVerifySchema)) dto: OtpVerifyDto,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -45,6 +91,10 @@ export class AuthController {
   @Public()
   @Post('google')
   @ApiOperation({ summary: 'Đăng nhập nhanh qua Google OAuth (FR-01)' })
+  @ApiBody({ type: GoogleAuthSwaggerDto })
+  @ApiCreatedResponse({ type: AuthTokensResponseDto, description: 'Đăng nhập Google thành công' })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'idToken không hợp lệ' })
+  @ApiForbiddenResponse({ type: ApiErrorResponseDto, description: 'Tài khoản bị khóa vĩnh viễn' })
   async googleLogin(
     @Body(new ZodValidationPipe(GoogleAuthSchema)) dto: GoogleAuthDto,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -57,6 +107,9 @@ export class AuthController {
   @Public()
   @Post('refresh')
   @ApiOperation({ summary: 'Làm mới Access Token bằng Refresh Token xoay vòng' })
+  @ApiBody({ type: RefreshTokenSwaggerDto })
+  @ApiCreatedResponse({ type: RefreshTokensResponseDto, description: 'Cấp lại cặp token mới thành công' })
+  @ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Refresh token hết hạn hoặc đã bị thu hồi' })
   async refresh(
     @Body(new ZodValidationPipe(RefreshTokenSchema)) dto: RefreshTokenDto,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -67,17 +120,29 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
   @SkipAgeCheck()
   @Get('kyc-challenge')
   @ApiOperation({ summary: 'Lấy cử chỉ ngẫu nhiên cho Selfie KYC (BR-01.3)' })
+  @ApiOkResponse({ type: KycChallengeResponseDto, description: 'Trả về cử chỉ ngẫu nhiên và hướng dẫn' })
+  @ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Chưa đăng nhập' })
   getKycChallenge() {
     return this.authService.getKycChallenge();
   }
 
   @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
   @SkipAgeCheck()
   @Post('verify-age-kyc')
-  @ApiOperation({ summary: 'Xác nhận đủ 18 tuổi, đồng ý Nghị định 13 & tải ảnh Selfie KYC (FR-01)' })
+  @ApiOperation({
+    summary: 'Xác nhận đủ 18 tuổi, đồng ý Nghị định 13 & tải ảnh Selfie KYC (FR-01)',
+    description:
+      'Nếu dưới 18 tuổi sẽ bị chặn 24h. Nếu có `kycSelfieUrl` + `kycConsent = true` sẽ được cấp tích xanh KYC và cộng +15 Trust Score.',
+  })
+  @ApiBody({ type: VerifyAgeKycSwaggerDto })
+  @ApiCreatedResponse({ type: VerifyAgeKycResponseDto, description: 'Xác nhận tuổi & KYC thành công, trả về JWT mới' })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'Thiếu gpsConsent hoặc sai định dạng birthDate' })
+  @ApiForbiddenResponse({ type: ApiErrorResponseDto, description: 'Người dùng chưa đủ 18 tuổi' })
   async verifyAgeKyc(
     @CurrentUser() user: AuthUserPayload,
     @Body(new ZodValidationPipe(VerifyAgeKycSchema)) dto: VerifyAgeKycDto,
@@ -89,16 +154,21 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
   @SkipAgeCheck()
   @Post('logout')
   @ApiOperation({ summary: 'Đăng xuất và thu hồi Refresh Token' })
+  @ApiBody({ type: LogoutSwaggerDto, required: false })
+  @ApiCreatedResponse({ type: LogoutResponseDto, description: 'Đăng xuất thành công' })
   async logout(
-    @Body() body: { refreshToken?: string },
+    @Body() body: { refreshToken?: string } | undefined,
+    @Req() req: FastifyRequest & { cookies?: Record<string, string> },
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
+    const tokenToRevoke = body?.refreshToken ?? req.cookies?.refresh_token;
     reply.clearCookie('access_token', { path: '/' });
-    reply.clearCookie('refresh_token', { path: '/' });
-    return this.authService.logout(body?.refreshToken);
+    reply.clearCookie('refresh_token', { path: '/api/auth' });
+    return this.authService.logout(tokenToRevoke);
   }
 
   private setAuthCookies(reply: FastifyReply, accessToken: string, refreshToken: string) {
@@ -119,4 +189,3 @@ export class AuthController {
     });
   }
 }
-

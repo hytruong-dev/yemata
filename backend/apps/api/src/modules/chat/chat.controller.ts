@@ -1,5 +1,19 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiBody,
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import {
   BillSplitDto,
   BillSplitSchema,
@@ -10,16 +24,31 @@ import {
 } from '@zomate/shared';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import {
+  ApiErrorResponseDto,
+  BillSplitResponseDto,
+  BillSplitSwaggerDto,
+  ChatMessageDto,
+  ConfirmVenueResponseDto,
+  ConfirmVenueSwaggerDto,
+  GetMessagesResponseDto,
+  MatchListItemDto,
+  SendMessageSwaggerDto,
+} from '../../common/swagger';
 import { ChatService } from './chat.service';
 
 @ApiTags('Matches, Realtime Chat & VietQR Bill Split')
 @ApiBearerAuth()
+@ApiCookieAuth('access_token')
+@ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Thiếu hoặc sai JWT Access Token' })
+@ApiForbiddenResponse({ type: ApiErrorResponseDto, description: 'Chưa xác minh đủ 18 tuổi hoặc không thuộc phòng chat/kèo' })
 @Controller()
 export class ChatController {
   constructor(private readonly chatService: ChatService) {}
 
   @Get('matches')
   @ApiOperation({ summary: 'Danh sách kèo Match 1-1 của người dùng' })
+  @ApiOkResponse({ type: [MatchListItemDto], description: 'Danh sách kèo Match 1-1 kèm thông tin đối phương & quán' })
   listMatches(@CurrentUser() user: AuthUserPayload) {
     return this.chatService.listMyMatches(user.sub);
   }
@@ -27,7 +56,14 @@ export class ChatController {
   @Patch('matches/:id/confirm-venue')
   @ApiOperation({
     summary: 'Đề xuất / Chốt quán điểm giữa & thời gian gặp mặt (FR-07 BR-07.3)',
+    description:
+      'Người đầu tiên gọi sẽ chuyển kèo sang `proposed` và gửi thẻ đề xuất vào chat. Khi người còn lại xác nhận cùng quán, trạng thái chuyển sang `confirmed` (`bothConfirmed: true`).',
   })
+  @ApiParam({ name: 'id', format: 'uuid', description: 'UUID của kèo Match' })
+  @ApiBody({ type: ConfirmVenueSwaggerDto })
+  @ApiOkResponse({ type: ConfirmVenueResponseDto, description: 'Trạng thái chốt quán điểm giữa' })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto, description: 'Không tìm thấy kèo Match hoặc quán' })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'Quán nằm trong danh sách đen (VENUE_BLACKLISTED) hoặc kèo đã kết thúc' })
   confirmVenue(
     @Param('id', new ParseUUIDPipe()) matchId: string,
     @CurrentUser() user: AuthUserPayload,
@@ -38,6 +74,10 @@ export class ChatController {
 
   @Get('conversations/:id/messages')
   @ApiOperation({ summary: 'Tải lịch sử tin nhắn phòng Match hoặc Group Table (FR-08)' })
+  @ApiParam({ name: 'id', format: 'uuid', description: 'UUID của Match (khi roomType=match) hoặc GroupTable (khi roomType=table)' })
+  @ApiQuery({ name: 'roomType', required: false, enum: ['match', 'table'], example: 'match', description: 'Loại phòng chat' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 50, description: 'Số lượng tin nhắn gần nhất (1 - 100)' })
+  @ApiOkResponse({ type: GetMessagesResponseDto, description: 'Danh sách tin nhắn + quickReplies gợi ý sẵn' })
   getMessages(
     @Param('id', new ParseUUIDPipe()) roomId: string,
     @CurrentUser() user: AuthUserPayload,
@@ -55,6 +95,10 @@ export class ChatController {
 
   @Post('conversations/:id/messages')
   @ApiOperation({ summary: 'Gửi tin nhắn văn bản / ảnh / đề xuất vào khung chat (FR-08)' })
+  @ApiParam({ name: 'id', format: 'uuid', description: 'UUID phòng chat (Match ID hoặc Table ID)' })
+  @ApiBody({ type: SendMessageSwaggerDto })
+  @ApiCreatedResponse({ type: ChatMessageDto, description: 'Tin nhắn đã lưu và phát realtime qua Socket.IO' })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'Nội dung tin nhắn không hợp lệ' })
   sendMessage(
     @Param('id', new ParseUUIDPipe()) roomId: string,
     @CurrentUser() user: AuthUserPayload,
@@ -68,6 +112,10 @@ export class ChatController {
     summary:
       'Máy tính chia bill Campuchia (làm tròn lên 1.000đ) + tạo thẻ VietQR gửi vào chat (FR-08 BR-08.2)',
   })
+  @ApiParam({ name: 'id', format: 'uuid', description: 'UUID phòng chat (Match ID hoặc Table ID)' })
+  @ApiBody({ type: BillSplitSwaggerDto })
+  @ApiCreatedResponse({ type: BillSplitResponseDto, description: 'Thẻ chia bill VietQR đã được tạo & gửi vào phòng chat' })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'Số tiền, số người hoặc số tài khoản không hợp lệ' })
   createBillSplit(
     @Param('id', new ParseUUIDPipe()) roomId: string,
     @CurrentUser() user: AuthUserPayload,

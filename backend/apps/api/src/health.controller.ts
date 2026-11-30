@@ -1,8 +1,9 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { ZOMATE_CONSTANTS } from '@zomate/shared';
 import { Public } from './common/decorators/public.decorator';
+import { LivenessResponseDto, ReadinessResponseDto } from './common/swagger';
 import { DatabaseService } from './infrastructure/database/database.service';
 import { RedisService } from './infrastructure/redis/redis.service';
 
@@ -17,7 +18,8 @@ export class HealthController {
 
   @Public()
   @Get('health')
-  @ApiOperation({ summary: 'Liveness probe (nestjs-production: không chạm DB)' })
+  @ApiOperation({ summary: 'Liveness probe (không chạm DB)' })
+  @ApiOkResponse({ type: LivenessResponseDto, description: 'API process đang hoạt động' })
   liveness() {
     return {
       status: 'ok',
@@ -30,6 +32,11 @@ export class HealthController {
   @Public()
   @Get('ready')
   @ApiOperation({ summary: 'Readiness probe — kiểm tra PostgreSQL PostGIS & Redis' })
+  @ApiOkResponse({ type: ReadinessResponseDto, description: 'Tất cả hạ tầng DB & Redis sẵn sàng' })
+  @ApiServiceUnavailableResponse({
+    type: ReadinessResponseDto,
+    description: 'PostgreSQL hoặc Redis đang mất kết nối (degraded)',
+  })
   async readiness() {
     const [postgresOk, redisOk] = await Promise.all([
       this.db.healthCheck(),

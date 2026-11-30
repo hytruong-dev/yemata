@@ -63,7 +63,28 @@ export class ChatService {
        LIMIT 50`,
       [userId],
     );
-    return res.rows;
+    return res.rows.map((row) => ({
+      ...row,
+      meetupStatus: row.meetup_status,
+      scheduledTime: row.scheduled_time,
+      confirmedByA: row.confirmed_by_a,
+      confirmedByB: row.confirmed_by_b,
+      createdAt: row.created_at,
+      partner: {
+        id: row.partner_id,
+        displayName: row.partner_name,
+        avatarUrl: row.partner_avatar,
+        trustScore: row.partner_trust_score,
+        isKycVerified: row.partner_kyc,
+      },
+      venue: row.venue_id
+        ? {
+            id: row.venue_id,
+            name: row.venue_name,
+            address: row.venue_address,
+          }
+        : null,
+    }));
   }
 
   /**
@@ -267,11 +288,20 @@ export class ChatService {
       [roomId, Math.min(100, Math.max(1, limit))],
     );
 
+    const messages = res.rows.reverse().map((row) => ({
+      ...row,
+      senderId: row.sender_id,
+      senderName: row.sender_name,
+      senderAvatar: row.sender_avatar,
+      msgType: row.msg_type,
+      createdAt: row.created_at,
+    }));
+
     return {
       roomId,
       roomType,
       quickReplies: ZOMATE_CONSTANTS.QUICK_REPLIES,
-      messages: res.rows.reverse(),
+      messages,
     };
   }
 
@@ -381,7 +411,15 @@ export class ChatService {
       [matchId, tableId, params.senderId, params.msgType, params.content, JSON.stringify(params.metadata)],
     );
 
-    const row = inserted.rows[0];
+    const rawRow = inserted.rows[0];
+    const row = {
+      ...rawRow,
+      matchId: rawRow.match_id,
+      tableId: rawRow.table_id,
+      senderId: rawRow.sender_id,
+      msgType: rawRow.msg_type,
+      createdAt: rawRow.created_at,
+    };
 
     // Also notify room via NotificationService pub/sub for gateway broadcast
     await this.notificationService.emitToUser({

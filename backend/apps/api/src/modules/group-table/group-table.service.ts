@@ -234,8 +234,15 @@ export class GroupTableService {
       },
     );
 
+    const row = inserted.rows[0];
     return {
-      ...inserted.rows[0],
+      ...row,
+      venueName: row.venue_name_custom,
+      venueNameCustom: row.venue_name_custom,
+      maxSlots: row.max_slots,
+      filledSlots: row.filled_slots,
+      remainingSlots: Math.max(0, row.max_slots - row.filled_slots),
+      expiresAt: row.expires_at,
       radarLocation: fuzzed,
     };
   }
@@ -310,7 +317,12 @@ export class GroupTableService {
         data: { tableId, requestId: inserted.rows[0].id, applicantId },
       });
 
-      return inserted.rows[0];
+      const reqRow = inserted.rows[0];
+      return {
+        ...reqRow,
+        tableId: reqRow.table_id,
+        createdAt: reqRow.created_at,
+      };
     } catch (error) {
       if ((error as { code?: string }).code === '23505') {
         throw new ConflictException({
@@ -364,7 +376,16 @@ export class GroupTableService {
        ORDER BY tr.created_at ASC`,
       [tableId],
     );
-    return res.rows;
+    return res.rows.map((row) => ({
+      ...row,
+      applicantId: row.applicant_id,
+      displayName: row.display_name,
+      avatarUrl: row.avatar_url,
+      trustScore: row.trust_score,
+      isKycVerified: row.is_kyc_verified,
+      drinkingCapacity: row.drinking_capacity,
+      createdAt: row.created_at,
+    }));
   }
 
   /**

@@ -355,12 +355,23 @@ export class LiveSessionService {
       ZOMATE_CONSTANTS.LIVE_SESSION_EXPIRY_REMINDER_MINUTES * 60 * 1000;
     const reminderDelayMs = ttlMs - reminderOffsetMs;
 
+    const remindJobId = `remind-exp-${sessionId}`;
+    const expireJobId = `expire-live-${sessionId}`;
+    const purgeJobId = `purge-gps-${sessionId}`;
+
+    // Remove previous delayed jobs for this session (e.g. when extending +2h) before scheduling new ones
+    await Promise.allSettled([
+      this.liveSessionQueue.remove(remindJobId),
+      this.liveSessionQueue.remove(expireJobId),
+      this.liveSessionQueue.remove(purgeJobId),
+    ]);
+
     if (reminderDelayMs > 5_000) {
       await this.liveSessionQueue.add(
         JOB_NAMES.REMIND_LIVE_SESSION_EXPIRY,
         { sessionId, userId },
         {
-          jobId: `remind-exp-${sessionId}-${Date.now()}`,
+          jobId: remindJobId,
           delay: reminderDelayMs,
           removeOnComplete: true,
         },
@@ -371,7 +382,7 @@ export class LiveSessionService {
       JOB_NAMES.EXPIRE_LIVE_SESSION,
       { sessionId, userId },
       {
-        jobId: `expire-live-${sessionId}-${Date.now()}`,
+        jobId: expireJobId,
         delay: ttlMs,
         removeOnComplete: true,
       },
@@ -381,7 +392,7 @@ export class LiveSessionService {
       JOB_NAMES.PURGE_SESSION_GPS,
       { sessionId },
       {
-        jobId: `purge-gps-${sessionId}-${Date.now()}`,
+        jobId: purgeJobId,
         delay: ttlMs + ZOMATE_CONSTANTS.LIVE_SESSION_GPS_PURGE_HOURS * 60 * 60 * 1000,
         removeOnComplete: true,
       },

@@ -26,7 +26,11 @@ export class LiveSessionProcessor extends WorkerHost {
       case JOB_NAMES.REMIND_LIVE_SESSION_EXPIRY: {
         if (!userId) return;
         const active = await this.db.query<{ id: string }>(
-          `SELECT id FROM live_sessions WHERE id = $1 AND is_active = TRUE AND expires_at > NOW()`,
+          `SELECT id FROM live_sessions
+           WHERE id = $1
+             AND is_active = TRUE
+             AND expires_at > NOW()
+             AND expires_at <= NOW() + INTERVAL '35 minutes'`,
           [sessionId],
         );
         if (active.rows.length > 0) {
