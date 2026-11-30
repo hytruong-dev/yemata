@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, Phone, Plus, Send, Smile, Video } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,15 +14,40 @@ import {
   ChotKeoActionCard,
   VietQrPaymentCard,
 } from "@/components/molecules";
+import { DEMO_MEDIA } from "@/lib/demo-media";
 import { cn } from "@/lib/utils";
 
 const QUICK_REPLIES = ["🚀 Tới liền!", "🚗 Đang kẹt xe", "🍕 Gọi món trước đi"];
 
 const PAYMENT_MEMBERS = [
-  { name: "Tuấn Anh (Chủ kèo)", initials: "TA", status: "👑 Chủ bàn", tone: "blue" },
-  { name: "Minh Anh", initials: "MA", status: "✓ Đã chuyển", tone: "emerald" },
-  { name: "Quang Hy (Bạn)", initials: "QH", status: "Tôi đã chuyển", tone: "action" },
-  { name: "Linh Chi", initials: "LC", status: "🕒 Chờ chuyển", tone: "amber" },
+  {
+    name: "Tuấn Anh (Chủ kèo)",
+    initials: "TA",
+    avatar: DEMO_MEDIA.avatars.tuanAnh,
+    status: "👑 Chủ bàn",
+    tone: "blue",
+  },
+  {
+    name: "Minh Anh",
+    initials: "MA",
+    avatar: DEMO_MEDIA.avatars.minhAnhFemale,
+    status: "✓ Đã chuyển",
+    tone: "emerald",
+  },
+  {
+    name: "Quang Hy (Bạn)",
+    initials: "QH",
+    avatar: DEMO_MEDIA.avatars.quangHy,
+    status: "Tôi đã chuyển",
+    tone: "action",
+  },
+  {
+    name: "Linh Chi",
+    initials: "LC",
+    avatar: DEMO_MEDIA.avatars.linhChi,
+    status: "🕒 Chờ chuyển",
+    tone: "amber",
+  },
 ];
 
 export function ChatVietQrView() {
@@ -65,8 +90,8 @@ export function ChatVietQrView() {
   const billPanel = (
     <div className="flex flex-col gap-4">
       <VietQrPaymentCard />
-      <div className="flex flex-col gap-2 rounded-2xl border border-[#1E3A5F] bg-[#0F1D36] p-4">
-        <span className="text-xs font-bold text-[#F8FAFC]">
+      <div className="zomate-glass flex flex-col gap-2 rounded-2xl p-4">
+        <span className="text-sm font-extrabold text-[#F8FAFC]">
           👥 Trạng thái ({myPaid ? "3/4" : "2/4"})
         </span>
         {PAYMENT_MEMBERS.map((member) => {
@@ -77,12 +102,15 @@ export function ChatVietQrView() {
               className="flex items-center justify-between gap-2 py-1.5 text-xs"
             >
               <div className="flex items-center gap-2.5">
-                <Avatar className="size-8">
-                  <AvatarFallback className="bg-[#13223D] text-[10px] font-bold text-[#F8FAFC]">
+                <Avatar className="size-9 border border-[#38BDF8]/40">
+                  <AvatarImage src={member.avatar} alt={member.name} className="object-cover" />
+                  <AvatarFallback className="bg-[#13223D] text-[10px] font-bold">
                     {member.initials}
                   </AvatarFallback>
                 </Avatar>
-                <span className="font-medium text-[#F8FAFC]">{member.name}</span>
+                <span className="font-semibold text-[#F8FAFC]">
+                  {member.name}
+                </span>
               </div>
 
               {isMe && !myPaid ? (
@@ -90,14 +118,14 @@ export function ChatVietQrView() {
                   type="button"
                   size="sm"
                   onClick={() => setMyPaid(true)}
-                  className="h-7 rounded-full bg-[#2563EB] px-3 text-[11px] text-[#F8FAFC]"
+                  className="h-7 rounded-full bg-[#2563EB] px-3 text-[11px] font-bold text-[#F8FAFC]"
                 >
-                  Tôi đã chuyển
+                  ✓ Tôi đã chuyển
                 </Button>
               ) : (
                 <Badge
                   className={cn(
-                    "rounded-full text-[11px]",
+                    "rounded-full px-3 py-1 text-[11px] font-bold",
                     member.tone === "emerald" || (isMe && myPaid)
                       ? "bg-emerald-500/20 text-emerald-300"
                       : member.tone === "amber"
@@ -116,9 +144,9 @@ export function ChatVietQrView() {
   );
 
   const chatPanel = (
-    <div className="flex h-[calc(100vh-11rem)] flex-col rounded-2xl border border-[#1E3A5F] bg-[#0F1D36]/40 lg:h-[calc(100vh-4rem)]">
+    <div className="zomate-glass flex h-[calc(100vh-11rem)] flex-col rounded-2xl lg:h-[calc(100vh-4rem)]">
       {/* Chat Header matching 05-mobile-chat-chot-keo.png */}
-      <div className="flex items-center justify-between border-b border-[#1E3A5F] px-3 py-3">
+      <div className="flex items-center justify-between border-b border-[#1E3A6E] px-3 py-3">
         <div className="flex items-center gap-2.5">
           <Link
             href="/discover"
@@ -127,17 +155,18 @@ export function ChatVietQrView() {
           >
             <ArrowLeft className="size-5" />
           </Link>
-          <Avatar className="size-9 border border-[#38BDF8]/50">
-            <AvatarFallback className="bg-[#13223D] text-xs font-bold text-[#F8FAFC]">
-              MA
-            </AvatarFallback>
+          <Avatar className="size-10 border-2 border-[#38BDF8]/60">
+            <AvatarImage src={DEMO_MEDIA.avatars.minhAnh} alt="Minh Anh" className="object-cover" />
+            <AvatarFallback className="bg-[#13223D] text-xs font-bold">MA</AvatarFallback>
           </Avatar>
           <div className="flex flex-col">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-[#F8FAFC]">Minh Anh</span>
+              <span className="text-sm font-extrabold text-[#F8FAFC]">
+                Minh Anh
+              </span>
               <KycBadge label="KYC ✓" />
             </div>
-            <span className="text-[11px] text-emerald-400">
+            <span className="text-[11px] font-medium text-emerald-400">
               ● Đang Lên Đèn • Trực tuyến
             </span>
           </div>
@@ -146,18 +175,18 @@ export function ChatVietQrView() {
           <Button
             type="button"
             size="icon"
-            variant="ghost"
+            variant="outline"
             aria-label="Gọi thoại"
-            className="size-8 rounded-full text-[#CBD5E1]"
+            className="size-9 rounded-full border-[#1E3A6E] bg-[#071124] text-[#CBD5E1]"
           >
             <Phone className="size-4" />
           </Button>
           <Button
             type="button"
             size="icon"
-            variant="ghost"
+            variant="outline"
             aria-label="Gọi video"
-            className="size-8 rounded-full text-[#CBD5E1]"
+            className="size-9 rounded-full border-[#1E3A6E] bg-[#071124] text-[#CBD5E1]"
           >
             <Video className="size-4" />
           </Button>
@@ -167,7 +196,7 @@ export function ChatVietQrView() {
       {/* Messages + Chốt Kèo Card */}
       <ScrollArea className="flex-1 p-4">
         <div className="flex flex-col gap-3">
-          <div className="mx-auto rounded-full bg-[#0F1D36] px-3 py-0.5 text-[10px] text-[#94A3B8]">
+          <div className="mx-auto rounded-full bg-[#071124]/80 px-3 py-0.5 text-[10px] text-[#94A3B8]">
             21:10
           </div>
           {messages.map((msg) => (
@@ -178,15 +207,23 @@ export function ChatVietQrView() {
                 msg.mine ? "items-end" : "items-start",
               )}
             >
-              <div
-                className={cn(
-                  "max-w-[80%] rounded-2xl px-4 py-2.5 text-xs leading-relaxed",
-                  msg.mine
-                    ? "bg-gradient-to-r from-[#2563EB] to-[#3B82F6] text-[#F8FAFC]"
-                    : "border border-[#1E3A5F] bg-[#0F1D36] text-[#F8FAFC]",
+              <div className="flex items-end gap-2">
+                {!msg.mine && (
+                  <Avatar className="size-7 border border-[#38BDF8]/40">
+                    <AvatarImage src={DEMO_MEDIA.avatars.minhAnh} alt="Minh Anh" className="object-cover" />
+                    <AvatarFallback className="text-[10px]">MA</AvatarFallback>
+                  </Avatar>
                 )}
-              >
-                {msg.text}
+                <div
+                  className={cn(
+                    "max-w-[80%] rounded-2xl px-4 py-2.5 text-xs font-medium leading-relaxed",
+                    msg.mine
+                      ? "zomate-cta text-[#F8FAFC]"
+                      : "border border-[#1E3A6E] bg-[#0C1A36] text-[#F8FAFC]",
+                  )}
+                >
+                  {msg.text}
+                </div>
               </div>
               {msg.mine && (
                 <span className="text-[10px] text-[#38BDF8]">{msg.time}</span>
@@ -204,7 +241,7 @@ export function ChatVietQrView() {
       </ScrollArea>
 
       {/* Quick Replies + Input */}
-      <div className="flex flex-col gap-2.5 border-t border-[#1E3A5F] p-3">
+      <div className="flex flex-col gap-2.5 border-t border-[#1E3A6E] p-3">
         <div className="flex flex-wrap gap-2">
           {QUICK_REPLIES.map((qr) => (
             <Button
@@ -213,7 +250,7 @@ export function ChatVietQrView() {
               size="sm"
               variant="outline"
               onClick={() => sendMessage(qr)}
-              className="h-7 rounded-full border-[#1E3A5F] bg-[#071124] px-3 text-[11px] text-[#CBD5E1] hover:border-[#38BDF8]"
+              className="zomate-glass h-8 rounded-full px-3 text-[11px] font-medium text-[#E2E8F0] hover:border-[#38BDF8]"
             >
               {qr}
             </Button>
@@ -231,7 +268,7 @@ export function ChatVietQrView() {
             size="icon"
             variant="outline"
             aria-label="Mở tiện ích"
-            className="shrink-0 rounded-full border-[#1E3A5F] bg-[#071124] text-[#F8FAFC]"
+            className="zomate-glass shrink-0 rounded-full text-[#F8FAFC]"
           >
             <Plus className="size-4" />
           </Button>
@@ -240,7 +277,7 @@ export function ChatVietQrView() {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Nhắn tin..."
-              className="h-10 rounded-full border-[#1E3A5F] bg-[#071124] pr-9 text-xs text-[#F8FAFC] placeholder:text-[#64748B]"
+              className="h-10 rounded-full border-[#1E3A6E] bg-[#071124] pr-9 text-xs text-[#F8FAFC] placeholder:text-[#64748B]"
             />
             <Smile className="absolute right-3 top-2.5 size-4 text-[#94A3B8]" />
           </div>
@@ -248,7 +285,7 @@ export function ChatVietQrView() {
             type="submit"
             size="icon"
             aria-label="Gửi tin nhắn"
-            className="shrink-0 rounded-full bg-[#2563EB] text-[#F8FAFC]"
+            className="zomate-cta shrink-0 rounded-full text-[#F8FAFC]"
           >
             <Send className="size-4" />
           </Button>
@@ -260,7 +297,7 @@ export function ChatVietQrView() {
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-4 lg:px-6 lg:py-6">
       <Tabs defaultValue="chat" className="lg:hidden">
-        <TabsList className="mb-3 grid w-full grid-cols-2 border border-[#1E3A5F] bg-[#0F1D36]">
+        <TabsList className="mb-3 grid w-full grid-cols-2 border border-[#1E3A6E] bg-[#0C1A36]">
           <TabsTrigger value="chat">Chat & Chốt Kèo</TabsTrigger>
           <TabsTrigger value="bill">Chia tiền VietQR</TabsTrigger>
         </TabsList>
@@ -269,10 +306,10 @@ export function ChatVietQrView() {
       </Tabs>
 
       <div className="hidden lg:grid lg:grid-cols-12 lg:gap-5">
-        <div className="flex flex-col gap-3 rounded-2xl border border-[#1E3A5F] bg-[#0F1D36]/60 p-4 lg:col-span-3">
+        <div className="zomate-glass flex flex-col gap-3 rounded-2xl p-4 lg:col-span-3">
           <Input
             placeholder="Tìm cuộc trò chuyện..."
-            className="h-9 border-[#1E3A5F] bg-[#071124] text-xs"
+            className="h-9 border-[#1E3A6E] bg-[#071124] text-xs"
           />
           <div className="flex flex-col gap-2">
             {[
@@ -286,7 +323,7 @@ export function ChatVietQrView() {
                   "rounded-xl border p-3 text-xs",
                   item.active
                     ? "border-[#38BDF8]/50 bg-[#2563EB]/25 text-[#F8FAFC]"
-                    : "border-[#1E3A5F] bg-[#071124]/60 text-[#94A3B8]",
+                    : "border-[#1E3A6E] bg-[#071124]/60 text-[#94A3B8]",
                 )}
               >
                 <div className="font-bold text-[#F8FAFC]">{item.name}</div>

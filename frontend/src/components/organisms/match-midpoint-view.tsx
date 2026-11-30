@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Bell, MessageCircle } from "lucide-react";
+import { Bell, Heart, MessageCircle } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,7 @@ import {
   MidpointVenueCard,
   type MidpointVenueItem,
 } from "@/components/molecules";
+import { DEMO_MEDIA } from "@/lib/demo-media";
 
 const MIDPOINT_VENUES: MidpointVenueItem[] = [
   {
@@ -21,8 +22,8 @@ const MIDPOINT_VENUES: MidpointVenueItem[] = [
     name: "BiaCraft Artisan Ales",
     distanceLabel: "420m",
     rating: 4.8,
-    category: "Craft Beer",
-    imageUrl: "/assets/venues/venue-biacraft.png",
+    category: "🍺 Craft Beer",
+    image: DEMO_MEDIA.venues.biaCraft,
   },
   {
     id: "v2",
@@ -30,8 +31,8 @@ const MIDPOINT_VENUES: MidpointVenueItem[] = [
     name: "The Gin House",
     distanceLabel: "650m",
     rating: 4.7,
-    category: "Cocktail",
-    imageUrl: "/assets/venues/venue-ginhouse.png",
+    category: "🍸 Cocktail",
+    image: DEMO_MEDIA.venues.ginHouse,
   },
   {
     id: "v3",
@@ -39,8 +40,8 @@ const MIDPOINT_VENUES: MidpointVenueItem[] = [
     name: "Pasteur Street Brewing",
     distanceLabel: "780m",
     rating: 4.9,
-    category: "Craft Beer",
-    imageUrl: "/assets/venues/venue-pasteur.png",
+    category: "🍺 Craft Beer",
+    image: DEMO_MEDIA.venues.pasteur,
   },
 ];
 
@@ -49,7 +50,7 @@ export function MatchMidpointView() {
   const [selectedId, setSelectedId] = React.useState("v1");
 
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-col items-center gap-6 px-4 py-6">
+    <div className="mx-auto flex w-full max-w-md flex-col items-center gap-5 px-4 py-5 lg:max-w-lg">
       <div className="flex w-full items-center justify-between lg:hidden">
         <ZomateLogo size="sm" showIcon />
         <Button
@@ -57,58 +58,56 @@ export function MatchMidpointView() {
           size="icon"
           variant="ghost"
           aria-label="Thông báo"
-          className="text-[#F8FAFC]"
+          className="relative text-[#F8FAFC]"
         >
           <Bell className="size-5" />
+          <span className="absolute right-2 top-2 size-2 rounded-full bg-red-500" />
         </Button>
       </div>
 
-      <div className="flex flex-col items-center gap-2 text-center">
-        <h1 className="text-3xl font-extrabold italic tracking-tight text-[#F8FAFC] drop-shadow-[0_0_20px_rgba(56,189,248,0.6)]">
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <h1 className="text-3xl font-black italic tracking-tight text-[#F8FAFC] drop-shadow-[0_0_20px_rgba(56,189,248,0.6)]">
           Kèo Khớp Rồi! 🍻
         </h1>
         <p className="text-sm text-[#CBD5E1]">
-          Bạn và <strong className="text-[#38BDF8]">Minh Anh</strong> cùng hợp gu{" "}
+          Bạn và <strong className="text-[#F8FAFC]">Minh Anh</strong> cùng hợp gu{" "}
           <strong className="text-[#38BDF8]">92%</strong>
         </p>
       </div>
 
-      {/* Two Real Avatars with Neon Heart */}
-      <div className="relative flex items-center justify-center gap-4">
-        <div className="flex flex-col items-center gap-2">
-          <Avatar className="size-24 border-2 border-[#38BDF8] shadow-[0_0_30px_rgba(56,189,248,0.55)]">
-            <AvatarImage src="/assets/avatars/user-thao-vy.png" alt="Minh Anh" className="object-cover" />
-            <AvatarFallback className="bg-[#0F1D36] text-xl font-bold text-[#F8FAFC]">
-              MA
-            </AvatarFallback>
-          </Avatar>
-          <span className="rounded-full border border-[#1E3A5F] bg-[#0F1D36] px-3 py-0.5 text-xs font-semibold text-[#F8FAFC]">
-            Minh Anh
-          </span>
-        </div>
+      {/* Glowing Orbital Ring + Two Real Avatars matching 09-mobile-match-midpoint.png */}
+      <div className="relative flex w-full items-center justify-center py-3">
+        <div className="pointer-events-none absolute h-28 w-72 rounded-full border border-[#38BDF8]/40 shadow-[0_0_32px_rgba(56,189,248,0.28)]" />
+        <div className="relative z-10 flex items-center justify-center gap-4">
+          <div className="flex flex-col items-center gap-2">
+            <Avatar className="size-24 border-2 border-[#38BDF8] shadow-[0_0_28px_rgba(56,189,248,0.65)]">
+              <AvatarImage src={DEMO_MEDIA.avatars.minhAnhFemale} alt="Minh Anh" className="object-cover" />
+              <AvatarFallback className="bg-[#0F1D36] text-xl font-bold">MA</AvatarFallback>
+            </Avatar>
+            <span className="zomate-glass rounded-full px-4 py-0.5 text-xs font-bold text-[#F8FAFC]">
+              Minh Anh
+            </span>
+          </div>
 
-        <img
-          src="/assets/icons/heart-neon.png"
-          alt="Match"
-          className="size-12 object-contain drop-shadow-[0_0_20px_rgba(56,189,248,0.8)]"
-        />
+          <div className="flex size-10 items-center justify-center rounded-full bg-[#38BDF8]/25 text-[#38BDF8] shadow-[0_0_24px_rgba(56,189,248,0.85)]">
+            <Heart className="size-5 fill-[#7DD3FC]" />
+          </div>
 
-        <div className="flex flex-col items-center gap-2">
-          <Avatar className="size-24 border-2 border-[#2563EB] shadow-[0_0_30px_rgba(37,99,235,0.55)]">
-            <AvatarImage src="/assets/avatars/user-minh-anh.png" alt="Bạn" className="object-cover" />
-            <AvatarFallback className="bg-[#0F1D36] text-xl font-bold text-[#F8FAFC]">
-              QH
-            </AvatarFallback>
-          </Avatar>
-          <span className="rounded-full border border-[#1E3A5F] bg-[#0F1D36] px-3 py-0.5 text-xs font-semibold text-[#CBD5E1]">
-            Bạn
-          </span>
+          <div className="flex flex-col items-center gap-2">
+            <Avatar className="size-24 border-2 border-[#38BDF8] shadow-[0_0_28px_rgba(37,99,235,0.65)]">
+              <AvatarImage src={DEMO_MEDIA.avatars.quangHy} alt="Bạn" className="object-cover" />
+              <AvatarFallback className="bg-[#0F1D36] text-xl font-bold">QH</AvatarFallback>
+            </Avatar>
+            <span className="zomate-glass rounded-full px-5 py-0.5 text-xs font-bold text-[#F8FAFC]">
+              Bạn
+            </span>
+          </div>
         </div>
       </div>
 
-      <div className="flex w-full flex-col gap-3 rounded-2xl border border-[#1E3A5F] bg-[#0F1D36]/75 p-4 shadow-[0_0_24px_rgba(37,99,235,0.2)]">
+      <div className="zomate-glass flex w-full flex-col gap-3 rounded-2xl p-4">
         <div className="flex flex-col gap-0.5">
-          <h2 className="text-sm font-bold text-[#F8FAFC]">
+          <h2 className="text-sm font-extrabold text-[#F8FAFC]">
             📍 Top 3 Quán Trung Tâm
           </h2>
           <p className="text-[11px] text-[#94A3B8]">
@@ -129,7 +128,7 @@ export function MatchMidpointView() {
         <PrimaryGradientButton
           type="button"
           onClick={() => router.push("/chat")}
-          className="h-12 w-full rounded-full text-sm"
+          className="zomate-cta h-12 w-full rounded-full text-sm font-bold"
         >
           <MessageCircle className="size-4" />
           <span>Nhắn tin & Chốt kèo ngay</span>
@@ -137,7 +136,7 @@ export function MatchMidpointView() {
         <button
           type="button"
           onClick={() => router.push("/discover")}
-          className="text-xs font-medium text-[#38BDF8] underline"
+          className="text-xs font-semibold text-[#38BDF8] underline"
         >
           Tiếp tục khám phá &gt;
         </button>

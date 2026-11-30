@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, Phone, ShieldCheck } from "lucide-react";
+import { ArrowRight, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,8 +12,9 @@ import {
 } from "@/components/ui/input-otp";
 import { Switch } from "@/components/ui/switch";
 import {
-  LegalComplianceBanner,
+  NoDrinkDriveSvg,
   PrimaryGradientButton,
+  SaigonSkylineSvg,
 } from "@/components/atoms";
 
 export function PhoneOtpForm({
@@ -28,17 +29,20 @@ export function PhoneOtpForm({
 
   React.useEffect(() => {
     if (secondsLeft <= 0) return;
-    const timer = setInterval(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000);
+    const timer = setInterval(
+      () => setSecondsLeft((s) => Math.max(0, s - 1)),
+      1000,
+    );
     return () => clearInterval(timer);
   }, [secondsLeft]);
 
   return (
-    <Card className="border-[#1E3A5F] bg-[#0F1D36]/85 shadow-[0_24px_60px_rgba(2,8,23,0.65)]">
-      <CardContent className="flex flex-col gap-4 p-5">
-        {/* 18+ Age Gate Card */}
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#2563EB]/40 bg-[#0A162C] p-3.5">
+    <Card className="border-0 bg-transparent shadow-none">
+      <CardContent className="flex flex-col gap-3.5 p-0">
+        {/* 18+ Age Gate Card matching 01-mobile-login-age-gate.png */}
+        <div className="zomate-glass flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#38BDF8]/40 bg-[#0F1D36] text-xs font-extrabold text-[#38BDF8]">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#38BDF8]/60 bg-[#071633] text-xs font-black text-[#38BDF8] shadow-[0_0_14px_rgba(56,189,248,0.3)]">
               18+
             </div>
             <div className="flex flex-col">
@@ -57,57 +61,65 @@ export function PhoneOtpForm({
           />
         </div>
 
-        {/* No Drink Drive Legal Banner */}
-        <LegalComplianceBanner compact />
+        {/* No Drink Drive Legal Card with Skyline */}
+        <div className="zomate-glass relative flex items-center gap-3 overflow-hidden rounded-2xl px-4 py-3">
+          <NoDrinkDriveSvg className="size-9" />
+          <div className="relative z-10 h-6 w-px bg-[#1E3A6E]" />
+          <div className="relative z-10 text-xs font-semibold text-[#F8FAFC]">
+            Đã uống rượu, bia —{" "}
+            <span className="font-extrabold text-[#38BDF8]">Không lái xe</span>
+          </div>
+          <SaigonSkylineSvg className="absolute bottom-0 right-0 h-11 w-32 opacity-75" />
+        </div>
 
         {/* Phone Input + Gửi OTP */}
-        <div className="flex items-center gap-2 rounded-2xl border border-[#1E3A5F] bg-[#071124]/90 p-1.5 pl-3">
-          <Phone className="size-4 shrink-0 text-[#94A3B8]" />
-          <span className="border-r border-[#1E3A5F] pr-2 text-xs font-semibold text-[#F8FAFC]">
-            +84
+        <div className="zomate-glass flex items-center gap-2 rounded-2xl p-1.5 pl-3.5">
+          <Phone className="size-4 shrink-0 text-[#CBD5E1]" />
+          <span className="shrink-0 whitespace-nowrap border-r border-[#1E3A6E] pr-2.5 text-xs font-bold text-[#F8FAFC]">
+            +84 ▾
           </span>
           <Input
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            className="h-9 border-0 bg-transparent px-1 text-sm text-[#F8FAFC] shadow-none focus-visible:ring-0"
+            className="h-9 border-0 bg-transparent px-1 text-sm font-medium text-[#F8FAFC] shadow-none focus-visible:ring-0"
             placeholder="090 123 4567"
           />
           <Button
             type="button"
             size="sm"
             onClick={() => setSecondsLeft(45)}
-            className="h-9 shrink-0 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#3B82F6] px-3.5 text-xs font-semibold text-[#F8FAFC]"
+            className="zomate-cta h-9 shrink-0 rounded-full px-4 text-xs font-bold text-[#F8FAFC]"
           >
             Gửi OTP
           </Button>
         </div>
 
-        {/* 6 OTP Slots */}
-        <div className="flex flex-col items-center gap-1.5">
+        {/* 6 Crisp OTP Slots */}
+        <div className="flex flex-col items-center gap-1">
           <InputOTP maxLength={6} value={otp} onChange={setOtp}>
             <InputOTPGroup className="gap-2">
               {[0, 1, 2, 3, 4, 5].map((index) => (
                 <InputOTPSlot
                   key={index}
                   index={index}
-                  className="size-11 rounded-xl border border-[#2563EB]/50 bg-[#0A152B] text-base font-bold text-[#F8FAFC] data-[active=true]:border-[#38BDF8] data-[active=true]:ring-[#38BDF8]/30"
+                  className="zomate-glass size-12 rounded-xl text-lg font-bold text-[#F8FAFC] data-[active=true]:border-[#38BDF8] data-[active=true]:shadow-[0_0_16px_rgba(56,189,248,0.45)]"
                 />
               ))}
             </InputOTPGroup>
           </InputOTP>
-          <span className="text-[11px] text-[#94A3B8]">
-            {secondsLeft > 0 ? `Gửi lại sau ${secondsLeft}s` : "Có thể gửi lại mã OTP"}
+          <span className="text-[11px] text-[#64748B]">
+            {secondsLeft > 0 ? `Gửi lại sau ${secondsLeft}s` : "Có thể gửi lại mã"}
           </span>
         </div>
 
-        {/* Primary Submit */}
+        {/* Primary CTA */}
         <PrimaryGradientButton
           type="button"
           disabled={!adultConfirmed || otp.length < 6}
           onClick={onSuccess}
-          className="h-12 w-full rounded-full text-sm"
+          className="zomate-cta h-12 w-full rounded-full text-sm font-bold"
         >
-          <span>Xác nhận & Đăng nhập</span>
+          <span className="flex-1 text-center">Xác nhận & Đăng nhập</span>
           <ArrowRight className="size-4" />
         </PrimaryGradientButton>
 
@@ -117,16 +129,12 @@ export function PhoneOtpForm({
           variant="outline"
           disabled={!adultConfirmed}
           onClick={onSuccess}
-          className="h-11 w-full rounded-full border-[#1E3A5F] bg-[#071124]/80 font-medium text-[#F8FAFC] hover:bg-[#13223D]"
+          className="zomate-glass h-12 w-full rounded-full text-sm font-semibold text-[#F8FAFC] hover:bg-[#13284D]"
         >
-          <span className="mr-1 font-extrabold text-[#38BDF8]">G</span>
-          <span>| Đăng nhập bằng Google</span>
+          <span className="mr-2 font-black text-[#38BDF8]">G</span>
+          <span className="text-[#1E3A6E]">|</span>
+          <span className="ml-2">Đăng nhập bằng Google</span>
         </Button>
-
-        <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#64748B]">
-          <ShieldCheck className="size-3.5 text-[#38BDF8]" />
-          <span>Bảo mật & Xác thực 18+</span>
-        </div>
       </CardContent>
     </Card>
   );

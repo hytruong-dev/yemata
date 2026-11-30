@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Camera } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, RefreshCw } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -16,15 +16,16 @@ import {
   DrinkerProfileCard,
   KycQrHandoffCard,
 } from "@/components/molecules";
+import { DEMO_MEDIA } from "@/lib/demo-media";
 
 export function KycProfileView() {
   const router = useRouter();
-  const [kycVerified, setKycVerified] = React.useState(false);
+  const [kycVerified, setKycVerified] = React.useState(true);
 
   return (
-    <div className="min-h-screen bg-[#071124] px-4 py-6 lg:px-10">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-        {/* Top Bar */}
+    <div className="min-h-screen bg-[#050D1E] px-4 py-5 lg:px-10">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-4 lg:max-w-5xl">
+        {/* Top Bar matching 08-mobile-kyc-drinker-profile.png */}
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Button
@@ -38,91 +39,75 @@ export function KycProfileView() {
               <ArrowLeft className="size-5" />
             </Button>
             <div className="hidden lg:block">
-              <ZomateLogo size="sm" />
+              <ZomateLogo size="sm" showIcon />
             </div>
           </div>
-          <div className="text-sm font-semibold text-[#F8FAFC]">
-            Bước 2/3: Xác thực KYC & Hồ sơ
+          <div className="text-base font-extrabold text-[#F8FAFC]">
+            Xác thực & Hồ sơ
           </div>
-          <span className="text-xs font-bold text-[#38BDF8]">
-            {kycVerified ? "100%" : "66%"}
-          </span>
+          <div className="w-8" />
         </div>
 
-        <Progress
-          value={kycVerified ? 100 : 66}
-          className="h-2 bg-[#0F1D36]"
-        />
+        {/* Glowing 66% Progress Bar */}
+        <div className="flex items-center gap-3">
+          <Progress value={kycVerified ? 66 : 40} className="h-2.5 flex-1 bg-[#0F1D36]" />
+          <span className="text-xs font-extrabold text-[#38BDF8]">66%</span>
+        </div>
 
         {/* Desktop: QR Handoff to Mobile */}
         <div className="hidden lg:block">
-          {kycVerified ? (
-            <Card className="border-[#38BDF8]/50 bg-[#0F1D36] p-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <KycBadge label="KYC Đã xác thực từ điện thoại ✓" />
-                  <span className="text-sm text-[#CBD5E1]">
-                    Tài khoản của bạn đã đồng bộ ảnh selfie thành công.
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setKycVerified(false)}
-                  className="border-[#1E3A5F] bg-[#071124] text-[#94A3B8]"
-                >
-                  Quét lại QR
-                </Button>
-              </div>
-            </Card>
-          ) : (
-            <KycQrHandoffCard onSimulateVerified={() => setKycVerified(true)} />
-          )}
+          <KycQrHandoffCard onSimulateVerified={() => setKycVerified(true)} />
         </div>
 
-        {/* Mobile: Direct Selfie KYC Card */}
-        <Card className="border-[#1E3A5F] bg-[#0F1D36] lg:hidden">
-          <CardContent className="flex flex-col items-center gap-4 p-6">
-            <div className="flex w-full items-center justify-between text-xs text-[#94A3B8]">
-              <span>KYC Card</span>
-              <button
-                type="button"
-                onClick={() => setKycVerified((v) => !v)}
-                className="text-[#38BDF8] underline"
-              >
-                Chụp lại
-              </button>
-            </div>
-            <div className="relative flex size-32 items-center justify-center rounded-full border-4 border-[#38BDF8] bg-[#071124] shadow-[0_0_28px_rgba(56,189,248,0.35)]">
-              <Avatar className="size-24">
-                <AvatarImage src="/assets/avatars/user-minh-anh.png" alt="Selfie KYC" className="object-cover" />
-                <AvatarFallback className="bg-[#13223D] text-2xl font-bold text-[#F8FAFC]">
+        {/* Mobile: Real Selfie KYC Card matching 08-mobile-kyc-drinker-profile.png */}
+        <Card className="zomate-glass rounded-2xl border-0 lg:hidden">
+          <CardContent className="flex items-center gap-4 p-4">
+            <div className="relative shrink-0">
+              <Avatar className="size-24 border-3 border-[#38BDF8] shadow-[0_0_24px_rgba(56,189,248,0.5)]">
+                <AvatarImage src={DEMO_MEDIA.avatars.minhAnh} alt="Selfie KYC" className="object-cover" />
+                <AvatarFallback className="bg-[#13223D] text-xl font-bold text-[#F8FAFC]">
                   QH
                 </AvatarFallback>
               </Avatar>
-              <span className="absolute -bottom-1 right-1 flex size-8 items-center justify-center rounded-full bg-[#2563EB] text-[#F8FAFC]">
-                <Camera className="size-4" />
+              <span className="absolute bottom-0 right-0 flex size-7 items-center justify-center rounded-full border-2 border-[#050D1E] bg-[#2563EB] text-white">
+                <Check className="size-4 stroke-[3]" />
               </span>
             </div>
-            <KycBadge label="KYC Đã xác thực ✓" />
+
+            <div className="flex flex-1 flex-col items-start gap-2">
+              <KycBadge label="KYC Đã xác thực ✓" className="px-3 py-1 text-xs" />
+              <p className="text-xs leading-relaxed text-[#CBD5E1]">
+                Thông tin của bạn đã được xác thực an toàn.
+              </p>
+              <button
+                type="button"
+                onClick={() => setKycVerified((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#38BDF8]"
+              >
+                <RefreshCw className="size-3.5" />
+                <span>Chụp lại</span>
+              </button>
+            </div>
           </CardContent>
         </Card>
 
         {/* Drinker Profile */}
         <DrinkerProfileCard />
 
-        <div className="flex justify-end">
+        <div className="pt-1 lg:flex lg:justify-end">
           <PrimaryGradientButton
             type="button"
             onClick={() => router.push("/discover")}
-            className="w-full lg:w-auto lg:px-10"
+            className="zomate-cta h-12 w-full rounded-full text-sm font-bold lg:w-auto lg:px-10"
           >
-            Lưu hồ sơ & Tiếp tục
+            <span className="flex size-5 items-center justify-center rounded-full bg-white text-[#2563EB]">
+              <Check className="size-3.5 stroke-[3]" />
+            </span>
+            <span className="flex-1 text-center">Lưu hồ sơ & Tiếp tục</span>
+            <ArrowRight className="size-4" />
           </PrimaryGradientButton>
         </div>
       </div>
     </div>
   );
 }
-

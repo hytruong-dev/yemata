@@ -4,7 +4,11 @@ import * as React from "react";
 import { MapPin } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { LiveCountdownPill } from "@/components/atoms";
+import {
+  LiveCountdownPill,
+  RadarTowerSvg,
+  SaigonSkylineSvg,
+} from "@/components/atoms";
 
 export function LenDenHeroCard({
   area = "Quận 1, TP.HCM",
@@ -16,15 +20,10 @@ export function LenDenHeroCard({
   const [active, setActive] = React.useState(true);
 
   return (
-    <Card className="overflow-hidden border-[#38BDF8]/70 bg-gradient-to-br from-[#1D4ED8] via-[#1E3A8A] to-[#0F1D36] text-[#F8FAFC] shadow-[0_0_36px_rgba(56,189,248,0.45)]">
-      <CardContent className="flex items-center gap-4 p-5">
-        <div className="flex size-20 shrink-0 items-center justify-center rounded-2xl border border-[#38BDF8]/40 bg-[#071124]/45 p-1 shadow-[0_0_24px_rgba(56,189,248,0.4)]">
-          <img
-            src="/assets/icons/radar-tower.png"
-            alt="Lên Đèn Radar"
-            className="size-16 object-contain"
-          />
-        </div>
+    <Card className="zomate-neon-card relative overflow-hidden rounded-2xl border-0 text-[#F8FAFC]">
+      <SaigonSkylineSvg className="absolute inset-x-0 bottom-0 h-16 w-full opacity-60" />
+      <CardContent className="relative z-10 flex items-center gap-3.5 p-4">
+        <RadarTowerSvg className="size-20" />
 
         <div className="flex flex-1 flex-col gap-2">
           <div className="flex items-center justify-between gap-2">

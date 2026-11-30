@@ -1,6 +1,7 @@
-import { Copy, QrCode, Users, Wallet } from "lucide-react";
+import { Copy, Users, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { VietQrMatrixSvg } from "@/components/atoms";
 
 export function VietQrPaymentCard({
   totalBill = "1.600.000 VNĐ",
@@ -16,17 +17,18 @@ export function VietQrPaymentCard({
   return (
     <div className="flex flex-col gap-4">
       {/* Total Bill Card matching 06-mobile-vietqr-split.png */}
-      <Card className="border-[#2563EB]/50 bg-gradient-to-r from-[#0F1D36] to-[#13284D]">
+      <Card className="zomate-neon-card rounded-2xl border-0">
         <CardContent className="flex items-center gap-4 p-4">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#2563EB]/25 text-[#38BDF8]">
-            <Wallet className="size-6" />
+          <div className="flex size-13 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white shadow-[0_0_18px_rgba(56,189,248,0.45)]">
+            <Wallet className="size-7" />
           </div>
+          <div className="h-10 w-px bg-[#38BDF8]/30" />
           <div className="flex flex-col gap-0.5">
-            <span className="text-xs text-[#94A3B8]">Tổng bill:</span>
-            <span className="text-xl font-extrabold text-[#F8FAFC]">
+            <span className="text-xs text-[#CBD5E1]">Tổng bill:</span>
+            <span className="text-2xl font-black tracking-tight text-[#F8FAFC]">
               {totalBill}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#38BDF8]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#38BDF8]">
               <Users className="size-3.5" />
               Mỗi người: {perPerson}
             </span>
@@ -35,21 +37,25 @@ export function VietQrPaymentCard({
       </Card>
 
       {/* VietQR Card */}
-      <Card className="border-[#2563EB]/50 bg-gradient-to-b from-[#0E2044] to-[#0A152B]">
-        <CardContent className="flex flex-col items-center gap-3 p-5">
-          <div className="text-sm font-extrabold tracking-wider text-[#F8FAFC]">
+      <Card className="zomate-neon-card rounded-2xl border-0">
+        <CardContent className="flex flex-col items-center gap-3.5 p-5">
+          <div className="text-base font-black tracking-widest text-[#F8FAFC]">
             <span className="text-red-500">V</span>IETQR
           </div>
-          <div className="flex size-44 items-center justify-center rounded-2xl bg-white p-3 shadow-[0_0_24px_rgba(56,189,248,0.2)]">
-            <QrCode className="size-36 text-[#071124]" strokeWidth={1.5} />
+          <div className="rounded-2xl shadow-[0_0_30px_rgba(56,189,248,0.3)]">
+            <VietQrMatrixSvg className="size-44" />
           </div>
-          <div className="w-full rounded-xl border border-[#1E3A5F] bg-[#071124]/70 px-3 py-2 text-center">
-            <div className="text-xs font-bold text-[#F8FAFC]">{bankInfo}</div>
-            <div className="text-[11px] text-[#94A3B8]">{transferNote}</div>
+          <div className="w-full rounded-xl border border-[#1E3A6E] bg-[#071124]/80 px-3 py-2.5 text-center">
+            <div className="text-xs font-extrabold text-[#F8FAFC]">
+              ★ {bankInfo}
+            </div>
+            <div className="text-[11px] font-medium text-[#CBD5E1]">
+              {transferNote}
+            </div>
           </div>
           <Button
             type="button"
-            className="h-11 w-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#38BDF8] text-xs font-bold text-[#F8FAFC]"
+            className="zomate-cta h-11 w-full rounded-full text-sm font-bold text-[#F8FAFC]"
           >
             <Copy className="size-4" />
             <span>Lưu mã QR</span>

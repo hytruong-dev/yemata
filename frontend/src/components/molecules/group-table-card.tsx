@@ -3,7 +3,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { KycBadge } from "@/components/atoms";
 import { cn } from "@/lib/utils";
 
 export interface GroupTableItem {
@@ -11,14 +10,16 @@ export interface GroupTableItem {
   venueName: string;
   openSlotsLabel: string;
   hostName: string;
+  hostAvatar: string;
   hostTrust: number;
   timeLabel: string;
   splitRule: string;
   drinkTag: string;
+  memberAvatars: string[];
   memberInitials: string[];
   extraCount?: number;
   bannerTitle: string;
-  bannerImage?: string;
+  bannerImage: string;
   status: "open" | "pending";
 }
 
@@ -37,57 +38,61 @@ export function GroupTableCard({
     <Card
       onClick={onSelect}
       className={cn(
-        "cursor-pointer overflow-hidden rounded-2xl transition-all",
-        selected
-          ? "border-[#38BDF8]/70 bg-[#0F1D36] shadow-[0_0_30px_rgba(56,189,248,0.28)]"
-          : "border-[#1E3A5F] bg-[#0F1D36]/90 shadow-[0_0_20px_rgba(37,99,235,0.18)] hover:border-[#38BDF8]/50",
+        "cursor-pointer overflow-hidden rounded-2xl border-0 transition-all",
+        selected ? "zomate-neon-card" : "zomate-glass",
       )}
     >
-      {/* Real Venue Night Photo Banner */}
-      <div className="relative flex h-28 items-end justify-between overflow-hidden p-3.5">
+      {/* Real Venue Banner matching 04-mobile-group-tables.png */}
+      <div className="relative h-28 w-full overflow-hidden">
         <img
-          src={table.bannerImage ?? "/assets/venues/venue-biacraft.png"}
+          src={table.bannerImage}
           alt={table.venueName}
-          className="absolute inset-0 size-full object-cover"
+          className="size-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#071124]/90 via-[#071124]/40 to-transparent" />
-        <div className="relative z-10 text-lg font-extrabold tracking-wide text-[#F8FAFC] drop-shadow">
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0C1A36] via-[#071124]/30 to-transparent" />
+        <div className="absolute bottom-2 left-3.5 text-lg font-black tracking-wide text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
           {table.bannerTitle}
         </div>
-        <Badge className="relative z-10 border border-[#38BDF8]/50 bg-[#071124]/90 text-xs font-semibold text-[#38BDF8] shadow-[0_0_12px_rgba(56,189,248,0.35)]">
+        <Badge className="absolute right-3 top-3 rounded-full border border-[#38BDF8]/50 bg-[#0EA5E9]/90 px-3 py-1 text-xs font-bold text-[#050D1E] shadow-[0_0_14px_rgba(56,189,248,0.5)]">
           <Users className="size-3.5" />
           <span>{table.openSlotsLabel}</span>
         </Badge>
       </div>
 
       <CardContent className="flex flex-col gap-3 p-4">
-        <h3 className="text-base font-bold text-[#F8FAFC]">{table.venueName}</h3>
+        <h3 className="text-lg font-extrabold text-[#F8FAFC]">
+          {table.venueName}
+        </h3>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[#CBD5E1]">
-          <Avatar className="size-6 border border-[#38BDF8]/40">
-            <AvatarImage src="/assets/avatars/user-minh-anh.png" alt={table.hostName} className="object-cover" />
-            <AvatarFallback className="bg-[#1E3A5F] text-[10px] font-bold text-[#F8FAFC]">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#E2E8F0]">
+          <Avatar className="size-7 border border-[#38BDF8]/40">
+            <AvatarImage src={table.hostAvatar} alt={table.hostName} className="object-cover" />
+            <AvatarFallback className="bg-[#1E3A5F] text-[10px] font-bold">
               {table.memberInitials[0]}
             </AvatarFallback>
           </Avatar>
           <span>Host: {table.hostName}</span>
-          <KycBadge label="KYC ✓" />
-          <span className="font-semibold text-[#F8FAFC]">
-            • {table.hostTrust.toFixed(1)}★
+          <span>• KYC</span>
+          <span className="inline-flex size-4 items-center justify-center rounded-full bg-emerald-500 text-[10px] font-bold text-white">
+            ✓
+          </span>
+          <span className="font-bold text-[#F8FAFC]">
+            • {table.hostTrust.toFixed(1)}
+            <span className="text-amber-400">★</span>
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs text-[#94A3B8]">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#CBD5E1]">
           <span className="inline-flex items-center gap-1">
             <Clock className="size-3.5 text-[#38BDF8]" />
             {table.timeLabel}
           </span>
-          <span>|</span>
+          <span className="text-[#1E3A6E]">|</span>
           <span className="inline-flex items-center gap-1">
             <MapPin className="size-3.5 text-[#38BDF8]" />
             {table.splitRule}
           </span>
-          <span>|</span>
+          <span className="text-[#1E3A6E]">|</span>
           <span className="inline-flex items-center gap-1">
             <Wine className="size-3.5 text-[#38BDF8]" />
             {table.drinkTag}
@@ -96,20 +101,16 @@ export function GroupTableCard({
 
         <div className="flex items-center justify-between pt-1">
           <div className="flex items-center -space-x-2">
-            {table.memberInitials.map((initials, idx) => (
-              <Avatar key={idx} className="size-8 border-2 border-[#0F1D36]">
-                <AvatarImage
-                  src={idx % 2 === 0 ? "/assets/avatars/user-minh-anh.png" : "/assets/avatars/user-thao-vy.png"}
-                  alt={initials}
-                  className="object-cover"
-                />
+            {table.memberAvatars.map((src, idx) => (
+              <Avatar key={idx} className="size-9 border-2 border-[#0C1A36]">
+                <AvatarImage src={src} alt="Member" className="object-cover" />
                 <AvatarFallback className="bg-[#1E3A5F] text-xs font-semibold text-[#F8FAFC]">
-                  {initials}
+                  {table.memberInitials[idx]}
                 </AvatarFallback>
               </Avatar>
             ))}
             {table.extraCount ? (
-              <span className="flex size-8 items-center justify-center rounded-full border-2 border-[#0F1D36] bg-[#13223D] text-xs font-bold text-[#F8FAFC]">
+              <span className="flex size-9 items-center justify-center rounded-full border-2 border-[#0C1A36] bg-[#13284D] text-xs font-extrabold text-[#F8FAFC]">
                 +{table.extraCount}
               </span>
             ) : null}
@@ -123,9 +124,9 @@ export function GroupTableCard({
                 e.stopPropagation();
                 onJoin?.();
               }}
-              className="h-9 rounded-full border border-[#38BDF8]/50 bg-gradient-to-r from-[#2563EB] to-[#38BDF8] px-4 text-xs font-semibold text-[#F8FAFC] shadow-[0_0_20px_rgba(56,189,248,0.4)]"
+              className="zomate-cta h-10 rounded-full px-5 text-xs font-bold text-[#F8FAFC]"
             >
-              <Users className="size-3.5" />
+              <Users className="size-4" />
               <span>Xin nhập bàn</span>
             </Button>
           ) : (
@@ -133,9 +134,9 @@ export function GroupTableCard({
               type="button"
               size="sm"
               variant="outline"
-              className="h-9 rounded-full border-[#1E3A5F] bg-[#071124] px-4 text-xs text-[#94A3B8]"
+              className="zomate-glass h-10 rounded-full px-5 text-xs font-semibold text-[#CBD5E1]"
             >
-              <Clock className="size-3.5" />
+              <Clock className="size-4 text-[#38BDF8]" />
               <span>Chờ duyệt</span>
             </Button>
           )}

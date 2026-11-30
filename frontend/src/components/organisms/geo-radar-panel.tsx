@@ -1,28 +1,31 @@
 "use client";
 
 import * as React from "react";
-import { Crosshair, Layers, MapPin, Radar, Send } from "lucide-react";
+import { ChevronRight, Crosshair, Layers, MapPin, Radar, Send } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  KycBadge,
-  PrimaryGradientButton,
-} from "@/components/atoms";
+import { PrimaryGradientButton } from "@/components/atoms";
+import { DEMO_MEDIA } from "@/lib/demo-media";
 import { cn } from "@/lib/utils";
 
-const FILTERS = ["Tất cả", "Lên Đèn", "Ghép bàn", "Quán đối tác"];
+const FILTERS = [
+  { label: "Tất cả", icon: "👥" },
+  { label: "Lên Đèn", icon: "⚡" },
+  { label: "Ghép bàn", icon: "🥂" },
+  { label: "Quán đối tác", icon: "🏪" },
+];
 
 export function GeoRadarPanel({ compact = false }: { compact?: boolean }) {
   const [filter, setFilter] = React.useState("Tất cả");
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3.5">
       {!compact && (
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="flex size-9 items-center justify-center rounded-full bg-[#2563EB]/20 text-[#38BDF8]">
+            <div className="flex size-9 items-center justify-center rounded-full border border-[#38BDF8]/50 bg-[#0C1A36] text-[#38BDF8] shadow-[0_0_16px_rgba(56,189,248,0.4)]">
               <Radar className="size-5" />
             </div>
             <h1 className="text-lg font-extrabold text-[#F8FAFC]">
@@ -32,7 +35,7 @@ export function GeoRadarPanel({ compact = false }: { compact?: boolean }) {
           <div className="flex items-center gap-2">
             <Badge
               variant="outline"
-              className="rounded-full border-[#1E3A5F] bg-[#0F1D36] px-3 py-1.5 text-xs text-[#F8FAFC]"
+              className="zomate-glass rounded-full px-3 py-1.5 text-xs font-semibold text-[#F8FAFC]"
             >
               3 km ▾
             </Badge>
@@ -41,7 +44,7 @@ export function GeoRadarPanel({ compact = false }: { compact?: boolean }) {
               size="icon"
               variant="outline"
               aria-label="Định vị GPS"
-              className="size-9 rounded-full border-[#1E3A5F] bg-[#0F1D36] text-[#38BDF8]"
+              className="zomate-glass size-9 rounded-full text-[#38BDF8]"
             >
               <Crosshair className="size-4" />
             </Button>
@@ -50,83 +53,104 @@ export function GeoRadarPanel({ compact = false }: { compact?: boolean }) {
       )}
 
       {!compact && (
-        <div className="flex flex-wrap gap-2">
+        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
           {FILTERS.map((item) => (
             <Button
-              key={item}
+              key={item.label}
               type="button"
               size="sm"
-              variant={filter === item ? "default" : "outline"}
-              onClick={() => setFilter(item)}
+              variant={filter === item.label ? "default" : "outline"}
+              onClick={() => setFilter(item.label)}
               className={cn(
-                "rounded-full text-xs",
-                filter === item
-                  ? "bg-gradient-to-r from-[#2563EB] to-[#3B82F6] text-[#F8FAFC] shadow-[0_0_14px_rgba(56,189,248,0.4)]"
-                  : "border-[#1E3A5F] bg-[#0F1D36] text-[#CBD5E1]",
+                "shrink-0 rounded-full px-3.5 text-xs font-semibold",
+                filter === item.label
+                  ? "zomate-cta border-0 text-[#F8FAFC]"
+                  : "zomate-glass text-[#CBD5E1]",
               )}
             >
-              {item}
+              <span>{item.icon}</span>
+              <span>{item.label}</span>
             </Button>
           ))}
         </div>
       )}
 
       {/* Saigon Night Radar Map matching 03-mobile-geo-radar.png */}
-      <div className="relative flex h-[360px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#1E3A5F] bg-[#08152C] lg:h-[380px]">
-        <div
-          className="absolute inset-0 opacity-20"
-          style={{
-            backgroundImage:
-              "linear-gradient(to right, #1E3A5F 1px, transparent 1px), linear-gradient(to bottom, #1E3A5F 1px, transparent 1px)",
-            backgroundSize: "34px 34px",
-          }}
-        />
+      <div className="relative flex h-[390px] w-full items-center justify-center overflow-hidden rounded-2xl border border-[#1E3A6E] bg-[#071530] lg:h-[400px]">
+        {/* Detailed SVG Saigon Road Grid & River */}
+        <svg
+          viewBox="0 0 360 390"
+          className="absolute inset-0 size-full opacity-55"
+          fill="none"
+          preserveAspectRatio="none"
+        >
+          {/* Saigon River */}
+          <path
+            d="M320 0C305 70 345 120 315 190C285 260 220 290 250 390"
+            stroke="#1E40AF"
+            strokeWidth="28"
+            strokeOpacity="0.45"
+          />
+          {/* Street Lines */}
+          <path
+            d="M0 70L360 120M0 150L360 195M0 240L360 275M0 320L360 355M70 0L30 390M155 0L125 390M240 0L210 390"
+            stroke="#1E3A6E"
+            strokeWidth="1.5"
+          />
+        </svg>
 
-        {/* Saigon District Labels */}
-        <span className="absolute left-6 top-10 text-xs font-medium text-[#64748B]">
+        {/* District Labels */}
+        <span className="absolute left-6 top-16 text-xs font-semibold text-[#94A3B8]">
           Quận 3
         </span>
-        <span className="absolute right-8 top-10 text-xs font-medium text-[#64748B]">
+        <span className="absolute right-8 top-10 text-xs font-semibold text-[#94A3B8]">
           Quận Phú Nhuận
         </span>
-        <span className="absolute left-6 bottom-12 text-xs font-medium text-[#64748B]">
+        <span className="absolute left-6 bottom-12 text-xs font-semibold text-[#94A3B8]">
           Quận 5
         </span>
-        <span className="absolute right-5 bottom-16 -rotate-45 text-xs font-medium text-[#3B82F6]/60">
+        <span className="absolute right-4 bottom-24 -rotate-45 text-xs font-semibold text-[#38BDF8]/65">
           Sông Sài Gòn
         </span>
 
-        {/* Concentric Radar Rings */}
-        <div className="absolute size-72 rounded-full border border-[#38BDF8]/35 bg-[#2563EB]/10" />
-        <div className="absolute size-48 rounded-full border border-[#38BDF8]/50" />
-        <div className="absolute size-24 rounded-full border border-[#38BDF8]/80 bg-[#38BDF8]/10" />
+        {/* Glowing Concentric Radar Rings */}
+        <div className="absolute size-72 rounded-full border border-[#38BDF8]/50 bg-[#2563EB]/12 shadow-[0_0_40px_rgba(37,99,235,0.28)]" />
+        <div className="absolute size-48 rounded-full border border-[#38BDF8]/55" />
+        <div className="absolute size-24 rounded-full border border-[#38BDF8]/80 bg-[#38BDF8]/12" />
 
-        {/* Surrounding Blurred User Pins */}
-        <Avatar className="absolute left-10 top-28 size-10 border-2 border-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.7)]">
-          <AvatarImage src="/assets/avatars/user-thao-vy.png" alt="User" className="object-cover" />
-          <AvatarFallback className="bg-[#13223D] text-[10px] font-bold text-[#F8FAFC]">
-            MA
-          </AvatarFallback>
-        </Avatar>
-        <Avatar className="absolute right-10 top-28 size-10 border-2 border-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.7)]">
-          <AvatarImage src="/assets/avatars/user-minh-anh.png" alt="User" className="object-cover" />
-          <AvatarFallback className="bg-[#13223D] text-[10px] font-bold text-[#F8FAFC]">
-            TV
-          </AvatarFallback>
-        </Avatar>
+        {/* Surrounding Real Avatar Pins */}
+        <div className="absolute top-12 left-1/2 -translate-x-1/2 flex flex-col items-center">
+          <Avatar className="size-10 border-2 border-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.8)]">
+            <AvatarImage src={DEMO_MEDIA.avatars.tuanAnh} alt="Tuấn Anh" className="object-cover" />
+            <AvatarFallback className="bg-[#13223D] text-xs font-bold">TA</AvatarFallback>
+          </Avatar>
+          <span className="mt-0.5 size-2 rounded-full bg-[#38BDF8]" />
+        </div>
+
+        <div className="absolute left-9 top-36 flex flex-col items-center">
+          <Avatar className="size-10 border-2 border-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.8)]">
+            <AvatarImage src={DEMO_MEDIA.avatars.linhChi} alt="Linh Chi" className="object-cover" />
+            <AvatarFallback className="bg-[#13223D] text-xs font-bold">LC</AvatarFallback>
+          </Avatar>
+        </div>
+
+        <div className="absolute right-8 top-36 flex flex-col items-center">
+          <Avatar className="size-10 border-2 border-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.8)]">
+            <AvatarImage src={DEMO_MEDIA.avatars.minhAnh} alt="Minh Anh" className="object-cover" />
+            <AvatarFallback className="bg-[#13223D] text-xs font-bold">MA</AvatarFallback>
+          </Avatar>
+        </div>
 
         {/* Center User Pin */}
         <div className="relative z-10 flex flex-col items-center">
-          <div className="flex size-11 items-center justify-center rounded-full border-2 border-white bg-[#2563EB] text-[#F8FAFC] shadow-[0_0_24px_rgba(56,189,248,0.8)]">
-            <MapPin className="size-5" />
+          <div className="flex size-12 items-center justify-center rounded-full border-2 border-white bg-[#2563EB] text-[#F8FAFC] shadow-[0_0_26px_rgba(56,189,248,0.9)]">
+            <MapPin className="size-6" />
           </div>
-          <span className="mt-1 text-xs font-semibold text-[#CBD5E1]">
-            Quận 1
-          </span>
+          <span className="mt-1 text-xs font-bold text-[#F8FAFC]">Quận 1</span>
         </div>
 
-        {/* Table Pin "Bàn 3/6" */}
-        <div className="absolute right-12 bottom-20 z-10 flex items-center gap-1.5 rounded-full border border-[#38BDF8]/60 bg-[#0F1D36]/95 px-3 py-1 text-xs font-bold text-[#F8FAFC] shadow-[0_0_18px_rgba(56,189,248,0.4)]">
+        {/* Cyan Table Pin "Bàn 3/6" */}
+        <div className="zomate-neon-card absolute right-10 bottom-28 z-10 flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-[#F8FAFC]">
           <span>🍸</span>
           <span>Bàn 3/6</span>
         </div>
@@ -138,7 +162,7 @@ export function GeoRadarPanel({ compact = false }: { compact?: boolean }) {
             size="icon"
             variant="outline"
             aria-label="Về vị trí hiện tại"
-            className="size-9 rounded-full border-[#1E3A5F] bg-[#0F1D36]/90 text-[#F8FAFC]"
+            className="zomate-glass size-9 rounded-full text-[#F8FAFC]"
           >
             <Crosshair className="size-4" />
           </Button>
@@ -147,54 +171,62 @@ export function GeoRadarPanel({ compact = false }: { compact?: boolean }) {
             size="icon"
             variant="outline"
             aria-label="Lớp bản đồ"
-            className="size-9 rounded-full border-[#1E3A5F] bg-[#0F1D36]/90 text-[#F8FAFC]"
+            className="zomate-glass size-9 rounded-full text-[#F8FAFC]"
           >
             <Layers className="size-4" />
           </Button>
         </div>
       </div>
 
-      {/* Bottom Sheet Pin Preview */}
+      {/* Bottom Sheet Pin Preview matching 03-mobile-geo-radar.png */}
       {!compact && (
-        <Card className="border-[#1E3A5F] bg-[#0F1D36]">
+        <Card className="zomate-glass rounded-2xl border-0">
           <CardContent className="flex flex-col gap-3 p-4">
+            <div className="mx-auto h-1 w-10 rounded-full bg-[#38BDF8]/40" />
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <Avatar className="size-12 border-2 border-[#38BDF8]/60">
-                  <AvatarFallback className="bg-[#13223D] text-xs font-bold text-[#F8FAFC]">
-                    TA
-                  </AvatarFallback>
-                </Avatar>
+                <div className="relative">
+                  <Avatar className="size-13 border-2 border-[#38BDF8] shadow-[0_0_16px_rgba(56,189,248,0.45)]">
+                    <AvatarImage src={DEMO_MEDIA.avatars.tuanAnh} alt="Tuấn Anh" className="object-cover" />
+                    <AvatarFallback className="bg-[#13223D] text-xs font-bold text-[#F8FAFC]">
+                      TA
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="absolute bottom-0 right-0 size-3 rounded-full border-2 border-[#0C1A36] bg-emerald-400" />
+                </div>
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-[#F8FAFC]">
-                      Tuấn Anh
+                  <div className="flex items-center gap-1.5 text-sm font-extrabold text-[#F8FAFC]">
+                    <span>Tuấn Anh</span>
+                    <span className="text-[#38BDF8]">✓</span>
+                    <span className="text-[#1E3A6E]">|</span>
+                    <span className="text-xs font-semibold text-emerald-400">
+                      ● KYC ✓
                     </span>
-                    <KycBadge label="KYC ✓" />
                   </div>
-                  <span className="text-xs font-medium text-[#38BDF8]">
+                  <span className="text-xs font-semibold text-[#38BDF8]">
                     ⚡ Đang Lên Đèn • ~400m
                   </span>
+                  <div className="flex items-center gap-1.5 pt-0.5">
+                    <Badge
+                      variant="outline"
+                      className="border-[#1E3A6E] bg-[#071124] px-2.5 py-0.5 text-[11px] text-[#E2E8F0]"
+                    >
+                      🍸 Whisky
+                    </Badge>
+                    <Badge
+                      variant="outline"
+                      className="border-[#1E3A6E] bg-[#071124] px-2.5 py-0.5 text-[11px] text-[#E2E8F0]"
+                    >
+                      😊 Chill nhẹ
+                    </Badge>
+                  </div>
                 </div>
               </div>
-              <div className="flex flex-col gap-1">
-                <Badge
-                  variant="outline"
-                  className="border-[#1E3A5F] bg-[#071124] text-[11px] text-[#CBD5E1]"
-                >
-                  🍸 Whisky
-                </Badge>
-                <Badge
-                  variant="outline"
-                  className="border-[#1E3A5F] bg-[#071124] text-[11px] text-[#CBD5E1]"
-                >
-                  😊 Chill nhẹ
-                </Badge>
-              </div>
+              <ChevronRight className="size-5 text-[#94A3B8]" />
             </div>
             <PrimaryGradientButton
               type="button"
-              className="h-11 w-full rounded-full text-sm"
+              className="zomate-cta h-11 w-full rounded-full text-sm font-bold"
             >
               <Send className="size-4" />
               <span>Gửi lời mời</span>
