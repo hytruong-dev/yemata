@@ -1,0 +1,1006 @@
+import assert from 'node:assert/strict';
+import { io, Socket } from 'socket.io-client';
+import { Pool } from 'pg';
+import Redis from 'ioredis';
+import { loadMonorepoEnv } from '../src/infrastructure/database/load-env';
+
+loadMonorepoEnv();
+
+const BASE_URL = 'http://127.0.0.1:4000';
+const API_URL = `${BASE_URL}/api`;
+
+interface ApiResult<T = any> {
+  status: number;
+  data: T;
+  headers: Headers;
+}
+
+async function req<T = any>(
+  method: string,
+  path: string,
+  opts?: { token?: string; body?: unknown; isRoot?: boolean },
+): Promise<ApiResult<T>> {
+  const url = `${opts?.isRoot ? BASE_URL : API_URL}${path}`;
+  const headers: Record<string, string> = {};
+  if (opts?.token) headers['Authorization'] = `Bearer ${opts.token}`;
+  if (opts?.body !== undefined) headers['Content-Type'] = 'application/json';
+
+  const res = await fetch(url, {
+    method,
+    headers,
+    body: opts?.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+
+  const text = await res.text();
+  let data: any = text;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // non-json response
+  }
+  return { status: res.status, data, headers: res.headers };
+}
+
+function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+let passed = 0;
+let failed = 0;
+const failures: Array<{ name: string; error: string }> = [];
+
+async function test(name: string, fn: () => Promise<void>) {
+  try {
+    await fn();
+    passed += 1;
+    console.log(`  ✅ ${name}`);
+  } catch (err: any) {
+    failed += 1;
+    const msg = err?.stack || err?.message || String(err);
+    failures.push({ name, error: msg });
+    console.error(`  ❌ ${name}\n     ${err?.message || err}`);
+  }
+}
+
+async function createVerifiedUser(params: {
+  phone: string;
+  displayName: string;
+  birthDate: string;
+  gender: 'male' | 'female' | 'other';
+  kycSelfieUrl?: string;
+}) {
+  const otpReq = await req('POST', '/auth/otp/request', { body: { phone: params.phone } });
+  assert.equal(otpReq.status, 201, `OTP request failed: ${JSON.stringify(otpReq.data)}`);
+  const otpCode = otpReq.data.devOtp;
+  assert.ok(otpCode, 'Expected devOtp in development mode');
+
+  const verify = await req('POST', '/auth/otp/verify', {
+    body: { phone: params.phone, code: otpCode },
+  });
+  assert.equal(verify.status, 201, `OTP verify failed: ${JSON.stringify(verify.data)}`);
+  assert.ok(verify.headers.get('set-cookie')?.includes('access_token='), 'Expected HttpOnly cookie');
+
+  const challenge = await req('GET', '/auth/kyc-challenge', { token: verify.data.accessToken });
+  assert.equal(challenge.status, 200);
+
+  const kyc = await req('POST', '/auth/verify-age-kyc', {
+    token: verify.data.accessToken,
+    body: {
+      birthDate: params.birthDate,
+      displayName: params.displayName,
+      gender: params.gender,
+      gpsConsent: true,
+      kycConsent: true,
+      kycGesture: challenge.data.gesture,
+      ...(params.kycSelfieUrl ? { kycSelfieUrl: params.kycSelfieUrl } : {}),
+    },
+  });
+  assert.equal(kyc.status, 201, `KYC verify failed: ${JSON.stringify(kyc.data)}`);
+
+  return {
+    userId: kyc.data.user.id as string,
+    accessToken: kyc.data.accessToken as string,
+    refreshToken: kyc.data.refreshToken as string,
+  };
+}
+
+async function waitForServerReady() {
+  for (let i = 0; i < 15; i++) {
+    try {
+      const h = await req('GET', '/health', { isRoot: true });
+      if (h.status === 200 && h.data?.status === 'ok') return;
+    } catch {
+      // wait for nest watch reload
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  throw new Error('API server not reachable on http://127.0.0.1:4000');
+}
+
+async function main() {
+  await waitForServerReady();
+
+  const dbUrl = process.env.DIRECT_URL || process.env.DATABASE_URL!;
+  const pool = new Pool({
+    connectionString: dbUrl,
+    ssl: { rejectUnauthorized: false },
+  });
+  const redis = new Redis({
+    host: process.env.REDIS_HOST || 'localhost',
+    port: Number(process.env.REDIS_PORT || 6379),
+  });
+
+  const createdUserIds: string[] = [];
+  const createdTestPhones = [
+    '+84909990001',
+    '+84909990002',
+    '+84909990003',
+    '+84909990004',
+    '+84909990005',
+  ];
+  const createdGoogleEmail = 'e2e.google.test@zomate.local';
+
+  // Clean up leftover test data from any previous aborted run
+  await pool.query(`DELETE FROM users WHERE phone = ANY($1::text[]) OR email = $2`, [
+    createdTestPhones,
+    createdGoogleEmail,
+  ]);
+  for (const ph of createdTestPhones) {
+    await redis.del(`zomate:auth:underage:${ph}`);
+  }
+
+  let userA!: { userId: string; accessToken: string; refreshToken: string };
+  let userB!: { userId: string; accessToken: string; refreshToken: string };
+  let userC!: { userId: string; accessToken: string; refreshToken: string };
+  let userD!: { userId: string; accessToken: string; refreshToken: string };
+  let googleUser!: { userId: string; accessToken: string; refreshToken: string };
+
+  let matchId = '';
+  let tableId = '';
+  let shareToken = '';
+  let selectedVenueId = '';
+  let socketA: Socket | null = null;
+  let socketB: Socket | null = null;
+
+  try {
+    console.log('\n🧪 1. HEALTH, READINESS & SWAGGER');
+    await test('GET /health returns 200 ok with fastify adapter', async () => {
+      const r = await req('GET', '/health', { isRoot: true });
+      assert.equal(r.status, 200);
+      assert.equal(r.data.status, 'ok');
+      assert.equal(r.data.adapter, 'fastify');
+    });
+
+    await test('GET /ready returns 200 ready with Supabase PostGIS + Redis UP', async () => {
+      const r = await req('GET', '/ready', { isRoot: true });
+      assert.equal(r.status, 200);
+      assert.equal(r.data.status, 'ready');
+      assert.equal(r.data.dependencies.postgresPostgis, 'up');
+      assert.equal(r.data.dependencies.redis, 'up');
+    });
+
+    await test('GET /api/docs returns 200 Swagger UI', async () => {
+      const r = await req('GET', '/docs');
+      assert.equal(r.status, 200);
+    });
+
+    console.log('\n🧪 2. AUTH, 18+ GATE, KYC & TOKEN ROTATION');
+    await test('Unauthenticated GET /api/profile/me returns 401 with AUTH_TOKEN_MISSING code & requestId', async () => {
+      const r = await req('GET', '/profile/me');
+      assert.equal(r.status, 401);
+      assert.equal(r.data.code, 'AUTH_TOKEN_MISSING');
+      assert.ok(r.data.requestId, 'Expected requestId in error payload');
+      assert.ok(r.data.detail, 'Expected specific detail in error payload');
+    });
+
+    await test('POST /auth/otp/request rejects invalid VN phone with 400 VALIDATION_FAILED & field errors', async () => {
+      const r = await req('POST', '/auth/otp/request', { body: { phone: '12345' } });
+      assert.equal(r.status, 400);
+      assert.equal(r.data.code, 'VALIDATION_FAILED');
+      assert.ok(Array.isArray(r.data.errors) && r.data.errors[0].path === 'phone');
+    });
+
+    await test('POST /auth/otp/verify rejects wrong OTP with 401 AUTH_OTP_INVALID', async () => {
+      await req('POST', '/auth/otp/request', { body: { phone: '0909990005' } });
+      const r = await req('POST', '/auth/otp/verify', {
+        body: { phone: '0909990005', code: '000000' },
+      });
+      assert.equal(r.status, 401);
+      assert.equal(r.data.code, 'AUTH_OTP_INVALID');
+    });
+
+    await test('Underage (<18) blocked at verify-age-kyc (403) & subsequent OTP blocked (403)', async () => {
+      const otp = await req('POST', '/auth/otp/request', { body: { phone: '0909990005' } });
+      const ver = await req('POST', '/auth/otp/verify', {
+        body: { phone: '0909990005', code: otp.data.devOtp },
+      });
+      createdUserIds.push(ver.data.user.id);
+
+      // Before age verification -> protected endpoint returns 403 AGE_VERIFICATION_REQUIRED
+      const blockedMe = await req('GET', '/profile/me', { token: ver.data.accessToken });
+      assert.equal(blockedMe.status, 403);
+      assert.equal(blockedMe.data.code, 'AGE_VERIFICATION_REQUIRED');
+
+      // Underage birthDate (16 years old)
+      const underage = await req('POST', '/auth/verify-age-kyc', {
+        token: ver.data.accessToken,
+        body: { birthDate: '2010-05-01', gpsConsent: true, kycConsent: true },
+      });
+      assert.equal(underage.status, 403);
+      assert.equal(underage.data.code, 'UNDERAGE_BLOCKED');
+
+      // Subsequent OTP request is blocked
+      const otpBlocked = await req('POST', '/auth/otp/request', { body: { phone: '0909990005' } });
+      assert.equal(otpBlocked.status, 403);
+    });
+
+    await test('GPS consent=false rejected at verify-age-kyc (400 Decree 13)', async () => {
+      const otp = await req('POST', '/auth/otp/request', { body: { phone: '0909990001' } });
+      const ver = await req('POST', '/auth/otp/verify', {
+        body: { phone: '0909990001', code: otp.data.devOtp },
+      });
+      createdUserIds.push(ver.data.user.id);
+      const r = await req('POST', '/auth/verify-age-kyc', {
+        token: ver.data.accessToken,
+        body: { birthDate: '1998-06-15', gpsConsent: false, kycConsent: true },
+      });
+      assert.equal(r.status, 400);
+    });
+
+    await test('Create verified users A (KYC=100), B (KYC=100), C (No KYC=85), D (KYC=100)', async () => {
+      userA = await createVerifiedUser({
+        phone: '0909990001',
+        displayName: 'Minh Khoa Test',
+        birthDate: '1998-06-15',
+        gender: 'male',
+        kycSelfieUrl: 'https://cdn.example.com/selfie-a.jpg',
+      });
+      userB = await createVerifiedUser({
+        phone: '0909990002',
+        displayName: 'Lan Anh Test',
+        birthDate: '1999-03-20',
+        gender: 'female',
+        kycSelfieUrl: 'https://cdn.example.com/selfie-b.jpg',
+      });
+      userC = await createVerifiedUser({
+        phone: '0909990003',
+        displayName: 'Hoang Nam Test',
+        birthDate: '1997-10-10',
+        gender: 'male',
+      });
+      userD = await createVerifiedUser({
+        phone: '0909990004',
+        displayName: 'Thu Ha Test',
+        birthDate: '2000-01-12',
+        gender: 'female',
+        kycSelfieUrl: 'https://cdn.example.com/selfie-d.jpg',
+      });
+      createdUserIds.push(userB.userId, userC.userId, userD.userId);
+    });
+
+    await test('POST /auth/refresh rotates refresh token and revokes old one (401 on reuse)', async () => {
+      const oldRefresh = userA.refreshToken;
+      const r1 = await req('POST', '/auth/refresh', { body: { refreshToken: oldRefresh } });
+      assert.equal(r1.status, 201);
+      assert.ok(r1.data.accessToken);
+      assert.notEqual(r1.data.refreshToken, oldRefresh);
+      userA.accessToken = r1.data.accessToken;
+      userA.refreshToken = r1.data.refreshToken;
+
+      const reuse = await req('POST', '/auth/refresh', { body: { refreshToken: oldRefresh } });
+      assert.equal(reuse.status, 401);
+    });
+
+    await test('POST /auth/google + verify-age-kyc + POST /auth/logout', async () => {
+      const g = await req('POST', '/auth/google', {
+        body: {
+          idToken: 'fake-google-id-token-e2e-test-123456',
+          email: createdGoogleEmail,
+          displayName: 'Google E2E',
+        },
+      });
+      assert.equal(g.status, 201);
+      createdUserIds.push(g.data.user.id);
+
+      const kyc = await req('POST', '/auth/verify-age-kyc', {
+        token: g.data.accessToken,
+        body: { birthDate: '1996-08-08', gpsConsent: true, kycConsent: true },
+      });
+      assert.equal(kyc.status, 201);
+      googleUser = {
+        userId: kyc.data.user.id,
+        accessToken: kyc.data.accessToken,
+        refreshToken: kyc.data.refreshToken,
+      };
+
+      const out = await req('POST', '/auth/logout', {
+        token: googleUser.accessToken,
+        body: { refreshToken: googleUser.refreshToken },
+      });
+      assert.equal(out.status, 201);
+
+      // Revoked refresh token must fail
+      const failRefresh = await req('POST', '/auth/refresh', {
+        body: { refreshToken: googleUser.refreshToken },
+      });
+      assert.equal(failRefresh.status, 401);
+    });
+
+    console.log('\n🧪 3. PROFILE (HỒ SƠ THẦN CỒN & XÓA VĨNH VIỄN)');
+    await test('GET /profile/me returns KYC=true, trustScore=100 & legalWarnings', async () => {
+      const r = await req('GET', '/profile/me', { token: userA.accessToken });
+      assert.equal(r.status, 200);
+      assert.equal(r.data.isKycVerified, true);
+      assert.equal(r.data.trustScore, 100);
+      assert.ok(r.data.legalWarnings.UNDER_18);
+    });
+
+    await test('PATCH /profile/me rejects > 3 favDrinks (400) & updates valid profile (200)', async () => {
+      const bad = await req('PATCH', '/profile/me', {
+        token: userA.accessToken,
+        body: { favDrinks: ['bia_hoi', 'craft_beer', 'soju', 'cocktail'] },
+      });
+      assert.equal(bad.status, 400);
+
+      const ok = await req('PATCH', '/profile/me', {
+        token: userA.accessToken,
+        body: {
+          jobTitle: 'Product Designer',
+          drinkingCapacity: 'moderate',
+          favDrinks: ['craft_beer', 'cocktail'],
+          favFoods: ['seafood_snails', 'bbq'],
+          styleTags: ['no_pressure', 'tech_startup_talk'],
+        },
+      });
+      assert.equal(ok.status, 200);
+      assert.equal(ok.data.jobTitle, 'Product Designer');
+      assert.deepEqual(ok.data.favDrinks, ['craft_beer', 'cocktail']);
+    });
+
+    await test('DELETE /profile/me deletes Google test account permanently & revokes token', async () => {
+      const del = await req('DELETE', '/profile/me', { token: googleUser.accessToken });
+      assert.equal(del.status, 200);
+      assert.equal(del.data.deleted, true);
+
+      const after = await req('GET', '/profile/me', { token: googleUser.accessToken });
+      assert.equal(after.status, 403);
+    });
+
+    console.log('\n🧪 4. LIVE SESSION (CHẾ ĐỘ LÊN ĐÈN & LOCATION FUZZING)');
+    const exactA = { lat: 10.7769, lng: 106.7009 }; // Q.1
+    const exactB = { lat: 10.781, lng: 106.695 }; // ~800m away
+    const exactC = { lat: 10.794, lng: 106.699 }; // ~1.9km away
+    const exactD = { lat: 10.7785, lng: 106.6995 }; // ~230m away
+
+    await test('GET /sessions/live returns isActive=false initially & extend fails (404)', async () => {
+      const r = await req('GET', '/sessions/live', { token: userA.accessToken });
+      assert.equal(r.status, 200);
+      assert.equal(r.data.isActive, false);
+
+      const ext = await req('POST', '/sessions/live/extend', { token: userA.accessToken });
+      assert.equal(ext.status, 404);
+    });
+
+    await test('POST /sessions/live blocks phone/URL/booking-bar in statusQuote (400)', async () => {
+      for (const badQuote of [
+        'Gọi mình 0909123456 nhé',
+        'Add zalo.me/test nhé',
+        'Đi booking bar không',
+      ]) {
+        const r = await req('POST', '/sessions/live', {
+          token: userA.accessToken,
+          body: {
+            timeSlot: 'now',
+            vibeCategory: 'craft_beer',
+            billPolicy: 'campuchia',
+            statusQuote: badQuote,
+            lat: exactA.lat,
+            lng: exactA.lng,
+          },
+        });
+        assert.equal(r.status, 400, `Expected 400 for quote: ${badQuote}`);
+      }
+    });
+
+    await test('POST /sessions/live activates A, B, C, D with 200-400m fuzzed radarLocation', async () => {
+      const rA = await req('POST', '/sessions/live', {
+        token: userA.accessToken,
+        body: {
+          timeSlot: 'now',
+          vibeCategory: 'craft_beer',
+          billPolicy: 'campuchia',
+          statusQuote: 'Tan làm Q1 làm 2 ly Craft Beer chill!',
+          lat: exactA.lat,
+          lng: exactA.lng,
+          districtName: 'Quận 1',
+          searchRadiusMeters: 5000,
+        },
+      });
+      assert.equal(rA.status, 201);
+      assert.equal(rA.data.isActive, true);
+      const distFuzz = haversineMeters(
+        exactA.lat,
+        exactA.lng,
+        rA.data.radarLocation.lat,
+        rA.data.radarLocation.lng,
+      );
+      assert.ok(distFuzz >= 195 && distFuzz <= 405, `Fuzz distance ${distFuzz}m out of [200,400]`);
+
+      for (const [tok, coords, vibe, slot] of [
+        [userB.accessToken, exactB, 'craft_beer', 'now'],
+        [userC.accessToken, exactC, 'seafood_street', 'tonight'],
+        [userD.accessToken, exactD, 'cocktail_bar', 'now'],
+      ] as const) {
+        const res = await req('POST', '/sessions/live', {
+          token: tok,
+          body: {
+            timeSlot: slot,
+            vibeCategory: vibe,
+            billPolicy: 'campuchia',
+            statusQuote: 'Rảnh tối nay tìm bạn nhậu văn minh!',
+            lat: coords.lat,
+            lng: coords.lng,
+            searchRadiusMeters: 5000,
+          },
+        });
+        assert.equal(res.status, 201);
+      }
+    });
+
+    await test('POST /sessions/live/extend extends TTL by +2h & DELETE /sessions/live deactivates', async () => {
+      const before = await req('GET', '/sessions/live', { token: userD.accessToken });
+      const ext = await req('POST', '/sessions/live/extend', { token: userD.accessToken });
+      assert.equal(ext.status, 201);
+      const diffHours =
+        (new Date(ext.data.expiresAt).getTime() -
+          new Date(before.data.session.expiresAt).getTime()) /
+        3_600_000;
+      assert.ok(Math.abs(diffHours - 2) < 0.01, `Expected +2h extension, got ${diffHours}`);
+
+      const off = await req('DELETE', '/sessions/live', { token: userD.accessToken });
+      assert.equal(off.status, 200);
+      assert.equal(off.data.isActive, false);
+
+      // Re-enable userD for later tests
+      await req('POST', '/sessions/live', {
+        token: userD.accessToken,
+        body: {
+          timeSlot: 'now',
+          vibeCategory: 'cocktail_bar',
+          billPolicy: 'campuchia',
+          statusQuote: 'Cocktail chill Q1',
+          lat: exactD.lat,
+          lng: exactD.lng,
+        },
+      });
+    });
+
+    console.log('\n🧪 5. VENUES (POSTGIS NEARBY & MIDPOINT + BLACKLIST FILTER)');
+    await test('GET /venues/nearby validates query params (400 on invalid lat)', async () => {
+      const bad = await req('GET', '/venues/nearby?lat=abc&lng=106.7', {
+        token: userA.accessToken,
+      });
+      assert.equal(bad.status, 400);
+    });
+
+    await test('GET /venues/midpoint near Bùi Viện NEVER returns blacklisted venue', async () => {
+      // Midpoint right at Bùi Viện (10.7674, 106.6939)
+      const r = await req(
+        'GET',
+        '/venues/midpoint?latA=10.7674&lngA=106.6939&latB=10.7674&lngB=106.6939',
+        { token: userA.accessToken },
+      );
+      assert.equal(r.status, 200);
+      assert.ok(r.data.venues.length > 0 && r.data.venues.length <= 3);
+      assert.ok(
+        !r.data.venues.some((v: any) => v.name.includes('BLACKLISTED')),
+        'Blacklisted venue leaked into midpoint recommendations!',
+      );
+    });
+
+    console.log('\n🧪 6. GROUP TABLES (TẠO BÀN, XIN GHÉP & CHỐNG RACE CONDITION GHẾ CUỐI)');
+    await test('GET /tables validates query params (400 on missing lat/lng)', async () => {
+      const bad = await req('GET', '/tables', { token: userA.accessToken });
+      assert.equal(bad.status, 400);
+    });
+
+    await test('POST /tables creates a 1-slot table & enforces Free quota (2nd table -> 429)', async () => {
+      const r = await req('POST', '/tables', {
+        token: userC.accessToken,
+        body: {
+          title: '2 anh em ngồi Ốc Khánh tuyển thêm 1 bạn cho vui',
+          venueNameCustom: 'Ốc Khánh — Nguyễn Bỉnh Khiêm',
+          venueAddress: '25/5 Nguyễn Bỉnh Khiêm, Q.1',
+          tableNumber: 'Bàn 12',
+          vibeCategory: 'seafood_street',
+          billPolicy: 'campuchia',
+          lat: exactC.lat,
+          lng: exactC.lng,
+          currentMembers: 2,
+          maxSlots: 1,
+          estimatedBillVnd: 180000,
+        },
+      });
+      assert.equal(r.status, 201);
+      tableId = r.data.id;
+
+      const second = await req('POST', '/tables', {
+        token: userC.accessToken,
+        body: {
+          title: 'Bàn thứ hai trong ngày sẽ bị giới hạn Free',
+          venueNameCustom: 'Ốc Đào',
+          lat: exactC.lat,
+          lng: exactC.lng,
+          maxSlots: 2,
+        },
+      });
+      assert.equal(second.status, 429);
+    });
+
+    await test('Malformed UUID on /tables/:id/requests returns 400 INVALID_UUID_PARAM (not 500)', async () => {
+      const r = await req('POST', '/tables/not-a-uuid/requests', {
+        token: userA.accessToken,
+        body: { note: 'Cho mình ghép nhé' },
+      });
+      assert.equal(r.status, 400);
+      assert.equal(r.data.code, 'INVALID_UUID_PARAM');
+    });
+
+    await test('Concurrency Race Condition Test: 2 simultaneous approvals on 1-slot table -> exactly 1 wins', async () => {
+      // Host cannot join own table
+      const hostSelf = await req('POST', `/tables/${tableId}/requests`, {
+        token: userC.accessToken,
+        body: { note: 'Self join' },
+      });
+      assert.equal(hostSelf.status, 400);
+
+      // B & D both request to join
+      const reqB = await req('POST', `/tables/${tableId}/requests`, {
+        token: userB.accessToken,
+        body: { note: 'Mình ở gần qua liền!' },
+      });
+      assert.equal(reqB.status, 201);
+
+      // Duplicate request -> 409
+      const dupB = await req('POST', `/tables/${tableId}/requests`, {
+        token: userB.accessToken,
+        body: { note: 'Xin lại' },
+      });
+      assert.equal(dupB.status, 409);
+
+      const reqD = await req('POST', `/tables/${tableId}/requests`, {
+        token: userD.accessToken,
+        body: { note: 'Cho mình nhập hội với!' },
+      });
+      assert.equal(reqD.status, 201);
+
+      // Non-host cannot view requests -> 403
+      const nonHostList = await req('GET', `/tables/${tableId}/requests`, {
+        token: userB.accessToken,
+      });
+      assert.equal(nonHostList.status, 403);
+
+      // Host fires BOTH approvals concurrently!
+      const [app1, app2] = await Promise.all([
+        req('PATCH', `/tables/${tableId}/requests/${reqB.data.id}`, {
+          token: userC.accessToken,
+          body: { status: 'approved' },
+        }),
+        req('PATCH', `/tables/${tableId}/requests/${reqD.data.id}`, {
+          token: userC.accessToken,
+          body: { status: 'approved' },
+        }),
+      ]);
+
+      const statuses = [app1.status, app2.status].sort();
+      assert.deepEqual(statuses, [200, 409], `Expected [200, 409], got ${statuses}`);
+
+      const dbCheck = await pool.query(
+        `SELECT filled_slots, max_slots, status FROM group_tables WHERE id = $1`,
+        [tableId],
+      );
+      assert.equal(dbCheck.rows[0].filled_slots, 1);
+      assert.equal(dbCheck.rows[0].status, 'closed');
+    });
+
+    console.log('\n🧪 7. DISCOVERY FEED, SWIPE, REWIND & MATCH ENGINE');
+    await test('GET /discovery/feed ranks candidates, shows Radar pins (amber+teal), never leaks exact GPS', async () => {
+      // Create another open table so radarPins also has teal group_table
+      await req('POST', '/tables', {
+        token: userA.accessToken,
+        body: {
+          title: 'Bàn Craft Beer Pasteur tuyển 2 bạn',
+          venueNameCustom: 'Pasteur Street Brewing Co.',
+          vibeCategory: 'craft_beer',
+          lat: exactA.lat,
+          lng: exactA.lng,
+          maxSlots: 2,
+        },
+      });
+
+      const feed = await req('GET', '/discovery/feed?radius=5000&vibe=all&kycOnly=true', {
+        token: userA.accessToken,
+      });
+      assert.equal(feed.status, 200);
+      assert.ok(feed.data.cards.length >= 2, 'Expected B and D in KYC-only feed');
+      assert.ok(!feed.data.cards.some((c: any) => c.userId === userC.userId), 'Non-KYC userC should be filtered');
+      assert.ok(!feed.data.cards.some((c: any) => c.userId === userA.userId), 'Self must be excluded');
+
+      // Ensure User B's exact coordinates are NOT returned
+      const cardB = feed.data.cards.find((c: any) => c.userId === userB.userId);
+      assert.ok(cardB, 'User B must be in feed');
+      const leakCheck = haversineMeters(exactB.lat, exactB.lng, cardB.radarLat, cardB.radarLng);
+      assert.ok(leakCheck >= 195 && leakCheck <= 405, `Card B fuzzed offset=${leakCheck}m`);
+
+      // Check Radar pins include both individual & group_table
+      assert.ok(feed.data.radarPins.some((p: any) => p.pinType === 'individual'));
+      assert.ok(feed.data.radarPins.some((p: any) => p.pinType === 'group_table'));
+    });
+
+    await test('POST /swipes PASS + POST /swipes/rewind restores card; 2nd rewind -> 404', async () => {
+      const passRes = await req('POST', '/swipes', {
+        token: userA.accessToken,
+        body: { targetId: userB.userId, action: 'pass' },
+      });
+      assert.equal(passRes.status, 201);
+      assert.equal(passRes.data.isMatch, false);
+
+      // Verify B hidden from feed
+      const feedAfterPass = await req('GET', '/discovery/feed?radius=5000', {
+        token: userA.accessToken,
+      });
+      assert.ok(!feedAfterPass.data.cards.some((c: any) => c.userId === userB.userId));
+
+      // Rewind!
+      const rewind = await req('POST', '/swipes/rewind', { token: userA.accessToken });
+      assert.equal(rewind.status, 201);
+      assert.equal(rewind.data.rewound, true);
+      assert.equal(rewind.data.target.userId, userB.userId);
+
+      // 2nd rewind -> 404
+      const rewind2 = await req('POST', '/swipes/rewind', { token: userA.accessToken });
+      assert.equal(rewind2.status, 404);
+    });
+
+    await test('POST /swipes SUPER_INVITE quota & priority boost + Mutual LIKE creates MATCH + Midpoint Venues', async () => {
+      // Self-swipe -> 400
+      const selfSwipe = await req('POST', '/swipes', {
+        token: userA.accessToken,
+        body: { targetId: userA.userId, action: 'like' },
+      });
+      assert.equal(selfSwipe.status, 400);
+
+      // User B sends SUPER_INVITE to User A (with forbidden link -> 400 first)
+      const badSuper = await req('POST', '/swipes', {
+        token: userB.accessToken,
+        body: {
+          targetId: userA.userId,
+          action: 'super_invite',
+          inviteNote: 'Vào https://evil.com nhé',
+        },
+      });
+      assert.equal(badSuper.status, 400);
+
+      // Valid super invite B -> A
+      const superOk = await req('POST', '/swipes', {
+        token: userB.accessToken,
+        body: {
+          targetId: userA.userId,
+          action: 'super_invite',
+          inviteNote: 'Qua Pasteur làm 2 ly Craft Beer nha!',
+        },
+      });
+      assert.equal(superOk.status, 201);
+      assert.equal(superOk.data.isMatch, false);
+
+      // 2nd super invite same day for Free user B -> 429
+      const superLimit = await req('POST', '/swipes', {
+        token: userB.accessToken,
+        body: { targetId: userD.userId, action: 'super_invite', inviteNote: 'Mời ly!' },
+      });
+      assert.equal(superLimit.status, 429);
+
+      // Check User A's feed pins User B at top with isSuperInvite=true
+      const feedA = await req('GET', '/discovery/feed?radius=5000', {
+        token: userA.accessToken,
+      });
+      assert.equal(feedA.data.cards[0].userId, userB.userId);
+      assert.equal(feedA.data.cards[0].isSuperInvite, true);
+
+      // User A LIKEs User B -> MATCH CREATED!
+      const matchRes = await req('POST', '/swipes', {
+        token: userA.accessToken,
+        body: { targetId: userB.userId, action: 'like' },
+      });
+      assert.equal(matchRes.status, 201);
+      assert.equal(matchRes.data.isMatch, true);
+      assert.ok(matchRes.data.matchId);
+      assert.ok(matchRes.data.midpointVenues.length > 0 && matchRes.data.midpointVenues.length <= 3);
+      matchId = matchRes.data.matchId;
+      selectedVenueId = matchRes.data.midpointVenues[0].id;
+    });
+
+    console.log('\n🧪 8. MEETUP CONFIRMATION, REALTIME WEBSOCKET CHAT & VIETQR');
+    await test('GET /matches + PATCH /matches/:id/confirm-venue (Blacklisted rejected, 2-sided confirm -> confirmed)', async () => {
+      const list = await req('GET', '/matches', { token: userA.accessToken });
+      assert.equal(list.status, 200);
+      assert.ok(list.data.some((m: any) => m.id === matchId));
+
+      // Blacklisted venue rejected
+      const blk = await pool.query(
+        `SELECT id FROM venues WHERE is_blacklisted = TRUE LIMIT 1`,
+      );
+      const badConfirm = await req('PATCH', `/matches/${matchId}/confirm-venue`, {
+        token: userA.accessToken,
+        body: {
+          venueId: blk.rows[0].id,
+          scheduledTime: new Date(Date.now() + 3600_000).toISOString(),
+        },
+      });
+      assert.equal(badConfirm.status, 400);
+
+      // Non-member D cannot confirm -> 403
+      const forbidConfirm = await req('PATCH', `/matches/${matchId}/confirm-venue`, {
+        token: userD.accessToken,
+        body: {
+          venueId: selectedVenueId,
+          scheduledTime: new Date(Date.now() + 3600_000).toISOString(),
+        },
+      });
+      assert.equal(forbidConfirm.status, 403);
+
+      const sched = new Date(Date.now() + 3600_000).toISOString();
+      const cA = await req('PATCH', `/matches/${matchId}/confirm-venue`, {
+        token: userA.accessToken,
+        body: { venueId: selectedVenueId, scheduledTime: sched },
+      });
+      assert.equal(cA.status, 200);
+      assert.equal(cA.data.meetupStatus, 'proposed');
+      assert.equal(cA.data.bothConfirmed, false);
+
+      const cB = await req('PATCH', `/matches/${matchId}/confirm-venue`, {
+        token: userB.accessToken,
+        body: { venueId: selectedVenueId, scheduledTime: sched },
+      });
+      assert.equal(cB.status, 200);
+      assert.equal(cB.data.meetupStatus, 'confirmed');
+      assert.equal(cB.data.bothConfirmed, true);
+    });
+
+    await test('Socket.io /realtime Chat + REST messages + image blur + VietQR Bill Split', async () => {
+      // Connect invalid token -> disconnected
+      await new Promise<void>((resolve) => {
+        const badSock = io(`${BASE_URL}/realtime`, {
+          auth: { token: 'invalid.jwt.token' },
+          transports: ['websocket'],
+          reconnection: false,
+        });
+        badSock.on('disconnect', () => {
+          badSock.close();
+          resolve();
+        });
+        badSock.on('connect_error', () => {
+          badSock.close();
+          resolve();
+        });
+      });
+
+      // Connect A & B
+      socketA = io(`${BASE_URL}/realtime`, {
+        auth: { token: userA.accessToken },
+        transports: ['websocket'],
+        reconnection: false,
+      });
+      socketB = io(`${BASE_URL}/realtime`, {
+        auth: { token: userB.accessToken },
+        transports: ['websocket'],
+        reconnection: false,
+      });
+
+      await Promise.all([
+        new Promise<void>((res, rej) => {
+          socketA!.on('connect', () => res());
+          socketA!.on('connect_error', rej);
+        }),
+        new Promise<void>((res, rej) => {
+          socketB!.on('connect', () => res());
+          socketB!.on('connect_error', rej);
+        }),
+      ]);
+
+      const joinA = await socketA.emitWithAck('room:join', { roomId: matchId, roomType: 'match' });
+      const joinB = await socketB.emitWithAck('room:join', { roomId: matchId, roomType: 'match' });
+      assert.equal(joinA.ok, true);
+      assert.equal(joinB.ok, true);
+
+      const receivedPromise = new Promise<any>((resolve) => {
+        socketB!.once('chat:message', (msg) => resolve(msg));
+      });
+
+      const sendAck = await socketA.emitWithAck('chat:send', {
+        roomId: matchId,
+        roomType: 'match',
+        content: 'Mình sắp tới trong 10p nha!',
+      });
+      assert.equal(sendAck.ok, true);
+
+      const pushed = await receivedPromise;
+      assert.equal(pushed.content, 'Mình sắp tới trong 10p nha!');
+
+      // REST image message -> blurredByDefault: true
+      const imgMsg = await req('POST', `/conversations/${matchId}/messages`, {
+        token: userA.accessToken,
+        body: {
+          roomType: 'match',
+          msgType: 'image',
+          content: 'https://cdn.example.com/beer.jpg',
+        },
+      });
+      assert.equal(imgMsg.status, 201);
+      assert.equal(imgMsg.data.metadata.blurredByDefault, true);
+
+      // Non-member D blocked from reading chat -> 403
+      const forbidRead = await req('GET', `/conversations/${matchId}/messages?roomType=match`, {
+        token: userD.accessToken,
+      });
+      assert.equal(forbidRead.status, 403);
+
+      // VietQR Bill Split
+      const split = await req('POST', `/conversations/${matchId}/bill-split`, {
+        token: userA.accessToken,
+        body: {
+          roomType: 'match',
+          totalAmountVnd: 500000,
+          participantCount: 3,
+          bankId: 'vcb',
+          accountNumber: '0071001234567',
+          accountName: 'Nguyen Minh Khoa',
+          description: 'Chia bill ZoMate',
+        },
+      });
+      assert.equal(split.status, 201);
+      assert.equal(split.data.billSplit.perPersonVnd, 167000);
+      assert.ok(
+        split.data.billSplit.vietQrUrl.startsWith(
+          'https://img.vietqr.io/image/VCB-0071001234567-compact2.png',
+        ),
+      );
+
+      // History contains all messages + quickReplies
+      const history = await req('GET', `/conversations/${matchId}/messages?roomType=match`, {
+        token: userB.accessToken,
+      });
+      assert.equal(history.status, 200);
+      assert.ok(history.data.quickReplies.length >= 3);
+      assert.ok(history.data.messages.length >= 4);
+    });
+
+    console.log('\n🧪 9. SAFETY SHARE TRIP, RIDE LINKS, DOUBLE-BLIND REVIEW & AUTO-BAN');
+    await test('POST/GET /safety/share-link (Public 12h link + checkInNow) & GET /safety/ride-links', async () => {
+      const share = await req('POST', '/safety/share-link', {
+        token: userB.accessToken,
+        body: { matchId, checkInNow: true },
+      });
+      assert.equal(share.status, 201);
+      assert.ok(share.data.shareToken);
+      assert.ok(share.data.rideHailingLinks.grab.startsWith('grab://'));
+      shareToken = share.data.shareToken;
+
+      // Public read (NO JWT)
+      const pub = await req('GET', `/safety/share-link/${shareToken}`);
+      assert.equal(pub.status, 200);
+      assert.equal(pub.data.companion.partnerName, 'Minh Khoa Test');
+      assert.ok(pub.data.checkedInAt);
+
+      const notFound = await req('GET', '/safety/share-link/nonexistent-token-xyz');
+      assert.equal(notFound.status, 404);
+
+      const rides = await req('GET', '/safety/ride-links?lat=10.77&lng=106.7&name=Home', {
+        token: userB.accessToken,
+      });
+      assert.equal(rides.status, 200);
+      assert.ok(rides.data.xanhSm.startsWith('xanhsm://'));
+      assert.ok(rides.data.be.startsWith('beapp://'));
+    });
+
+    await test('POST /matches/:id/review awards badges & Trust Score, rejects duplicate (409)', async () => {
+      const rev = await req('POST', `/matches/${matchId}/review`, {
+        token: userA.accessToken,
+        body: {
+          didMeet: true,
+          positiveBadges: ['punctual', 'no_pressure'],
+        },
+      });
+      assert.equal(rev.status, 201);
+      assert.equal(rev.data.reviewed, true);
+      assert.equal(rev.data.trustUpdate.trustScore, 100);
+
+      const dup = await req('POST', `/matches/${matchId}/review`, {
+        token: userA.accessToken,
+        body: { didMeet: true, positiveBadges: ['fun_vibe'] },
+      });
+      assert.equal(dup.status, 409);
+
+      // Verify user B earned badges persisted
+      const profB = await req('GET', '/profile/me', { token: userB.accessToken });
+      assert.equal(profB.data.earnedBadges.punctual, 1);
+      assert.equal(profB.data.earnedBadges.no_pressure, 1);
+    });
+
+    await test('POST /safety/reports: 2 independent severe reports permanently ban user & revoke JWT immediately', async () => {
+      // Report #1 against userC (by userB)
+      const r1 = await req('POST', '/safety/reports', {
+        token: userB.accessToken,
+        body: {
+          reportedUserId: userC.userId,
+          reason: 'forced_drinking',
+          details: 'Ép uống liên tục',
+          blockUser: true,
+        },
+      });
+      assert.equal(r1.status, 201);
+      assert.equal(r1.data.permanentlyBanned, false);
+
+      // Report #2 against userC (by userD) -> permanent ban!
+      const r2 = await req('POST', '/safety/reports', {
+        token: userD.accessToken,
+        body: {
+          reportedUserId: userC.userId,
+          reason: 'harassment',
+          details: 'Quấy rối tại bàn',
+          blockUser: true,
+        },
+      });
+      assert.equal(r2.status, 201);
+      assert.equal(r2.data.permanentlyBanned, true);
+
+      // Instant revocation: userC's existing access token MUST immediately return 403!
+      const bannedCall = await req('GET', '/profile/me', { token: userC.accessToken });
+      assert.equal(bannedCall.status, 403);
+    });
+  } finally {
+    if (socketA) socketA.close();
+    if (socketB) socketB.close();
+
+    // Clean up all synthetic test data from Supabase & Memurai
+    if (createdUserIds.length > 0) {
+      await pool.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [createdUserIds]);
+    }
+    for (const ph of createdTestPhones) {
+      await redis.del(`zomate:auth:underage:${ph}`, `zomate:auth:otp:${ph}`);
+    }
+    for (const uid of createdUserIds) {
+      await redis.zrem('zomate:live:geo', uid);
+      await redis.del(
+        `zomate:live:meta:${uid}`,
+        `zomate:swipes:seen:${uid}`,
+        `zomate:swipes:liked:${uid}`,
+        `zomate:swipes:super:${uid}`,
+        `zomate:swipes:last_pass:${uid}`,
+        `zomate:auth:banned:${uid}`,
+      );
+    }
+
+    await pool.end();
+    await redis.quit();
+  }
+
+  console.log(`\n📊 KẾT QUẢ E2E SUITE: ${passed} passed, ${failed} failed`);
+  if (failed > 0) {
+    console.error('\n❌ Failures detail:', failures);
+    process.exit(1);
+  }
+}
+
+main().catch((err) => {
+  console.error('Fatal E2E error:', err);
+  process.exit(1);
+});
+

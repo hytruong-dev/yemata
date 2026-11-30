@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import {
+  calculateEqualBillSplit,
+  checkContentModeration,
+  isAdult,
+  roundUpToNearestThousand,
+} from '@zomate/shared';
+
+describe('ZÔMATE Shared Domain Rules (18+, Moderation, VietQR)', () => {
+  it('enforces Vietnam Law 44/2019/QH14 >= 18 years old gate', () => {
+    const today = new Date('2026-11-27T10:00:00Z');
+    expect(isAdult('2008-11-27', today)).toBe(true); // Exact 18th birthday
+    expect(isAdult('2008-11-28', today)).toBe(false); // 17y 364d -> blocked
+    expect(isAdult('1998-05-10', today)).toBe(true);
+  });
+
+  it('blocks phone numbers, external links, and booking-bar/forced-drinking keywords', () => {
+    expect(checkContentModeration('Tối nay làm 2 ly Craft Beer chill nhé').safe).toBe(true);
+    expect(checkContentModeration('Gọi mình 0909123456 nhé').safe).toBe(false);
+    expect(checkContentModeration('Add zalo.me/abc123 nha').safe).toBe(false);
+    expect(checkContentModeration('Qua booking bar với mình nhé').safe).toBe(false);
+    expect(checkContentModeration('Ai thua thi uống phạt 5 ly').safe).toBe(false);
+  });
+
+  it('rounds Campuchia bill split UP to nearest 1,000 VND and builds VietQR URL', () => {
+    expect(roundUpToNearestThousand(142333)).toBe(143000);
+    expect(roundUpToNearestThousand(150000)).toBe(150000);
+
+    const split = calculateEqualBillSplit({
+      totalAmountVnd: 500000,
+      participantCount: 3,
+      bankId: 'VCB',
+      accountNumber: '0071001234567',
+      accountName: 'NGUYEN MINH KHOA',
+      description: 'Chia bill ZoMate',
+    });
+
+    expect(split.perPersonVnd).toBe(167000);
+    expect(split.vietQrUrl).toContain('https://img.vietqr.io/image/VCB-0071001234567-compact2.png');
+    expect(split.vietQrUrl).toContain('amount=167000');
+  });
+});
+

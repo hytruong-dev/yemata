@@ -1,0 +1,397 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  buildRideHailingDeepLinks,
+  CreateReportDto,
+  CreateReviewDto,
+  CreateSafetyLinkDto,
+  ZOMATE_CONSTANTS,
+  ZOMATE_ERROR_CODES,
+} from '@zomate/shared';
+import { randomBytes } from 'crypto';
+import { DatabaseService } from '../../infrastructure/database/database.service';
+import { TrustScoreService } from '../profile/trust-score.service';
+import { VenueService } from '../venue/venue.service';
+
+@Injectable()
+export class SafetyService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly configService: ConfigService,
+    private readonly trustScoreService: TrustScoreService,
+    private readonly venueService: VenueService,
+  ) {}
+
+  /**
+   * FR-09 BR-09.1: Share Trip link (12h TTL) for family/friends + optional Safety Check-in.
+   */
+  async createShareLink(userId: string, dto: CreateSafetyLinkDto) {
+    if (!dto.matchId && !dto.tableId && !dto.venueName) {
+      throw new BadRequestException({
+        code: ZOMATE_ERROR_CODES.SAFETY_SHARE_MISSING_TARGET,
+        message: 'Cần cung cấp matchId, tableId hoặc tên quán.',
+        detail: 'At least one of matchId, tableId, or venueName is required.',
+      });
+    }
+
+    let venueName = dto.venueName ?? 'Quán nhậu chưa xác định';
+    let venueAddress = dto.venueAddress ?? null;
+    let scheduledTime: string | null = null;
+    let companionSnapshot: Record<string, unknown> = {};
+
+    if (dto.matchId) {
+      const matchRes = await this.db.query<{
+        id: string;
+        user_a_id: string;
+        user_b_id: string;
+        scheduled_time: string | null;
+        meetup_status: string;
+        venue_name: string | null;
+        venue_address: string | null;
+        partner_id: string;
+        partner_name: string;
+        partner_avatar: string | null;
+        partner_kyc: boolean;
+        partner_trust: number;
+      }>(
+        `SELECT m.id, m.user_a_id, m.user_b_id, m.scheduled_time::text, m.meetup_status,
+                v.name AS venue_name, v.address AS venue_address,
+                u.id AS partner_id, u.display_name AS partner_name,
+                u.avatar_url AS partner_avatar, u.is_kyc_verified AS partner_kyc,
+                u.trust_score AS partner_trust
+         FROM matches m
+         JOIN users u ON u.id = CASE WHEN m.user_a_id = $2 THEN m.user_b_id ELSE m.user_a_id END
+         LEFT JOIN venues v ON v.id = m.selected_venue_id
+         WHERE m.id = $1 AND (m.user_a_id = $2 OR m.user_b_id = $2)`,
+        [dto.matchId, userId],
+      );
+      const match = matchRes.rows[0];
+      if (!match) {
+        throw new ForbiddenException({
+          code: ZOMATE_ERROR_CODES.MATCH_FORBIDDEN,
+          message: 'Bạn không thuộc kèo Match này.',
+          detail: `Match ${dto.matchId} not found or user ${userId} is not a participant.`,
+        });
+      }
+
+      venueName = match.venue_name ?? venueName;
+      venueAddress = match.venue_address ?? venueAddress;
+      scheduledTime = match.scheduled_time;
+      companionSnapshot = {
+        type: 'match',
+        partnerName: match.partner_name,
+        partnerAvatar: match.partner_avatar,
+        partnerKycVerified: match.partner_kyc,
+        partnerTrustScore: match.partner_trust,
+      };
+
+      if (dto.checkInNow && match.meetup_status === 'confirmed') {
+        await this.db.query(
+          `UPDATE matches SET meetup_status = 'checked_in', updated_at = NOW() WHERE id = $1`,
+          [dto.matchId],
+        );
+      }
+    } else if (dto.tableId) {
+      const tableRes = await this.db.query<{
+        title: string;
+        venue_name_custom: string;
+        venue_address: string | null;
+        host_name: string;
+        host_avatar: string | null;
+      }>(
+        `SELECT gt.title, gt.venue_name_custom, gt.venue_address,
+                u.display_name AS host_name, u.avatar_url AS host_avatar
+         FROM group_tables gt
+         JOIN users u ON u.id = gt.host_id
+         WHERE gt.id = $1`,
+        [dto.tableId],
+      );
+      const table = tableRes.rows[0];
+      if (!table) {
+        throw new NotFoundException({
+          code: ZOMATE_ERROR_CODES.TABLE_NOT_FOUND,
+          message: 'Không tìm thấy bàn ghép.',
+          detail: `Group table ${dto.tableId} does not exist.`,
+        });
+      }
+
+      venueName = table.venue_name_custom;
+      venueAddress = table.venue_address;
+      companionSnapshot = {
+        type: 'group_table',
+        tableTitle: table.title,
+        hostName: table.host_name,
+        hostAvatar: table.host_avatar,
+      };
+    }
+
+    const shareToken = randomBytes(24).toString('base64url');
+    const expiresAt = new Date(
+      Date.now() + ZOMATE_CONSTANTS.SAFETY_LINK_TTL_HOURS * 60 * 60 * 1000,
+    );
+
+    const inserted = await this.db.query<{ id: string; share_token: string; expires_at: string }>(
+      `INSERT INTO safety_checkins (
+        user_id, match_id, table_id, share_token, venue_name, venue_address,
+        scheduled_time, companion_snapshot, checked_in_at, expires_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8::jsonb, $9::timestamptz, $10::timestamptz)
+      RETURNING id, share_token, expires_at::text`,
+      [
+        userId,
+        dto.matchId ?? null,
+        dto.tableId ?? null,
+        shareToken,
+        venueName,
+        venueAddress,
+        scheduledTime,
+        JSON.stringify(companionSnapshot),
+        dto.checkInNow ? new Date().toISOString() : null,
+        expiresAt.toISOString(),
+      ],
+    );
+
+    const baseUrl = this.configService.get<string>('APP_PUBLIC_URL') ?? 'http://localhost:3000';
+    return {
+      checkinId: inserted.rows[0].id,
+      shareToken: inserted.rows[0].share_token,
+      shareUrl: `${baseUrl}/safety/share/${inserted.rows[0].share_token}`,
+      expiresAt: inserted.rows[0].expires_at,
+      rideHailingLinks: buildRideHailingDeepLinks(),
+      legalWarning: ZOMATE_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
+    };
+  }
+
+  async getPublicShareLink(shareToken: string) {
+    const res = await this.db.query<{
+      venue_name: string;
+      venue_address: string | null;
+      scheduled_time: string | null;
+      companion_snapshot: Record<string, unknown>;
+      checked_in_at: string | null;
+      expires_at: string;
+      owner_name: string;
+    }>(
+      `SELECT sc.venue_name, sc.venue_address, sc.scheduled_time::text,
+              sc.companion_snapshot, sc.checked_in_at::text, sc.expires_at::text,
+              u.display_name AS owner_name
+       FROM safety_checkins sc
+       JOIN users u ON u.id = sc.user_id
+       WHERE sc.share_token = $1 AND sc.expires_at > NOW()
+       LIMIT 1`,
+      [shareToken],
+    );
+    const row = res.rows[0];
+    if (!row) {
+      throw new NotFoundException({
+        code: ZOMATE_ERROR_CODES.SAFETY_SHARE_LINK_EXPIRED,
+        message: 'Link chia sẻ an toàn không tồn tại hoặc đã hết hạn 12 giờ.',
+        detail: `Share token ${shareToken} not found or expired.`,
+      });
+    }
+
+    return {
+      ownerName: row.owner_name,
+      venueName: row.venue_name,
+      venueAddress: row.venue_address,
+      scheduledTime: row.scheduled_time,
+      companion: row.companion_snapshot,
+      checkedInAt: row.checked_in_at,
+      expiresAt: row.expires_at,
+      legalWarning: ZOMATE_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
+    };
+  }
+
+  /**
+   * FR-09 BR-09.2 & BR-09.3: Double-Blind Anonymous Review & Trust Score recalculation.
+   */
+  async submitMatchReview(matchId: string, reviewerId: string, dto: CreateReviewDto) {
+    const matchRes = await this.db.query<{
+      id: string;
+      user_a_id: string;
+      user_b_id: string;
+      selected_venue_id: string | null;
+      meetup_status: string;
+    }>(
+      `SELECT id, user_a_id, user_b_id, selected_venue_id, meetup_status
+       FROM matches WHERE id = $1`,
+      [matchId],
+    );
+    const match = matchRes.rows[0];
+    if (!match) {
+      throw new NotFoundException({
+        code: ZOMATE_ERROR_CODES.MATCH_NOT_FOUND,
+        message: 'Không tìm thấy kèo Match.',
+        detail: `Match ${matchId} does not exist.`,
+      });
+    }
+    if (match.user_a_id !== reviewerId && match.user_b_id !== reviewerId) {
+      throw new ForbiddenException({
+        code: ZOMATE_ERROR_CODES.MATCH_FORBIDDEN,
+        message: 'Bạn không thuộc kèo Match này.',
+        detail: `User ${reviewerId} is not a participant of match ${matchId}.`,
+      });
+    }
+
+    const revieweeId = match.user_a_id === reviewerId ? match.user_b_id : match.user_a_id;
+
+    try {
+      await this.db.query(
+        `INSERT INTO reviews (match_id, reviewer_id, reviewee_id, did_meet, positive_badges, negative_flag)
+         VALUES ($1, $2, $3, $4, $5::text[], $6)`,
+        [
+          matchId,
+          reviewerId,
+          revieweeId,
+          dto.didMeet,
+          dto.positiveBadges ?? [],
+          dto.negativeFlag ?? null,
+        ],
+      );
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') {
+        throw new ConflictException({
+          code: ZOMATE_ERROR_CODES.REVIEW_ALREADY_SUBMITTED,
+          message: 'Bạn đã gửi đánh giá cho kèo nhậu này rồi.',
+          detail: `Duplicate review by ${reviewerId} on match ${matchId}.`,
+        });
+      }
+      throw error;
+    }
+
+    let trustUpdate = null;
+    if (dto.didMeet && !dto.negativeFlag) {
+      trustUpdate = await this.trustScoreService.applyDelta(
+        revieweeId,
+        ZOMATE_CONSTANTS.GOOD_REVIEW_BONUS,
+      );
+      if (dto.positiveBadges.length > 0) {
+        await this.trustScoreService.awardBadges(revieweeId, dto.positiveBadges);
+      }
+      await this.db.query(
+        `UPDATE matches SET meetup_status = 'reviewed', updated_at = NOW() WHERE id = $1`,
+        [matchId],
+      );
+    } else if (!dto.didMeet || dto.negativeFlag === 'no_show') {
+      trustUpdate = await this.trustScoreService.applyDelta(
+        revieweeId,
+        -ZOMATE_CONSTANTS.NO_SHOW_PENALTY,
+      );
+      await this.db.query(
+        `UPDATE matches SET meetup_status = 'penalized', updated_at = NOW() WHERE id = $1`,
+        [matchId],
+      );
+    }
+
+    // Severe flags also create an internal safety report for automatic ban evaluation
+    let permanentlyBanned = false;
+    if (
+      dto.negativeFlag &&
+      (ZOMATE_CONSTANTS.SEVERE_REPORT_REASONS as readonly string[]).includes(dto.negativeFlag)
+    ) {
+      await this.db.query(
+        `INSERT INTO reports (reporter_id, reported_user_id, match_id, venue_id, reason, details)
+         VALUES ($1, $2, $3, $4, $5, 'Auto-generated from post-meetup anonymous review')`,
+        [reviewerId, revieweeId, matchId, match.selected_venue_id, dto.negativeFlag],
+      );
+      permanentlyBanned = await this.trustScoreService.evaluateSevereReportsAndBan(revieweeId);
+      if (dto.negativeFlag === 'booking_bar_scam' && match.selected_venue_id) {
+        await this.evaluateVenueBlacklist(match.selected_venue_id);
+      }
+    }
+
+    return {
+      reviewed: true,
+      matchId,
+      trustUpdate,
+      permanentlyBanned,
+      message: 'Cảm ơn bạn đã đóng góp đánh giá văn minh cho cộng đồng ZÔMATE!',
+    };
+  }
+
+  /**
+   * Emergency Report + Instant Block/Unmatch (FR-09 BR-09.1 & Risk Matrix #1).
+   */
+  async createReport(reporterId: string, dto: CreateReportDto) {
+    if (reporterId === dto.reportedUserId) {
+      throw new BadRequestException({
+        code: ZOMATE_ERROR_CODES.REPORT_SELF_FORBIDDEN,
+        message: 'Không thể tự báo cáo chính mình.',
+        detail: `reporterId and reportedUserId are identical (${reporterId}).`,
+      });
+    }
+
+    await this.db.query(
+      `INSERT INTO reports (reporter_id, reported_user_id, match_id, venue_id, reason, details)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        reporterId,
+        dto.reportedUserId,
+        dto.matchId ?? null,
+        dto.venueId ?? null,
+        dto.reason,
+        dto.details ?? null,
+      ],
+    );
+
+    if (dto.blockUser) {
+      await this.db.query(
+        `INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [reporterId, dto.reportedUserId],
+      );
+    }
+
+    if (dto.matchId) {
+      await this.db.query(
+        `UPDATE matches SET meetup_status = 'cancelled', updated_at = NOW()
+         WHERE id = $1 AND (user_a_id = $2 OR user_b_id = $2)`,
+        [dto.matchId, reporterId],
+      );
+    }
+
+    if (dto.reason === 'no_show') {
+      await this.trustScoreService.applyDelta(
+        dto.reportedUserId,
+        -ZOMATE_CONSTANTS.NO_SHOW_PENALTY,
+      );
+    }
+
+    const permanentlyBanned = await this.trustScoreService.evaluateSevereReportsAndBan(
+      dto.reportedUserId,
+    );
+
+    let venueBlacklisted = false;
+    if (dto.reason === 'booking_bar_scam' && dto.venueId) {
+      venueBlacklisted = await this.evaluateVenueBlacklist(dto.venueId);
+    }
+
+    return {
+      reported: true,
+      blocked: dto.blockUser,
+      permanentlyBanned,
+      venueBlacklisted,
+      message:
+        'Báo cáo của bạn đã được ghi nhận và bảo vệ an toàn ngay lập tức. Cảm ơn bạn đã giúp cộng đồng ZÔMATE văn minh hơn!',
+    };
+  }
+
+  private async evaluateVenueBlacklist(venueId: string): Promise<boolean> {
+    const res = await this.db.query<{ cnt: string }>(
+      `SELECT COUNT(DISTINCT reporter_id)::text AS cnt
+       FROM reports
+       WHERE venue_id = $1 AND reason = 'booking_bar_scam'`,
+      [venueId],
+    );
+    if (Number(res.rows[0]?.cnt ?? 0) >= ZOMATE_CONSTANTS.SEVERE_REPORT_BAN_COUNT) {
+      await this.venueService.blacklistVenue(venueId);
+      return true;
+    }
+    return false;
+  }
+}
+

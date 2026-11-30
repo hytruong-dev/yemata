@@ -1,0 +1,207 @@
+import { z } from 'zod';
+import {
+  BILL_POLICIES,
+  DRINKING_CAPACITIES,
+  FAV_DRINKS,
+  FAV_FOODS,
+  GENDERS,
+  MESSAGE_TYPES,
+  NEGATIVE_FLAGS,
+  POSITIVE_BADGES,
+  REPORT_REASONS,
+  STYLE_TAGS,
+  SWIPE_ACTIONS,
+  TIME_SLOTS,
+  VIBE_CATEGORIES,
+} from './enums';
+
+export const OtpRequestSchema = z.object({
+  phone: z
+    .string()
+    .trim()
+    .regex(/^(\+84|0)[35789]\d{8}$/, 'Số điện thoại Việt Nam không hợp lệ'),
+});
+export type OtpRequestDto = z.infer<typeof OtpRequestSchema>;
+
+export const OtpVerifySchema = z.object({
+  phone: z
+    .string()
+    .trim()
+    .regex(/^(\+84|0)[35789]\d{8}$/, 'Số điện thoại Việt Nam không hợp lệ'),
+  code: z.string().trim().length(6, 'Mã OTP gồm 6 chữ số'),
+});
+export type OtpVerifyDto = z.infer<typeof OtpVerifySchema>;
+
+export const GoogleAuthSchema = z.object({
+  idToken: z.string().min(10),
+  email: z.string().email().optional(),
+  displayName: z.string().min(2).max(80).optional(),
+});
+export type GoogleAuthDto = z.infer<typeof GoogleAuthSchema>;
+
+export const RefreshTokenSchema = z.object({
+  refreshToken: z.string().min(20),
+});
+export type RefreshTokenDto = z.infer<typeof RefreshTokenSchema>;
+
+export const VerifyAgeKycSchema = z.object({
+  birthDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày sinh phải có định dạng YYYY-MM-DD'),
+  displayName: z.string().trim().min(2).max(80).optional(),
+  gender: z.enum(GENDERS).optional(),
+  gpsConsent: z.boolean().default(true),
+  kycConsent: z.boolean().default(true),
+  kycGesture: z.string().trim().max(50).optional(),
+  kycSelfieUrl: z.string().url().optional(),
+});
+export type VerifyAgeKycDto = z.infer<typeof VerifyAgeKycSchema>;
+
+export const UpdateProfileSchema = z.object({
+  displayName: z.string().trim().min(2).max(80).optional(),
+  gender: z.enum(GENDERS).optional(),
+  jobTitle: z.string().trim().max(100).optional(),
+  avatarUrl: z.string().url().optional(),
+  photos: z.array(z.string().url()).min(1).max(4).optional(),
+  drinkingCapacity: z.enum(DRINKING_CAPACITIES).optional(),
+  favDrinks: z.array(z.enum(FAV_DRINKS)).max(3).optional(),
+  favFoods: z.array(z.enum(FAV_FOODS)).max(5).optional(),
+  styleTags: z.array(z.enum(STYLE_TAGS)).max(3).optional(),
+});
+export type UpdateProfileDto = z.infer<typeof UpdateProfileSchema>;
+
+export const UpsertLiveSessionSchema = z.object({
+  timeSlot: z.enum(TIME_SLOTS),
+  vibeCategory: z.enum(VIBE_CATEGORIES),
+  billPolicy: z.enum(BILL_POLICIES),
+  statusQuote: z.string().trim().max(140).optional().default(''),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  districtName: z.string().trim().max(100).optional(),
+  searchRadiusMeters: z.number().int().min(1000).max(15000).default(3000),
+});
+export type UpsertLiveSessionDto = z.infer<typeof UpsertLiveSessionSchema>;
+
+export const DiscoveryQuerySchema = z.object({
+  radius: z.coerce.number().int().min(1000).max(15000).default(3000),
+  vibe: z.union([z.literal('all'), z.enum(VIBE_CATEGORIES)]).default('all'),
+  timeSlot: z.union([z.literal('all'), z.enum(TIME_SLOTS)]).default('all'),
+  gender: z.union([z.literal('all'), z.enum(GENDERS)]).default('all'),
+  kycOnly: z
+    .union([z.boolean(), z.enum(['true', 'false'])])
+    .transform((v) => v === true || v === 'true')
+    .default(false),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type DiscoveryQueryDto = z.infer<typeof DiscoveryQuerySchema>;
+
+export const CreateSwipeSchema = z.object({
+  targetId: z.string().uuid(),
+  action: z.enum(SWIPE_ACTIONS),
+  inviteNote: z.string().trim().max(100).optional(),
+});
+export type CreateSwipeDto = z.infer<typeof CreateSwipeSchema>;
+
+export const CreateGroupTableSchema = z.object({
+  title: z.string().trim().min(5).max(140),
+  venueId: z.string().uuid().optional(),
+  venueNameCustom: z.string().trim().min(2).max(150),
+  venueAddress: z.string().trim().max(300).optional(),
+  tableNumber: z.string().trim().max(30).optional(),
+  vibeCategory: z.enum(VIBE_CATEGORIES).default('seafood_street'),
+  billPolicy: z.enum(BILL_POLICIES).default('campuchia'),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  currentMembers: z.number().int().min(1).max(10).default(2),
+  maxSlots: z.number().int().min(1).max(6),
+  estimatedBillVnd: z.number().int().min(20000).max(50000000).optional(),
+  description: z.string().trim().max(400).optional(),
+});
+export type CreateGroupTableDto = z.infer<typeof CreateGroupTableSchema>;
+
+export const CreateTableRequestSchema = z.object({
+  note: z.string().trim().max(140).optional(),
+});
+export type CreateTableRequestDto = z.infer<typeof CreateTableRequestSchema>;
+
+export const DecideTableRequestSchema = z.object({
+  status: z.enum(['approved', 'rejected']),
+});
+export type DecideTableRequestDto = z.infer<typeof DecideTableRequestSchema>;
+
+export const ConfirmVenueSchema = z.object({
+  venueId: z.string().uuid(),
+  scheduledTime: z.string().datetime(),
+});
+export type ConfirmVenueDto = z.infer<typeof ConfirmVenueSchema>;
+
+export const SendMessageSchema = z.object({
+  roomType: z.enum(['match', 'table']).default('match'),
+  msgType: z.enum(MESSAGE_TYPES).default('text'),
+  content: z.string().trim().min(1).max(1000),
+  metadata: z.record(z.unknown()).optional(),
+});
+export type SendMessageDto = z.infer<typeof SendMessageSchema>;
+
+export const BillSplitSchema = z.object({
+  roomType: z.enum(['match', 'table']).default('match'),
+  totalAmountVnd: z.number().int().min(1000).max(500000000),
+  participantCount: z.number().int().min(2).max(20),
+  customSharesVnd: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(60),
+        amountVnd: z.number().int().min(0),
+      }),
+    )
+    .optional(),
+  bankId: z.string().trim().min(2).max(20),
+  accountNumber: z.string().trim().regex(/^[0-9A-Za-z]{4,30}$/),
+  accountName: z.string().trim().min(2).max(100),
+  description: z.string().trim().max(50).default('Chia bill ZoMate'),
+});
+export type BillSplitDto = z.infer<typeof BillSplitSchema>;
+
+export const CreateSafetyLinkSchema = z.object({
+  matchId: z.string().uuid().optional(),
+  tableId: z.string().uuid().optional(),
+  venueName: z.string().trim().min(2).max(150).optional(),
+  venueAddress: z.string().trim().max(300).optional(),
+  checkInNow: z.boolean().default(false),
+});
+export type CreateSafetyLinkDto = z.infer<typeof CreateSafetyLinkSchema>;
+
+export const CreateReviewSchema = z.object({
+  didMeet: z.boolean(),
+  positiveBadges: z.array(z.enum(POSITIVE_BADGES)).max(2).default([]),
+  negativeFlag: z.enum(NEGATIVE_FLAGS).optional(),
+});
+export type CreateReviewDto = z.infer<typeof CreateReviewSchema>;
+
+export const GeoQuerySchema = z.object({
+  lat: z.coerce.number().min(-90).max(90),
+  lng: z.coerce.number().min(-180).max(180),
+  radius: z.coerce.number().int().min(500).max(15000).optional(),
+  vibe: z.union([z.literal('all'), z.enum(VIBE_CATEGORIES)]).optional(),
+});
+export type GeoQueryDto = z.infer<typeof GeoQuerySchema>;
+
+export const MidpointQuerySchema = z.object({
+  latA: z.coerce.number().min(-90).max(90),
+  lngA: z.coerce.number().min(-180).max(180),
+  latB: z.coerce.number().min(-90).max(90),
+  lngB: z.coerce.number().min(-180).max(180),
+  vibe: z.union([z.literal('all'), z.enum(VIBE_CATEGORIES)]).optional(),
+});
+export type MidpointQueryDto = z.infer<typeof MidpointQuerySchema>;
+
+export const CreateReportSchema = z.object({
+  reportedUserId: z.string().uuid(),
+  matchId: z.string().uuid().optional(),
+  venueId: z.string().uuid().optional(),
+  reason: z.enum(REPORT_REASONS),
+  details: z.string().trim().max(500).optional(),
+  blockUser: z.boolean().default(true),
+});
+export type CreateReportDto = z.infer<typeof CreateReportSchema>;
+

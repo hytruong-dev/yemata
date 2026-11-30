@@ -1,0 +1,38 @@
+import { z } from 'zod';
+
+export const EnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  DATABASE_URL: z
+    .string()
+    .min(1)
+    .default('postgresql://zomate:zomate_secret@localhost:5432/zomate'),
+  DIRECT_URL: z.string().optional().default(''),
+  DATABASE_SSL: z.string().optional().default('false'),
+  SUPABASE_URL: z.string().optional().default(''),
+  SUPABASE_ANON_KEY: z.string().optional().default(''),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
+  REDIS_HOST: z.string().default('localhost'),
+  REDIS_PORT: z.coerce.number().int().default(6379),
+  REDIS_PASSWORD: z.string().optional().default(''),
+  JWT_ACCESS_SECRET: z.string().min(16).default('dev-only-access-secret-min-32-chars'),
+  JWT_REFRESH_SECRET: z.string().min(16).default('dev-only-refresh-secret-min-32-chars'),
+  JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
+  APP_PUBLIC_URL: z.string().default('http://localhost:3000'),
+});
+
+export type EnvConfig = z.infer<typeof EnvSchema>;
+
+export function validateEnv(raw: Record<string, unknown>): EnvConfig {
+  const parsed = EnvSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error(
+      `Invalid environment configuration: ${parsed.error.issues
+        .map((i) => `${i.path.join('.')}: ${i.message}`)
+        .join('; ')}`,
+    );
+  }
+  return parsed.data;
+}
+

@@ -1,0 +1,77 @@
+export const ZOMATE_CONSTANTS = {
+  MIN_AGE: 18,
+
+  // Trust Score Engine (FR-09 BR-09.3)
+  DEFAULT_TRUST_SCORE: 85,
+  MAX_TRUST_SCORE: 100,
+  MIN_TRUST_SCORE: 0,
+  KYC_TRUST_BONUS: 15,
+  GOOD_REVIEW_BONUS: 2,
+  NO_SHOW_PENALTY: 15,
+  SHADOWBAN_THRESHOLD: 50,
+  SHADOWBAN_DAYS: 7,
+  SEVERE_REPORT_BAN_COUNT: 2,
+  SEVERE_REPORT_REASONS: [
+    'booking_bar_scam',
+    'harassment',
+    'forced_drinking',
+  ] as const,
+
+  // Live Session ("Lên Đèn") TTL & Privacy (FR-03 & NFR 5.2)
+  LIVE_SESSION_TTL_HOURS: 6,
+  LIVE_SESSION_EXTEND_HOURS: 2,
+  LIVE_SESSION_CUTOFF_HOUR_LOCAL: 3, // 03:00 AM next day
+  LIVE_SESSION_EXPIRY_REMINDER_MINUTES: 30,
+  LIVE_SESSION_GPS_PURGE_HOURS: 24,
+
+  // Location Fuzzing (FR-05 BR-05.1 — NON-NEGOTIABLE)
+  FUZZ_MIN_METERS: 200,
+  FUZZ_MAX_METERS: 400,
+  NEARBY_DISPLAY_MIN_KM: 0.5,
+
+  // Discovery Ranking Score Weights (FR-04 BR-04.2)
+  DISCOVERY_WEIGHTS: {
+    distance: 0.35,
+    vibe: 0.3,
+    time: 0.2,
+    trust: 0.15,
+  },
+
+  // Rate Limits & Freemium Quotas (FR-04 BR-04.4 & Section 8.1)
+  FREE_SWIPES_PER_HOUR: 50,
+  FREE_SWIPES_PER_DAY: 30,
+  FREE_MAX_RADIUS_METERS: 10_000,
+  PLUS_MAX_RADIUS_METERS: 15_000,
+  FREE_SUPER_INVITES_PER_DAY: 1,
+  PLUS_SUPER_INVITES_PER_WEEK: 5,
+  FREE_GROUP_TABLES_PER_DAY: 1,
+
+  // Midpoint Venue Recommendations (FR-07 BR-07.2)
+  MIDPOINT_VENUE_RADIUS_METERS: 1500,
+  MIDPOINT_VENUE_LIMIT: 3,
+  MIDPOINT_VENUE_MIN_RATING: 4.0,
+
+  // Group Table & Meetup Lifecycle (FR-06, FR-07, FR-09)
+  GROUP_TABLE_TTL_HOURS: 4,
+  MEETUP_PROPOSAL_TTL_HOURS: 6,
+  MEETUP_REMINDER_BEFORE_MINUTES: 30,
+  REVIEW_PROMPT_DELAY_HOURS: 12,
+  SAFETY_LINK_TTL_HOURS: 12,
+
+  // Vietnam Law 44/2019/QH14 Mandatory Warnings
+  LEGAL_WARNINGS: {
+    UNDER_18: 'Người dưới 18 tuổi không được uống rượu, bia.',
+    DONT_DRINK_AND_DRIVE: 'Đã uống rượu, bia — Không lái xe.',
+  },
+
+  // Chat Quick Replies (FR-08 BR-08.1)
+  QUICK_REPLIES: [
+    'Mình sắp tới trong 10p',
+    'Đã vào bàn rồi nè',
+    'Đặt giúp mình 1 ly trước nha',
+  ],
+
+  // KYC Random Gestures (FR-01 BR-01.3)
+  KYC_GESTURES: ['thumbs_up', 'hold_glass', 'peace_sign', 'wave_hand'] as const,
+} as const;
+
