@@ -21,16 +21,22 @@ import {
 import { LenDenHeroCard } from "@/components/molecules";
 import { DEMO_MEDIA } from "@/lib/demo-media";
 import { cn } from "@/lib/utils";
+import { useLiveSession } from "@/hooks/use-live-session";
+import { useAuth } from "@/providers/auth-provider";
+import type { VibeCategory } from "@/lib/api/types";
 
-const MOODS = [
-  { id: "buddy", label: "Tìm bạn nhậu" },
-  { id: "table", label: "Ghép bàn" },
-  { id: "chill", label: "Chill nhẹ" },
+const MOODS: { id: string; label: string; vibe: VibeCategory }[] = [
+  { id: "buddy", label: "Tìm bạn nhậu", vibe: "craft_beer" },
+  { id: "table", label: "Ghép bàn", vibe: "seafood_street" },
+  { id: "chill", label: "Chill nhẹ", vibe: "cocktail_bar" },
 ];
 
 export function LenDenHomeView() {
+  const { user, profile } = useAuth();
+  const live = useLiveSession();
   const [selectedMood, setSelectedMood] = React.useState("buddy");
   const [fuzzLocation, setFuzzLocation] = React.useState(true);
+  const displayName = profile?.displayName || user?.displayName || "ZoMate";
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 py-5 lg:max-w-2xl">
@@ -39,18 +45,27 @@ export function LenDenHomeView() {
         <div className="flex items-center gap-3">
           <div className="relative">
             <Avatar className="size-12 border-2 border-[#38BDF8]/70">
-              <AvatarImage src={DEMO_MEDIA.avatars.quangHy} alt="Quang Hy" className="object-cover" />
+              <AvatarImage
+                src={profile?.avatarUrl || DEMO_MEDIA.avatars.quangHy}
+                alt={displayName}
+                className="object-cover"
+              />
               <AvatarFallback className="bg-[#0F1D36] text-xs font-bold text-[#F8FAFC]">
-                QH
+                {displayName.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            <span className="absolute bottom-0 right-0 size-3 rounded-full border-2 border-[#050D1E] bg-emerald-400" />
+            <span
+              className={`absolute bottom-0 right-0 size-3 rounded-full border-2 border-[#050D1E] ${live.isActive ? "bg-emerald-400" : "bg-slate-500"}`}
+            />
           </div>
           <div className="flex flex-col gap-1">
             <span className="text-base font-extrabold text-[#F8FAFC]">
-              Quang Hy
+              {displayName}
             </span>
-            <TrustScoreBadge score={4.9} className="w-fit bg-[#0EA5E9]/25 text-[#38BDF8]" />
+            <TrustScoreBadge
+              score={profile?.trustScore ?? user?.trustScore ?? 80}
+              className="w-fit bg-[#0EA5E9]/25 text-[#38BDF8]"
+            />
           </div>
         </div>
 
@@ -67,7 +82,32 @@ export function LenDenHomeView() {
       </div>
 
       {/* Hero Lên Đèn Card */}
-      <LenDenHeroCard />
+      <LenDenHeroCard
+        active={live.isActive}
+        busy={live.upsert.isPending || live.end.isPending}
+        area={live.area}
+        timeLeft={live.timeLeft}
+        onActiveChange={(next) => {
+          const mood = MOODS.find((m) => m.id === selectedMood);
+          void live.toggle(next).then(() => {
+            if (next && mood) {
+              void live.upsert.mutateAsync({ vibeCategory: mood.vibe });
+            }
+          });
+        }}
+      />
+
+      {live.isActive ? (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={live.extend.isPending}
+          onClick={() => void live.extend.mutateAsync()}
+          className="zomate-glass h-10 rounded-full text-xs font-semibold text-[#F8FAFC]"
+        >
+          Gia hạn thêm +2 giờ
+        </Button>
+      ) : null}
 
       {/* Mood Selector */}
       <div className="flex flex-col gap-3">
@@ -84,7 +124,12 @@ export function LenDenHomeView() {
               <button
                 key={mood.id}
                 type="button"
-                onClick={() => setSelectedMood(mood.id)}
+                onClick={() => {
+                  setSelectedMood(mood.id);
+                  if (live.isActive) {
+                    void live.upsert.mutateAsync({ vibeCategory: mood.vibe });
+                  }
+                }}
                 className={cn(
                   "relative flex h-28 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-xs font-bold transition-all",
                   active

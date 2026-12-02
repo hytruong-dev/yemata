@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Compass,
   Home,
+  LogOut,
   MessageCircle,
   Radar,
   ShieldCheck,
@@ -15,18 +16,22 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { ZomateLogo } from "@/components/atoms";
 import { cn } from "@/lib/utils";
+import { useLiveSession } from "@/hooks/use-live-session";
+import { useAuth } from "@/providers/auth-provider";
 
 const NAV_ITEMS = [
   { href: "/discover", label: "Khám phá", icon: Compass },
   { href: "/radar", label: "Radar", icon: Radar },
   { href: "/tables", label: "Bàn nhậu", icon: Users },
-  { href: "/chat", label: "Chat", icon: MessageCircle, badge: 3 },
+  { href: "/chat", label: "Chat", icon: MessageCircle },
   { href: "/safety", label: "An toàn", icon: ShieldCheck },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [lenDenActive, setLenDenActive] = React.useState(true);
+  const { logout, user } = useAuth();
+  const live = useLiveSession();
+  const lenDenActive = live.isActive;
 
   return (
     <div className="min-h-screen bg-[#071124] text-[#F8FAFC] lg:flex">
@@ -58,11 +63,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <Icon className="size-4" />
                     <span>{item.label}</span>
                   </span>
-                  {item.badge ? (
-                    <span className="flex size-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
-                      {item.badge}
-                    </span>
-                  ) : null}
                 </Link>
               );
             })}
@@ -87,12 +87,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               Match & Quán Trung Tâm
             </Link>
-            <Link
-              href="/login"
-              className="rounded-lg px-3 py-2 text-[#94A3B8] hover:bg-[#0F1D36] hover:text-[#F8FAFC]"
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-[#94A3B8] hover:bg-[#0F1D36] hover:text-[#F8FAFC]"
             >
-              Đăng nhập / 18+
-            </Link>
+              <LogOut className="size-3.5" />
+              Đăng xuất{user?.displayName ? ` (${user.displayName})` : ""}
+            </button>
           </div>
         </div>
 
@@ -102,12 +104,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Đang Lên Đèn
             </span>
             <span className="text-[11px] text-[#38BDF8]">
-              {lenDenActive ? "05:42:18" : "Đã tắt"}
+              {lenDenActive ? live.timeLeft : "Đã tắt"}
             </span>
           </div>
           <Switch
             checked={lenDenActive}
-            onCheckedChange={setLenDenActive}
+            disabled={live.upsert.isPending || live.end.isPending}
+            onCheckedChange={(next) => void live.toggle(next)}
             aria-label="Bật tắt Lên Đèn"
           />
         </div>
@@ -168,9 +171,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <div className="relative">
             <MessageCircle className="size-5" />
-            <span className="absolute -right-2 -top-1.5 flex size-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
-              3
-            </span>
           </div>
           <span>Tin nhắn</span>
         </Link>

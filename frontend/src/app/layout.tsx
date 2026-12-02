@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Geist } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
+import { AppProviders } from "@/providers/app-providers";
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
@@ -22,9 +23,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi" className={cn("dark", "font-sans", geist.variable)}>
-      <body className={`${inter.variable} min-h-screen bg-[#071124] text-[#F8FAFC]`}>
-        {children}
+    <html
+      lang="vi"
+      className={cn("dark", "font-sans", geist.variable)}
+      suppressHydrationWarning
+    >
+      <body
+        className={`${inter.variable} min-h-screen bg-[#071124] text-[#F8FAFC]`}
+        suppressHydrationWarning
+      >
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

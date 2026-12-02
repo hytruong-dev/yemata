@@ -8,11 +8,17 @@ export function VietQrPaymentCard({
   perPerson = "400.000 VNĐ (4 người)",
   bankInfo = "MB Bank • 0901234567",
   transferNote = "ND: ZOMATE KEO84",
+  qrImageUrl,
+  onCreateBill,
+  creating = false,
 }: {
   totalBill?: string;
   perPerson?: string;
   bankInfo?: string;
   transferNote?: string;
+  qrImageUrl?: string;
+  onCreateBill?: () => void;
+  creating?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-4">
@@ -43,7 +49,15 @@ export function VietQrPaymentCard({
             <span className="text-red-500">V</span>IETQR
           </div>
           <div className="rounded-2xl shadow-[0_0_30px_rgba(56,189,248,0.3)]">
-            <VietQrMatrixSvg className="size-44" />
+            {qrImageUrl ? (
+              <img
+                src={qrImageUrl}
+                alt="VietQR"
+                className="size-44 rounded-xl bg-white object-contain p-2"
+              />
+            ) : (
+              <VietQrMatrixSvg className="size-44" />
+            )}
           </div>
           <div className="w-full rounded-xl border border-[#1E3A6E] bg-[#071124]/80 px-3 py-2.5 text-center">
             <div className="text-xs font-extrabold text-[#F8FAFC]">
@@ -55,10 +69,18 @@ export function VietQrPaymentCard({
           </div>
           <Button
             type="button"
+            disabled={creating}
+            onClick={onCreateBill}
             className="zomate-cta h-11 w-full rounded-full text-sm font-bold text-[#F8FAFC]"
           >
             <Copy className="size-4" />
-            <span>Lưu mã QR</span>
+            <span>
+              {creating
+                ? "Đang tạo..."
+                : qrImageUrl
+                  ? "Tạo lại mã QR"
+                  : "Tạo mã QR chia bill"}
+            </span>
           </Button>
         </CardContent>
       </Card>

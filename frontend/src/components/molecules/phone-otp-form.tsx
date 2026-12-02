@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ArrowRight, Phone } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -16,16 +17,24 @@ import {
   PrimaryGradientButton,
   SaigonSkylineSvg,
 } from "@/components/atoms";
+import { ApiError, authApi } from "@/lib/api";
+import { useAuth } from "@/providers/auth-provider";
 
 export function PhoneOtpForm({
   onSuccess,
 }: {
-  onSuccess?: () => void;
+  onSuccess?: (result: {
+    requiresAgeVerification: boolean;
+  }) => void;
 }) {
+  const { setSessionFromAuth } = useAuth();
   const [adultConfirmed, setAdultConfirmed] = React.useState(true);
-  const [phone, setPhone] = React.useState("090 123 4567");
-  const [otp, setOtp] = React.useState("482910");
-  const [secondsLeft, setSecondsLeft] = React.useState(45);
+  const [phone, setPhone] = React.useState("");
+  const [otp, setOtp] = React.useState("");
+  const [secondsLeft, setSecondsLeft] = React.useState(0);
+  const [otpSent, setOtpSent] = React.useState(false);
+  const [sending, setSending] = React.useState(false);
+  const [verifying, setVerifying] = React.useState(false);
 
   React.useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -36,10 +45,87 @@ export function PhoneOtpForm({
     return () => clearInterval(timer);
   }, [secondsLeft]);
 
+  async function handleSendOtp() {
+    if (!adultConfirmed) {
+      toast.error("Bạn cần xác nhận đủ 18 tuổi.");
+      return;
+    }
+    setSending(true);
+    try {
+      const res = await authApi.requestOtp(phone);
+      setOtpSent(true);
+      setSecondsLeft(res.expiresInSeconds || 300);
+      if (res.devOtp) {
+        setOtp(res.devOtp);
+        toast.success(`OTP (dev): ${res.devOtp}`);
+      } else {
+        toast.success(res.message);
+      }
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Không gửi được OTP. Thử lại nhé.";
+      toast.error(message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handleVerify() {
+    if (!adultConfirmed || otp.length < 6) return;
+    setVerifying(true);
+    try {
+      const result = await authApi.verifyOtp(phone, otp);
+      setSessionFromAuth({
+        user: result.user,
+        requiresAgeVerification: result.requiresAgeVerification,
+      });
+      onSuccess?.({
+        requiresAgeVerification: result.requiresAgeVerification,
+      });
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Xác thực OTP thất bại.";
+      toast.error(message);
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  async function handleGoogleDevLogin() {
+    if (!adultConfirmed) return;
+    setVerifying(true);
+    try {
+      // Dev fallback: BE accepts deterministic idToken hash when GOOGLE_CLIENT_ID unset
+      const result = await authApi.loginGoogle({
+        idToken: `dev-google-${Date.now()}`,
+        email: `dev_${Date.now()}@zomate.local`,
+        displayName: "ZoMate Google Dev",
+      });
+      setSessionFromAuth({
+        user: result.user,
+        requiresAgeVerification: result.requiresAgeVerification,
+      });
+      onSuccess?.({
+        requiresAgeVerification: result.requiresAgeVerification,
+      });
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Đăng nhập Google thất bại.";
+      toast.error(message);
+    } finally {
+      setVerifying(false);
+    }
+  }
+
   return (
     <Card className="border-0 bg-transparent shadow-none">
       <CardContent className="flex flex-col gap-3.5 p-0">
-        {/* 18+ Age Gate Card matching 01-mobile-login-age-gate.png */}
         <div className="zomate-glass flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5">
           <div className="flex items-center gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#38BDF8]/60 bg-[#071633] text-xs font-black text-[#38BDF8] shadow-[0_0_14px_rgba(56,189,248,0.3)]">
@@ -61,7 +147,6 @@ export function PhoneOtpForm({
           />
         </div>
 
-        {/* No Drink Drive Legal Card with Skyline */}
         <div className="zomate-glass relative flex items-center gap-3 overflow-hidden rounded-2xl px-4 py-3">
           <NoDrinkDriveSvg className="size-9" />
           <div className="relative z-10 h-6 w-px bg-[#1E3A6E]" />
@@ -72,7 +157,6 @@ export function PhoneOtpForm({
           <SaigonSkylineSvg className="absolute bottom-0 right-0 h-11 w-32 opacity-75" />
         </div>
 
-        {/* Phone Input + Gửi OTP */}
         <div className="zomate-glass flex items-center gap-2 rounded-2xl p-1.5 pl-3.5">
           <Phone className="size-4 shrink-0 text-[#CBD5E1]" />
           <span className="shrink-0 whitespace-nowrap border-r border-[#1E3A6E] pr-2.5 text-xs font-bold text-[#F8FAFC]">
@@ -87,14 +171,14 @@ export function PhoneOtpForm({
           <Button
             type="button"
             size="sm"
-            onClick={() => setSecondsLeft(45)}
+            disabled={sending || !phone.trim() || secondsLeft > 0}
+            onClick={() => void handleSendOtp()}
             className="zomate-cta h-9 shrink-0 rounded-full px-4 text-xs font-bold text-[#F8FAFC]"
           >
-            Gửi OTP
+            {sending ? "Đang gửi..." : otpSent ? "Gửi lại" : "Gửi OTP"}
           </Button>
         </div>
 
-        {/* 6 Crisp OTP Slots */}
         <div className="flex flex-col items-center gap-1">
           <InputOTP maxLength={6} value={otp} onChange={setOtp}>
             <InputOTPGroup className="gap-2">
@@ -108,27 +192,29 @@ export function PhoneOtpForm({
             </InputOTPGroup>
           </InputOTP>
           <span className="text-[11px] text-[#64748B]">
-            {secondsLeft > 0 ? `Gửi lại sau ${secondsLeft}s` : "Có thể gửi lại mã"}
+            {secondsLeft > 0
+              ? `Gửi lại sau ${secondsLeft}s`
+              : "Có thể gửi lại mã"}
           </span>
         </div>
 
-        {/* Primary CTA */}
         <PrimaryGradientButton
           type="button"
-          disabled={!adultConfirmed || otp.length < 6}
-          onClick={onSuccess}
+          disabled={!adultConfirmed || otp.length < 6 || verifying}
+          onClick={() => void handleVerify()}
           className="zomate-cta h-12 w-full rounded-full text-sm font-bold"
         >
-          <span className="flex-1 text-center">Xác nhận & Đăng nhập</span>
+          <span className="flex-1 text-center">
+            {verifying ? "Đang xác nhận..." : "Xác nhận & Đăng nhập"}
+          </span>
           <ArrowRight className="size-4" />
         </PrimaryGradientButton>
 
-        {/* Google Login */}
         <Button
           type="button"
           variant="outline"
-          disabled={!adultConfirmed}
-          onClick={onSuccess}
+          disabled={!adultConfirmed || verifying}
+          onClick={() => void handleGoogleDevLogin()}
           className="zomate-glass h-12 w-full rounded-full text-sm font-semibold text-[#F8FAFC] hover:bg-[#13284D]"
         >
           <span className="mr-2 font-black text-[#38BDF8]">G</span>

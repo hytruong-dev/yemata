@@ -13,11 +13,9 @@ export function LoginAgeGateView() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#050D1E] px-4 py-8">
-      {/* Bottom ambient neon wave matching 01-mobile-login-age-gate.png */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#2563EB]/25 via-[#38BDF8]/10 to-transparent blur-2xl" />
 
       <div className="relative z-10 grid w-full max-w-5xl grid-cols-1 items-center gap-6 lg:grid-cols-2 lg:gap-12">
-        {/* Hero */}
         <div className="flex flex-col items-center gap-2 text-center lg:items-start lg:text-left">
           <ZomateMascot />
           <div className="flex flex-col items-center lg:items-start">
@@ -52,9 +50,12 @@ export function LoginAgeGateView() {
           </div>
         </div>
 
-        {/* Form */}
         <div className="mx-auto w-full max-w-sm lg:max-w-md">
-          <PhoneOtpForm onSuccess={() => router.push("/kyc")} />
+          <PhoneOtpForm
+            onSuccess={({ requiresAgeVerification }) => {
+              router.push(requiresAgeVerification ? "/kyc" : "/discover");
+            }}
+          />
         </div>
       </div>
     </div>
