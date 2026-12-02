@@ -93,49 +93,6 @@ export class AuthUserSummaryDto {
 }
 
 export class LivenessResponseDto {
-  @ApiProperty({ example: 'ok' })
-  status!: string;
-
-  @ApiProperty({ example: 'zomate-api' })
-  service!: string;
-
-  @ApiProperty({ example: 'fastify' })
-  adapter!: string;
-
-  @ApiProperty({ example: '2026-11-30T16:40:00.000Z' })
-  timestamp!: string;
-}
-
-export class ReadinessDependenciesDto {
-  @ApiProperty({ enum: ['up', 'down'], example: 'up' })
-  postgresPostgis!: 'up' | 'down';
-
-  @ApiProperty({ enum: ['up', 'down'], example: 'up' })
-  redis!: 'up' | 'down';
-}
-
-export class ReadinessResponseDto {
-  @ApiProperty({ enum: ['ready', 'degraded'], example: 'ready' })
-  status!: 'ready' | 'degraded';
-
-  @ApiProperty({ example: 'zomate-api' })
-  service!: string;
-
-  @ApiProperty({ example: 'fastify' })
-  adapter!: string;
-
-  @ApiProperty({ type: ReadinessDependenciesDto })
-  dependencies!: ReadinessDependenciesDto;
-
-  @ApiProperty({ type: LegalWarningsDto })
-  legalWarnings!: LegalWarningsDto;
-
-  @ApiProperty({ example: '2026-11-30T16:40:00.000Z' })
-  timestamp!: string;
-}
-
-
-export class LivenessResponseDto {
   @ApiProperty({ example: 'ok', description: 'Trạng thái tiến trình API' })
   status!: string;
 
