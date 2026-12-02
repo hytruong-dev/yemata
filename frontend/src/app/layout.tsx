@@ -22,8 +22,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi" className={cn("dark", "font-sans", geist.variable)}>
-      <body className={`${inter.variable} min-h-screen bg-[#071124] text-[#F8FAFC]`}>
+    <html
+      lang="vi"
+      className={cn("dark", "font-sans", geist.variable)}
+      suppressHydrationWarning
+    >
+      <body
+        className={`${inter.variable} min-h-screen bg-[#071124] text-[#F8FAFC]`}
+        suppressHydrationWarning
+      >
         {children}
       </body>
     </html>
