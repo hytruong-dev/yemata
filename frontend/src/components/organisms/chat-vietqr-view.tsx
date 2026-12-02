@@ -2,7 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Phone, Plus, Send, Smile, Video } from "lucide-react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,136 +19,244 @@ import {
 } from "@/components/molecules";
 import { DEMO_MEDIA } from "@/lib/demo-media";
 import { cn } from "@/lib/utils";
+import {
+  ApiError,
+  chatApi,
+  matchesApi,
+  type ChatMessage,
+  type MatchListItem,
+} from "@/lib/api";
+import {
+  bindSocketEvents,
+  joinRoom,
+  sendChatViaSocket,
+} from "@/lib/socket";
+import { useAuth } from "@/providers/auth-provider";
 
 const QUICK_REPLIES = ["🚀 Tới liền!", "🚗 Đang kẹt xe", "🍕 Gọi món trước đi"];
 
-const PAYMENT_MEMBERS = [
-  {
-    name: "Tuấn Anh (Chủ kèo)",
-    initials: "TA",
-    avatar: DEMO_MEDIA.avatars.tuanAnh,
-    status: "👑 Chủ bàn",
-    tone: "blue",
-  },
-  {
-    name: "Minh Anh",
-    initials: "MA",
-    avatar: DEMO_MEDIA.avatars.minhAnhFemale,
-    status: "✓ Đã chuyển",
-    tone: "emerald",
-  },
-  {
-    name: "Quang Hy (Bạn)",
-    initials: "QH",
-    avatar: DEMO_MEDIA.avatars.quangHy,
-    status: "Tôi đã chuyển",
-    tone: "action",
-  },
-  {
-    name: "Linh Chi",
-    initials: "LC",
-    avatar: DEMO_MEDIA.avatars.linhChi,
-    status: "🕒 Chờ chuyển",
-    tone: "amber",
-  },
-];
+function formatTime(iso: string) {
+  try {
+    return new Date(iso).toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
 
 export function ChatVietQrView() {
-  const [messages, setMessages] = React.useState([
-    {
-      id: "1",
-      sender: "Minh Anh",
-      text: "Tối nay 21:30 ghé BiaCraft nha!",
-      mine: false,
-      time: "21:10",
-    },
-    {
-      id: "2",
-      sender: "Bạn",
-      text: "Ok luôn, mình qua liền!",
-      mine: true,
-      time: "21:11 ✓✓",
-    },
-  ]);
+  const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const [selectedMatchId, setSelectedMatchId] = React.useState(
+    searchParams.get("matchId") || "",
+  );
   const [draft, setDraft] = React.useState("");
-  const [chotKeoConfirmed, setChotKeoConfirmed] = React.useState(true);
+  const [billQrUrl, setBillQrUrl] = React.useState<string | null>(null);
+  const [billTotal, setBillTotal] = React.useState("—");
+  const [billPerPerson, setBillPerPerson] = React.useState("—");
   const [myPaid, setMyPaid] = React.useState(false);
+
+  const matchesQuery = useQuery({
+    queryKey: ["matches"],
+    queryFn: () => matchesApi.list(),
+  });
+
+  const matches = matchesQuery.data ?? [];
+  const activeMatch: MatchListItem | undefined =
+    matches.find((m) => m.id === selectedMatchId) || matches[0];
+
+  React.useEffect(() => {
+    if (!selectedMatchId && matches[0]?.id) {
+      setSelectedMatchId(matches[0].id);
+    }
+  }, [matches, selectedMatchId]);
+
+  const messagesQuery = useQuery({
+    queryKey: ["messages", activeMatch?.id],
+    enabled: Boolean(activeMatch?.id),
+    queryFn: () =>
+      chatApi.history(activeMatch!.id, { roomType: "match", limit: 50 }),
+  });
+
+  React.useEffect(() => {
+    if (!activeMatch?.id) return;
+    let cleanup = () => {};
+    void (async () => {
+      try {
+        await joinRoom(activeMatch.id, "match");
+        cleanup = bindSocketEvents({
+          onChatMessage: (message) => {
+            queryClient.setQueryData<ChatMessage[]>(
+              ["messages", activeMatch.id],
+              (prev = []) => {
+                if (prev.some((m) => m.id === message.id)) return prev;
+                return [...prev, message];
+              },
+            );
+          },
+        });
+      } catch {
+        // REST fallback still works
+      }
+    })();
+    return () => cleanup();
+  }, [activeMatch?.id, queryClient]);
+
+  const sendMutation = useMutation({
+    mutationFn: async (content: string) => {
+      if (!activeMatch?.id) throw new Error("No match");
+      try {
+        const ack = await sendChatViaSocket({
+          roomId: activeMatch.id,
+          roomType: "match",
+          msgType: "text",
+          content,
+        });
+        if (ack.ok && ack.message) return ack.message;
+      } catch {
+        // fall through to REST
+      }
+      return chatApi.send(activeMatch.id, {
+        roomType: "match",
+        msgType: "text",
+        content,
+      });
+    },
+    onSuccess: (message) => {
+      queryClient.setQueryData<ChatMessage[]>(
+        ["messages", activeMatch?.id],
+        (prev = []) => {
+          if (prev.some((m) => m.id === message.id)) return prev;
+          return [...prev, message];
+        },
+      );
+      setDraft("");
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError ? error.message : "Gửi tin nhắn thất bại",
+      );
+    },
+  });
+
+  const billMutation = useMutation({
+    mutationFn: () => {
+      if (!activeMatch?.id) throw new Error("No match");
+      return chatApi.billSplit(activeMatch.id, {
+        roomType: "match",
+        totalAmountVnd: 1600000,
+        participantCount: 2,
+        bankId: "MB",
+        accountNumber: "0901234567",
+        accountName: user?.displayName || "ZOMATE",
+        description: `ZOMATE ${activeMatch.id.slice(0, 6)}`,
+      });
+    },
+    onSuccess: (result) => {
+      setBillQrUrl(result.vietQrUrl);
+      setBillTotal(`${result.totalAmountVnd.toLocaleString("vi-VN")} VNĐ`);
+      setBillPerPerson(
+        `${result.perPersonVnd.toLocaleString("vi-VN")} VNĐ (${result.participantCount} người)`,
+      );
+      queryClient.setQueryData<ChatMessage[]>(
+        ["messages", activeMatch?.id],
+        (prev = []) => [...prev, result.message],
+      );
+      toast.success("Đã tạo thẻ chia bill VietQR");
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError ? error.message : "Không tạo được VietQR",
+      );
+    },
+  });
 
   const sendMessage = (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: String(Date.now()),
-        sender: "Bạn",
-        text: trimmed,
-        mine: true,
-        time: "Vừa xong ✓",
-      },
-    ]);
-    setDraft("");
+    sendMutation.mutate(trimmed);
   };
+
+  const partnerName = activeMatch?.partner?.displayName || "Đối phương";
+  const partnerAvatar =
+    activeMatch?.partner?.avatarUrl || DEMO_MEDIA.avatars.minhAnh;
+  const venueLabel = activeMatch?.venue?.name
+    ? `${activeMatch.venue.name}${activeMatch.scheduledTime ? ` • ${formatTime(activeMatch.scheduledTime)}` : ""}`
+    : "Chưa chốt quán";
+
+  const messages = messagesQuery.data ?? [];
 
   const billPanel = (
     <div className="flex flex-col gap-4">
-      <VietQrPaymentCard />
+      <VietQrPaymentCard
+        totalBill={billTotal}
+        perPerson={billPerPerson}
+        bankInfo="MB Bank • 0901234567"
+        transferNote={`ND: ZOMATE ${(activeMatch?.id || "").slice(0, 6)}`}
+        qrImageUrl={billQrUrl || undefined}
+        onCreateBill={() => billMutation.mutate()}
+        creating={billMutation.isPending}
+      />
       <div className="zomate-glass flex flex-col gap-2 rounded-2xl p-4">
         <span className="text-sm font-extrabold text-[#F8FAFC]">
-          👥 Trạng thái ({myPaid ? "3/4" : "2/4"})
+          👥 Trạng thái ({myPaid ? "2/2" : "1/2"})
         </span>
-        {PAYMENT_MEMBERS.map((member) => {
-          const isMe = member.tone === "action";
-          return (
-            <div
-              key={member.name}
-              className="flex items-center justify-between gap-2 py-1.5 text-xs"
+        <div className="flex items-center justify-between gap-2 py-1.5 text-xs">
+          <div className="flex items-center gap-2.5">
+            <Avatar className="size-9 border border-[#38BDF8]/40">
+              <AvatarImage
+                src={partnerAvatar}
+                alt={partnerName}
+                className="object-cover"
+              />
+              <AvatarFallback className="bg-[#13223D] text-[10px] font-bold">
+                {partnerName.slice(0, 2).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <span className="font-semibold text-[#F8FAFC]">{partnerName}</span>
+          </div>
+          <Badge className="rounded-full bg-amber-500/20 px-3 py-1 text-[11px] font-bold text-amber-300">
+            🕒 Chờ chuyển
+          </Badge>
+        </div>
+        <div className="flex items-center justify-between gap-2 py-1.5 text-xs">
+          <div className="flex items-center gap-2.5">
+            <Avatar className="size-9 border border-[#38BDF8]/40">
+              <AvatarImage
+                src={DEMO_MEDIA.avatars.quangHy}
+                alt="Bạn"
+                className="object-cover"
+              />
+              <AvatarFallback className="bg-[#13223D] text-[10px] font-bold">
+                YOU
+              </AvatarFallback>
+            </Avatar>
+            <span className="font-semibold text-[#F8FAFC]">Bạn</span>
+          </div>
+          {!myPaid ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setMyPaid(true)}
+              className="h-7 rounded-full bg-[#2563EB] px-3 text-[11px] font-bold text-[#F8FAFC]"
             >
-              <div className="flex items-center gap-2.5">
-                <Avatar className="size-9 border border-[#38BDF8]/40">
-                  <AvatarImage src={member.avatar} alt={member.name} className="object-cover" />
-                  <AvatarFallback className="bg-[#13223D] text-[10px] font-bold">
-                    {member.initials}
-                  </AvatarFallback>
-                </Avatar>
-                <span className="font-semibold text-[#F8FAFC]">
-                  {member.name}
-                </span>
-              </div>
-
-              {isMe && !myPaid ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => setMyPaid(true)}
-                  className="h-7 rounded-full bg-[#2563EB] px-3 text-[11px] font-bold text-[#F8FAFC]"
-                >
-                  ✓ Tôi đã chuyển
-                </Button>
-              ) : (
-                <Badge
-                  className={cn(
-                    "rounded-full px-3 py-1 text-[11px] font-bold",
-                    member.tone === "emerald" || (isMe && myPaid)
-                      ? "bg-emerald-500/20 text-emerald-300"
-                      : member.tone === "amber"
-                        ? "bg-amber-500/20 text-amber-300"
-                        : "bg-[#2563EB]/30 text-[#38BDF8]",
-                  )}
-                >
-                  {isMe && myPaid ? "✓ Đã chuyển" : member.status}
-                </Badge>
-              )}
-            </div>
-          );
-        })}
+              ✓ Tôi đã chuyển
+            </Button>
+          ) : (
+            <Badge className="rounded-full bg-emerald-500/20 px-3 py-1 text-[11px] font-bold text-emerald-300">
+              ✓ Đã chuyển
+            </Badge>
+          )}
+        </div>
       </div>
     </div>
   );
 
   const chatPanel = (
     <div className="zomate-glass flex h-[calc(100vh-11rem)] flex-col rounded-2xl lg:h-[calc(100vh-4rem)]">
-      {/* Chat Header matching 05-mobile-chat-chot-keo.png */}
       <div className="flex items-center justify-between border-b border-[#1E3A6E] px-3 py-3">
         <div className="flex items-center gap-2.5">
           <Link
@@ -156,18 +267,26 @@ export function ChatVietQrView() {
             <ArrowLeft className="size-5" />
           </Link>
           <Avatar className="size-10 border-2 border-[#38BDF8]/60">
-            <AvatarImage src={DEMO_MEDIA.avatars.minhAnh} alt="Minh Anh" className="object-cover" />
-            <AvatarFallback className="bg-[#13223D] text-xs font-bold">MA</AvatarFallback>
+            <AvatarImage
+              src={partnerAvatar}
+              alt={partnerName}
+              className="object-cover"
+            />
+            <AvatarFallback className="bg-[#13223D] text-xs font-bold">
+              {partnerName.slice(0, 2).toUpperCase()}
+            </AvatarFallback>
           </Avatar>
           <div className="flex flex-col">
             <div className="flex items-center gap-2">
               <span className="text-sm font-extrabold text-[#F8FAFC]">
-                Minh Anh
+                {partnerName}
               </span>
-              <KycBadge label="KYC ✓" />
+              {activeMatch?.partner?.isKycVerified ? (
+                <KycBadge label="KYC ✓" />
+              ) : null}
             </div>
             <span className="text-[11px] font-medium text-emerald-400">
-              ● Đang Lên Đèn • Trực tuyến
+              ● {activeMatch?.meetupStatus || "matched"}
             </span>
           </div>
         </div>
@@ -193,54 +312,75 @@ export function ChatVietQrView() {
         </div>
       </div>
 
-      {/* Messages + Chốt Kèo Card */}
       <ScrollArea className="flex-1 p-4">
         <div className="flex flex-col gap-3">
-          <div className="mx-auto rounded-full bg-[#071124]/80 px-3 py-0.5 text-[10px] text-[#94A3B8]">
-            21:10
-          </div>
-          {messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={cn(
-                "flex flex-col gap-1",
-                msg.mine ? "items-end" : "items-start",
-              )}
-            >
-              <div className="flex items-end gap-2">
-                {!msg.mine && (
-                  <Avatar className="size-7 border border-[#38BDF8]/40">
-                    <AvatarImage src={DEMO_MEDIA.avatars.minhAnh} alt="Minh Anh" className="object-cover" />
-                    <AvatarFallback className="text-[10px]">MA</AvatarFallback>
-                  </Avatar>
+          {!activeMatch ? (
+            <p className="text-center text-xs text-[#94A3B8]">
+              Chưa có match nào. Hãy swipe Like trên Discover.
+            </p>
+          ) : null}
+          {messages.map((msg) => {
+            const mine = msg.senderId === user?.id;
+            return (
+              <div
+                key={msg.id}
+                className={cn(
+                  "flex flex-col gap-1",
+                  mine ? "items-end" : "items-start",
                 )}
-                <div
-                  className={cn(
-                    "max-w-[80%] rounded-2xl px-4 py-2.5 text-xs font-medium leading-relaxed",
-                    msg.mine
-                      ? "zomate-cta text-[#F8FAFC]"
-                      : "border border-[#1E3A6E] bg-[#0C1A36] text-[#F8FAFC]",
-                  )}
-                >
-                  {msg.text}
+              >
+                <div className="flex items-end gap-2">
+                  {!mine ? (
+                    <Avatar className="size-7 border border-[#38BDF8]/40">
+                      <AvatarImage
+                        src={msg.senderAvatar || partnerAvatar}
+                        alt={msg.senderName}
+                        className="object-cover"
+                      />
+                      <AvatarFallback className="text-[10px]">
+                        {msg.senderName.slice(0, 2).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                  ) : null}
+                  <div
+                    className={cn(
+                      "max-w-[80%] rounded-2xl px-4 py-2.5 text-xs font-medium leading-relaxed",
+                      mine
+                        ? "zomate-cta text-[#F8FAFC]"
+                        : "border border-[#1E3A6E] bg-[#0C1A36] text-[#F8FAFC]",
+                    )}
+                  >
+                    {msg.msgType === "bill_split"
+                      ? `💳 ${msg.content}`
+                      : msg.content}
+                  </div>
                 </div>
+                {mine ? (
+                  <span className="text-[10px] text-[#38BDF8]">
+                    {formatTime(msg.createdAt)}
+                  </span>
+                ) : null}
               </div>
-              {msg.mine && (
-                <span className="text-[10px] text-[#38BDF8]">{msg.time}</span>
-              )}
-            </div>
-          ))}
+            );
+          })}
 
           <div className="my-2">
             <ChotKeoActionCard
-              confirmed={chotKeoConfirmed}
-              onConfirm={() => setChotKeoConfirmed(true)}
+              venueName={venueLabel}
+              confirmedCount={
+                activeMatch
+                  ? `${Number(activeMatch.confirmedByA) + Number(activeMatch.confirmedByB)}/2 người đã xác nhận`
+                  : "0/2"
+              }
+              confirmed={Boolean(
+                activeMatch?.confirmedByA && activeMatch?.confirmedByB,
+              )}
+              onConfirm={() => toast.message("Đã chốt trên match venue")}
             />
           </div>
         </div>
       </ScrollArea>
 
-      {/* Quick Replies + Input */}
       <div className="flex flex-col gap-2.5 border-t border-[#1E3A6E] p-3">
         <div className="flex flex-wrap gap-2">
           {QUICK_REPLIES.map((qr) => (
@@ -249,6 +389,7 @@ export function ChatVietQrView() {
               type="button"
               size="sm"
               variant="outline"
+              disabled={!activeMatch}
               onClick={() => sendMessage(qr)}
               className="zomate-glass h-8 rounded-full px-3 text-[11px] font-medium text-[#E2E8F0] hover:border-[#38BDF8]"
             >
@@ -267,7 +408,8 @@ export function ChatVietQrView() {
             type="button"
             size="icon"
             variant="outline"
-            aria-label="Mở tiện ích"
+            aria-label="Tạo VietQR"
+            onClick={() => billMutation.mutate()}
             className="zomate-glass shrink-0 rounded-full text-[#F8FAFC]"
           >
             <Plus className="size-4" />
@@ -277,6 +419,7 @@ export function ChatVietQrView() {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Nhắn tin..."
+              disabled={!activeMatch}
               className="h-10 rounded-full border-[#1E3A6E] bg-[#071124] pr-9 text-xs text-[#F8FAFC] placeholder:text-[#64748B]"
             />
             <Smile className="absolute right-3 top-2.5 size-4 text-[#94A3B8]" />
@@ -285,6 +428,7 @@ export function ChatVietQrView() {
             type="submit"
             size="icon"
             aria-label="Gửi tin nhắn"
+            disabled={!activeMatch || sendMutation.isPending}
             className="zomate-cta shrink-0 rounded-full text-[#F8FAFC]"
           >
             <Send className="size-4" />
@@ -312,23 +456,28 @@ export function ChatVietQrView() {
             className="h-9 border-[#1E3A6E] bg-[#071124] text-xs"
           />
           <div className="flex flex-col gap-2">
-            {[
-              { name: "Nhóm BiaCraft Thảo Điền", sub: "4 người • Chốt kèo ✓", active: true },
-              { name: "Minh Anh • KYC ✓", sub: "Đang Lên Đèn", active: false },
-              { name: "Tuấn Anh", sub: "Đang trên đường tới", active: false },
-            ].map((item) => (
-              <div
-                key={item.name}
+            {matches.length === 0 ? (
+              <p className="text-xs text-[#94A3B8]">Chưa có cuộc chat</p>
+            ) : null}
+            {matches.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSelectedMatchId(item.id)}
                 className={cn(
-                  "rounded-xl border p-3 text-xs",
-                  item.active
+                  "rounded-xl border p-3 text-left text-xs",
+                  item.id === activeMatch?.id
                     ? "border-[#38BDF8]/50 bg-[#2563EB]/25 text-[#F8FAFC]"
                     : "border-[#1E3A6E] bg-[#071124]/60 text-[#94A3B8]",
                 )}
               >
-                <div className="font-bold text-[#F8FAFC]">{item.name}</div>
-                <div className="mt-0.5 text-[11px]">{item.sub}</div>
-              </div>
+                <div className="font-bold text-[#F8FAFC]">
+                  {item.partner.displayName}
+                </div>
+                <div className="mt-0.5 text-[11px]">
+                  {item.venue?.name || item.meetupStatus}
+                </div>
+              </button>
             ))}
           </div>
         </div>

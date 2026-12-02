@@ -1,6 +1,5 @@
 "use client";
 
-import * as React from "react";
 import { MapPin } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -13,12 +12,16 @@ import {
 export function LenDenHeroCard({
   area = "Quận 1, TP.HCM",
   timeLeft = "05:42:18",
+  active = true,
+  busy = false,
+  onActiveChange,
 }: {
   area?: string;
   timeLeft?: string;
+  active?: boolean;
+  busy?: boolean;
+  onActiveChange?: (next: boolean) => void;
 }) {
-  const [active, setActive] = React.useState(true);
-
   return (
     <Card className="zomate-neon-card relative overflow-hidden rounded-2xl border-0 text-[#F8FAFC]">
       <SaigonSkylineSvg className="absolute inset-x-0 bottom-0 h-16 w-full opacity-60" />
@@ -32,7 +35,8 @@ export function LenDenHeroCard({
             </h2>
             <Switch
               checked={active}
-              onCheckedChange={setActive}
+              disabled={busy}
+              onCheckedChange={(next) => onActiveChange?.(next)}
               aria-label="Bật hoặc tắt trạng thái Lên Đèn"
             />
           </div>

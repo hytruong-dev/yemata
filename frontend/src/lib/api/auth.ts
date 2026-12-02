@@ -1,0 +1,90 @@
+import { apiFetch } from "@/lib/api/client";
+import { authStorage } from "@/lib/api/auth-storage";
+import type {
+  AuthTokensResponse,
+  OtpRequestResponse,
+} from "@/lib/api/types";
+
+export function normalizeVnPhone(input: string): string {
+  const digits = input.replace(/\D/g, "");
+  if (digits.startsWith("84") && digits.length === 11) return `0${digits.slice(2)}`;
+  if (digits.startsWith("0") && digits.length === 10) return digits;
+  return digits;
+}
+
+export const authApi = {
+  requestOtp(phone: string) {
+    return apiFetch<OtpRequestResponse>("/auth/otp/request", {
+      method: "POST",
+      auth: false,
+      body: { phone: normalizeVnPhone(phone) },
+    });
+  },
+
+  async verifyOtp(phone: string, code: string) {
+    const result = await apiFetch<AuthTokensResponse>("/auth/otp/verify", {
+      method: "POST",
+      auth: false,
+      body: { phone: normalizeVnPhone(phone), code },
+    });
+    authStorage.setTokens(result.accessToken, result.refreshToken);
+    return result;
+  },
+
+  async loginGoogle(input: {
+    idToken: string;
+    email?: string;
+    displayName?: string;
+  }) {
+    const result = await apiFetch<AuthTokensResponse>("/auth/google", {
+      method: "POST",
+      auth: false,
+      body: input,
+    });
+    authStorage.setTokens(result.accessToken, result.refreshToken);
+    return result;
+  },
+
+  getKycChallenge() {
+    return apiFetch<{
+      gesture: string;
+      instruction: string;
+      trustBonus: number;
+    }>("/auth/kyc-challenge");
+  },
+
+  async verifyAgeKyc(body: {
+    birthDate: string;
+    displayName?: string;
+    gender?: "male" | "female" | "other";
+    gpsConsent?: boolean;
+    kycConsent?: boolean;
+    kycGesture?: string;
+    kycSelfieUrl?: string;
+  }) {
+    const result = await apiFetch<{
+      accessToken: string;
+      refreshToken: string;
+      user: AuthTokensResponse["user"];
+      kycVerified: boolean;
+      trustScoreBonusApplied: number;
+    }>("/auth/verify-age-kyc", {
+      method: "POST",
+      body,
+    });
+    authStorage.setTokens(result.accessToken, result.refreshToken);
+    return result;
+  },
+
+  async logout() {
+    const refreshToken = authStorage.getRefreshToken();
+    try {
+      await apiFetch<{ message: string }>("/auth/logout", {
+        method: "POST",
+        body: refreshToken ? { refreshToken } : {},
+      });
+    } finally {
+      authStorage.clear();
+    }
+  },
+};

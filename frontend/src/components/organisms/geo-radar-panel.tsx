@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { PrimaryGradientButton } from "@/components/atoms";
 import { DEMO_MEDIA } from "@/lib/demo-media";
 import { cn } from "@/lib/utils";
+import type { DiscoveryCandidate, RadarTablePin } from "@/lib/api/types";
 
 const FILTERS = [
   { label: "Tất cả", icon: "👥" },
@@ -17,8 +18,26 @@ const FILTERS = [
   { label: "Quán đối tác", icon: "🏪" },
 ];
 
-export function GeoRadarPanel({ compact = false }: { compact?: boolean }) {
+const PIN_POSITIONS = [
+  "top-12 left-1/2 -translate-x-1/2",
+  "left-9 top-36",
+  "right-8 top-36",
+  "left-16 bottom-28",
+  "right-14 bottom-20",
+];
+
+export function GeoRadarPanel({
+  compact = false,
+  candidates,
+  tables,
+}: {
+  compact?: boolean;
+  candidates?: DiscoveryCandidate[];
+  tables?: RadarTablePin[];
+}) {
   const [filter, setFilter] = React.useState("Tất cả");
+  const pins = (candidates ?? []).slice(0, 5);
+  const tablePin = tables?.[0];
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -118,28 +137,49 @@ export function GeoRadarPanel({ compact = false }: { compact?: boolean }) {
         <div className="absolute size-48 rounded-full border border-[#38BDF8]/55" />
         <div className="absolute size-24 rounded-full border border-[#38BDF8]/80 bg-[#38BDF8]/12" />
 
-        {/* Surrounding Real Avatar Pins */}
-        <div className="absolute top-12 left-1/2 -translate-x-1/2 flex flex-col items-center">
-          <Avatar className="size-10 border-2 border-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.8)]">
-            <AvatarImage src={DEMO_MEDIA.avatars.tuanAnh} alt="Tuấn Anh" className="object-cover" />
-            <AvatarFallback className="bg-[#13223D] text-xs font-bold">TA</AvatarFallback>
-          </Avatar>
-          <span className="mt-0.5 size-2 rounded-full bg-[#38BDF8]" />
-        </div>
-
-        <div className="absolute left-9 top-36 flex flex-col items-center">
-          <Avatar className="size-10 border-2 border-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.8)]">
-            <AvatarImage src={DEMO_MEDIA.avatars.linhChi} alt="Linh Chi" className="object-cover" />
-            <AvatarFallback className="bg-[#13223D] text-xs font-bold">LC</AvatarFallback>
-          </Avatar>
-        </div>
-
-        <div className="absolute right-8 top-36 flex flex-col items-center">
-          <Avatar className="size-10 border-2 border-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.8)]">
-            <AvatarImage src={DEMO_MEDIA.avatars.minhAnh} alt="Minh Anh" className="object-cover" />
-            <AvatarFallback className="bg-[#13223D] text-xs font-bold">MA</AvatarFallback>
-          </Avatar>
-        </div>
+        {/* Surrounding Avatar Pins from discovery feed */}
+        {(pins.length > 0
+          ? pins
+          : [
+              {
+                userId: "demo-1",
+                displayName: "Tuấn Anh",
+                avatarUrl: DEMO_MEDIA.avatars.tuanAnh,
+              },
+              {
+                userId: "demo-2",
+                displayName: "Linh Chi",
+                avatarUrl: DEMO_MEDIA.avatars.linhChi,
+              },
+              {
+                userId: "demo-3",
+                displayName: "Minh Anh",
+                avatarUrl: DEMO_MEDIA.avatars.minhAnh,
+              },
+            ]
+        ).map((pin, i) => (
+          <div
+            key={pin.userId}
+            className={`absolute flex flex-col items-center ${PIN_POSITIONS[i] || PIN_POSITIONS[0]}`}
+          >
+            <Avatar className="size-10 border-2 border-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.8)]">
+              <AvatarImage
+                src={
+                  ("avatarUrl" in pin && pin.avatarUrl) ||
+                  DEMO_MEDIA.avatars.minhAnh
+                }
+                alt={pin.displayName}
+                className="object-cover"
+              />
+              <AvatarFallback className="bg-[#13223D] text-xs font-bold">
+                {pin.displayName.slice(0, 2).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            {i === 0 ? (
+              <span className="mt-0.5 size-2 rounded-full bg-[#38BDF8]" />
+            ) : null}
+          </div>
+        ))}
 
         {/* Center User Pin */}
         <div className="relative z-10 flex flex-col items-center">
@@ -149,11 +189,22 @@ export function GeoRadarPanel({ compact = false }: { compact?: boolean }) {
           <span className="mt-1 text-xs font-bold text-[#F8FAFC]">Quận 1</span>
         </div>
 
-        {/* Cyan Table Pin "Bàn 3/6" */}
-        <div className="zomate-neon-card absolute right-10 bottom-28 z-10 flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-[#F8FAFC]">
-          <span>🍸</span>
-          <span>Bàn 3/6</span>
-        </div>
+        {tablePin ? (
+          <div className="zomate-neon-card absolute right-10 bottom-28 z-10 flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-[#F8FAFC]">
+            <span>🍸</span>
+            <span>
+              {tablePin.title.slice(0, 18)}
+              {tablePin.remainingSlots
+                ? ` • còn ${tablePin.remainingSlots}`
+                : ""}
+            </span>
+          </div>
+        ) : (
+          <div className="zomate-neon-card absolute right-10 bottom-28 z-10 flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-[#F8FAFC]">
+            <span>🍸</span>
+            <span>Bàn gần đây</span>
+          </div>
+        )}
 
         {/* Floating Map Controls */}
         <div className="absolute bottom-3 right-3 flex flex-col gap-2">

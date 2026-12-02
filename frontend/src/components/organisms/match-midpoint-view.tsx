@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Bell, Heart, MessageCircle } from "lucide-react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,40 +15,79 @@ import {
   type MidpointVenueItem,
 } from "@/components/molecules";
 import { DEMO_MEDIA } from "@/lib/demo-media";
-
-const MIDPOINT_VENUES: MidpointVenueItem[] = [
-  {
-    id: "v1",
-    rank: 1,
-    name: "BiaCraft Artisan Ales",
-    distanceLabel: "420m",
-    rating: 4.8,
-    category: "🍺 Craft Beer",
-    image: DEMO_MEDIA.venues.biaCraft,
-  },
-  {
-    id: "v2",
-    rank: 2,
-    name: "The Gin House",
-    distanceLabel: "650m",
-    rating: 4.7,
-    category: "🍸 Cocktail",
-    image: DEMO_MEDIA.venues.ginHouse,
-  },
-  {
-    id: "v3",
-    rank: 3,
-    name: "Pasteur Street Brewing",
-    distanceLabel: "780m",
-    rating: 4.9,
-    category: "🍺 Craft Beer",
-    image: DEMO_MEDIA.venues.pasteur,
-  },
-];
+import { ApiError, matchesApi } from "@/lib/api";
+import { readMatchResult } from "@/components/organisms/discovery-swipe-view";
+import { useAuth } from "@/providers/auth-provider";
 
 export function MatchMidpointView() {
   const router = useRouter();
-  const [selectedId, setSelectedId] = React.useState("v1");
+  const searchParams = useSearchParams();
+  const { user } = useAuth();
+  const stored = React.useMemo(() => readMatchResult(), []);
+  const matchId = searchParams.get("matchId") || stored?.matchId || "";
+  const partnerName = stored?.partnerName || "đối phương";
+
+  const venues: MidpointVenueItem[] = React.useMemo(() => {
+    const fromApi = stored?.venues ?? [];
+    if (fromApi.length === 0) {
+      return [
+        {
+          id: "fallback",
+          rank: 1,
+          name: "Chưa có gợi ý quán",
+          distanceLabel: "-",
+          rating: 0,
+          category: "Hãy swipe lại để match",
+          image: DEMO_MEDIA.venues.biaCraft,
+        },
+      ];
+    }
+    return fromApi.map((v, i) => ({
+      id: v.id,
+      rank: i + 1,
+      name: v.name,
+      distanceLabel:
+        typeof v.distanceMeters === "number"
+          ? `${Math.round(v.distanceMeters)}m`
+          : v.district || "Gần đây",
+      rating: v.rating || 4.5,
+      category: v.vibeCategory,
+      image:
+        i === 0
+          ? DEMO_MEDIA.venues.biaCraft
+          : i === 1
+            ? DEMO_MEDIA.venues.ginHouse
+            : DEMO_MEDIA.venues.pasteur,
+    }));
+  }, [stored]);
+
+  const [selectedId, setSelectedId] = React.useState(venues[0]?.id || "");
+  const [confirming, setConfirming] = React.useState(false);
+
+  async function handleConfirm() {
+    if (!matchId || !selectedId || selectedId === "fallback") {
+      toast.error("Chưa có match/venue hợp lệ");
+      return;
+    }
+    setConfirming(true);
+    try {
+      const scheduledTime = new Date(
+        Date.now() + 2 * 60 * 60 * 1000,
+      ).toISOString();
+      await matchesApi.confirmVenue(matchId, {
+        venueId: selectedId,
+        scheduledTime,
+      });
+      toast.success("Đã đề xuất quán & giờ hẹn");
+      router.push(`/chat?matchId=${matchId}`);
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError ? error.message : "Không chốt quán được",
+      );
+    } finally {
+      setConfirming(false);
+    }
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col items-center gap-5 px-4 py-5 lg:max-w-lg">
@@ -61,7 +101,6 @@ export function MatchMidpointView() {
           className="relative text-[#F8FAFC]"
         >
           <Bell className="size-5" />
-          <span className="absolute right-2 top-2 size-2 rounded-full bg-red-500" />
         </Button>
       </div>
 
@@ -70,22 +109,27 @@ export function MatchMidpointView() {
           Kèo Khớp Rồi! 🍻
         </h1>
         <p className="text-sm text-[#CBD5E1]">
-          Bạn và <strong className="text-[#F8FAFC]">Minh Anh</strong> cùng hợp gu{" "}
-          <strong className="text-[#38BDF8]">92%</strong>
+          Bạn và <strong className="text-[#F8FAFC]">{partnerName}</strong> đã
+          match — chọn quán trung tâm nhé!
         </p>
       </div>
 
-      {/* Glowing Orbital Ring + Two Real Avatars matching 09-mobile-match-midpoint.png */}
       <div className="relative flex w-full items-center justify-center py-3">
         <div className="pointer-events-none absolute h-28 w-72 rounded-full border border-[#38BDF8]/40 shadow-[0_0_32px_rgba(56,189,248,0.28)]" />
         <div className="relative z-10 flex items-center justify-center gap-4">
           <div className="flex flex-col items-center gap-2">
             <Avatar className="size-24 border-2 border-[#38BDF8] shadow-[0_0_28px_rgba(56,189,248,0.65)]">
-              <AvatarImage src={DEMO_MEDIA.avatars.minhAnhFemale} alt="Minh Anh" className="object-cover" />
-              <AvatarFallback className="bg-[#0F1D36] text-xl font-bold">MA</AvatarFallback>
+              <AvatarImage
+                src={DEMO_MEDIA.avatars.minhAnhFemale}
+                alt={partnerName}
+                className="object-cover"
+              />
+              <AvatarFallback className="bg-[#0F1D36] text-xl font-bold">
+                {partnerName.slice(0, 2).toUpperCase()}
+              </AvatarFallback>
             </Avatar>
             <span className="zomate-glass rounded-full px-4 py-0.5 text-xs font-bold text-[#F8FAFC]">
-              Minh Anh
+              {partnerName.split(",")[0]}
             </span>
           </div>
 
@@ -95,8 +139,14 @@ export function MatchMidpointView() {
 
           <div className="flex flex-col items-center gap-2">
             <Avatar className="size-24 border-2 border-[#38BDF8] shadow-[0_0_28px_rgba(37,99,235,0.65)]">
-              <AvatarImage src={DEMO_MEDIA.avatars.quangHy} alt="Bạn" className="object-cover" />
-              <AvatarFallback className="bg-[#0F1D36] text-xl font-bold">QH</AvatarFallback>
+              <AvatarImage
+                src={DEMO_MEDIA.avatars.quangHy}
+                alt="Bạn"
+                className="object-cover"
+              />
+              <AvatarFallback className="bg-[#0F1D36] text-xl font-bold">
+                {(user?.displayName || "Bạn").slice(0, 2).toUpperCase()}
+              </AvatarFallback>
             </Avatar>
             <span className="zomate-glass rounded-full px-5 py-0.5 text-xs font-bold text-[#F8FAFC]">
               Bạn
@@ -114,7 +164,7 @@ export function MatchMidpointView() {
             Gần nhau nhất, chill nhất, hợp nhất cho buổi hẹn của bạn!
           </p>
         </div>
-        {MIDPOINT_VENUES.map((venue) => (
+        {venues.map((venue) => (
           <MidpointVenueCard
             key={venue.id}
             venue={venue}
@@ -127,11 +177,14 @@ export function MatchMidpointView() {
       <div className="flex w-full flex-col items-center gap-3">
         <PrimaryGradientButton
           type="button"
-          onClick={() => router.push("/chat")}
+          disabled={confirming}
+          onClick={() => void handleConfirm()}
           className="zomate-cta h-12 w-full rounded-full text-sm font-bold"
         >
           <MessageCircle className="size-4" />
-          <span>Nhắn tin & Chốt kèo ngay</span>
+          <span>
+            {confirming ? "Đang chốt quán..." : "Nhắn tin & Chốt kèo ngay"}
+          </span>
         </PrimaryGradientButton>
         <button
           type="button"

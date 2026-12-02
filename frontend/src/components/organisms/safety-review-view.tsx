@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -15,6 +16,7 @@ import {
   ShieldCheck,
   Star,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,6 +32,8 @@ import {
 } from "@/components/atoms";
 import { RideHomeCard } from "@/components/molecules";
 import { DEMO_MEDIA } from "@/lib/demo-media";
+import { ApiError, matchesApi, safetyApi } from "@/lib/api";
+import { env } from "@/lib/env";
 
 const REVIEW_TAGS = [
   "Đúng giờ",
@@ -51,10 +55,111 @@ export function SafetyReviewView() {
   ]);
   const [note, setNote] = React.useState("");
   const [reviewSubmitted, setReviewSubmitted] = React.useState(false);
+  const [shareUrl, setShareUrl] = React.useState("");
+  const [reportOpen, setReportOpen] = React.useState(false);
+  const [reportReason, setReportReason] = React.useState("harassment");
+
+  const matchesQuery = useQuery({
+    queryKey: ["matches"],
+    queryFn: () => matchesApi.list(),
+  });
+
+  const latestMatch = matchesQuery.data?.[0];
+  const partner = latestMatch?.partner;
+  const venueName = latestMatch?.venue?.name || "Quán gần đây";
+
+  const rideQuery = useQuery({
+    queryKey: ["safety", "ride-links"],
+    queryFn: () => safetyApi.rideLinks(),
+  });
+
+  const shareMutation = useMutation({
+    mutationFn: (checkInNow: boolean) =>
+      safetyApi.createShareLink({
+        matchId: latestMatch?.id,
+        venueName: latestMatch?.venue?.name || venueName,
+        venueAddress: latestMatch?.venue?.address || undefined,
+        checkInNow,
+      }),
+    onSuccess: (data, checkInNow) => {
+      const url =
+        data.shareUrl ||
+        `${env.appUrl}/s/${data.shareToken}`;
+      setShareUrl(url);
+      if (checkInNow) {
+        setCheckedIn(true);
+        toast.success("Đã check-in về nhà an toàn");
+      } else {
+        toast.success("Đã tạo link chia sẻ hành trình");
+      }
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : "Không tạo được link an toàn",
+      );
+    },
+  });
+
+  React.useEffect(() => {
+    if (sharing && !shareUrl && latestMatch?.id && !shareMutation.isPending) {
+      shareMutation.mutate(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bootstrap once match loads
+  }, [sharing, latestMatch?.id]);
+
+  const reviewMutation = useMutation({
+    mutationFn: () => {
+      if (!latestMatch?.id) {
+        throw new Error("Chưa có match để đánh giá");
+      }
+      return matchesApi.review(latestMatch.id, {
+        didMeet: true,
+        positiveBadges: selectedTags,
+        negativeFlag: stars <= 2 ? note || "Trải nghiệm kém" : undefined,
+      });
+    },
+    onSuccess: () => {
+      setReviewSubmitted(true);
+      toast.success("Đã gửi đánh giá");
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError ? error.message : "Không gửi được đánh giá",
+      );
+    },
+  });
+
+  const reportMutation = useMutation({
+    mutationFn: () => {
+      if (!partner?.id) {
+        throw new Error("Chưa có người để báo cáo");
+      }
+      return safetyApi.report({
+        reportedUserId: partner.id,
+        matchId: latestMatch?.id,
+        reason: reportReason,
+        details: note || undefined,
+        blockUser: true,
+      });
+    },
+    onSuccess: () => {
+      setReportOpen(false);
+      toast.success("Đã gửi báo cáo");
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError ? error.message : "Không gửi được báo cáo",
+      );
+    },
+  });
+
+  const displayShare =
+    shareUrl || `${env.appUrl.replace(/^https?:\/\//, "")}/trip/...`;
 
   const safetyPanel = (
     <div className="flex flex-col gap-4">
-      {/* Compliance Hero Card matching 07-mobile-safety-checkin.png */}
       <div className="zomate-neon-card flex items-center gap-3.5 rounded-2xl p-4">
         <NoDrinkDriveSvg className="size-12" />
         <div className="flex flex-col">
@@ -67,7 +172,7 @@ export function SafetyReviewView() {
         </div>
       </div>
 
-      <RideHomeCard />
+      <RideHomeCard links={rideQuery.data ?? shareMutation.data?.rideHailingLinks} />
 
       <Card className="zomate-glass rounded-2xl border-0">
         <CardHeader className="pb-2">
@@ -82,13 +187,15 @@ export function SafetyReviewView() {
             </div>
             <Switch
               checked={sharing}
-              onCheckedChange={setSharing}
+              onCheckedChange={(value) => {
+                setSharing(value);
+                if (value && !shareUrl) shareMutation.mutate(false);
+              }}
               aria-label="Chia sẻ hành trình trực tiếp"
             />
           </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          {/* Glowing Route Map matching 07-mobile-safety-checkin.png */}
           <div className="relative h-40 overflow-hidden rounded-2xl border border-[#1E3A6E] bg-[#071530]">
             <svg viewBox="0 0 320 150" className="size-full" fill="none">
               <path
@@ -100,7 +207,7 @@ export function SafetyReviewView() {
               <circle cx="28" cy="115" r="7" fill="#071124" stroke="#38BDF8" strokeWidth="4" />
             </svg>
             <Badge className="zomate-glass absolute left-3 top-3 rounded-full px-3 py-1 text-xs font-bold text-[#F8FAFC]">
-              🍸 BiaCraft Q1 &gt;
+              🍸 {venueName} &gt;
             </Badge>
             <div className="absolute left-1/2 top-[58%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#38BDF8] bg-[#0C1A36] p-1.5 text-[#F8FAFC] shadow-[0_0_14px_rgba(56,189,248,0.8)]">
               <Car className="size-4" />
@@ -111,16 +218,16 @@ export function SafetyReviewView() {
           </div>
 
           <div className="flex items-center justify-between gap-2 rounded-xl border border-[#1E3A6E] bg-[#071124]/85 px-3 py-2">
-            <code className="text-xs font-semibold text-[#E2E8F0]">
-              🔗 zomate.vn/trip/9a8b
+            <code className="truncate text-xs font-semibold text-[#E2E8F0]">
+              🔗 {displayShare.replace(/^https?:\/\//, "")}
             </code>
             <Button
               type="button"
               size="sm"
+              disabled={!shareUrl}
               onClick={() => {
-                navigator.clipboard
-                  ?.writeText("https://zomate.vn/trip/9a8b")
-                  .catch(() => {});
+                if (!shareUrl) return;
+                navigator.clipboard?.writeText(shareUrl).catch(() => {});
                 setCopied(true);
                 setTimeout(() => setCopied(false), 2000);
               }}
@@ -135,7 +242,8 @@ export function SafetyReviewView() {
 
       <PrimaryGradientButton
         type="button"
-        onClick={() => setCheckedIn(true)}
+        disabled={shareMutation.isPending || !latestMatch}
+        onClick={() => shareMutation.mutate(true)}
         className="zomate-cta h-12 w-full rounded-full text-sm font-bold"
       >
         <ShieldCheck className="size-4" />
@@ -149,10 +257,14 @@ export function SafetyReviewView() {
       <Button
         type="button"
         variant="outline"
+        onClick={() => {
+          setReportOpen(true);
+          toast.message("Mở form báo cáo ở tab Đánh giá");
+        }}
         className="h-11 w-full rounded-full border-red-500/60 bg-red-950/25 text-xs font-bold text-red-400 hover:bg-red-950/40"
       >
         <AlertTriangle className="size-4" />
-        <span>Gửi tín hiệu SOS</span>
+        <span>Gửi tín hiệu SOS / Báo cáo</span>
       </Button>
     </div>
   );
@@ -165,31 +277,35 @@ export function SafetyReviewView() {
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
-        {/* Target Card with BiaCraft Bar Accent matching 10-mobile-post-meetup-review.png */}
         <div className="relative flex items-center gap-3 overflow-hidden rounded-2xl border border-[#1E3A6E] bg-[#071530] p-3.5">
           <img
             src={DEMO_MEDIA.venues.biaCraft}
-            alt="BiaCraft"
+            alt={venueName}
             className="pointer-events-none absolute inset-y-0 right-0 w-32 object-cover opacity-25"
           />
           <Avatar className="relative z-10 size-13 border-2 border-[#38BDF8]">
-            <AvatarImage src={DEMO_MEDIA.avatars.minhAnh} alt="Minh Anh" className="object-cover" />
-            <AvatarFallback className="bg-[#13223D] text-xs font-bold">MA</AvatarFallback>
+            <AvatarImage
+              src={partner?.avatarUrl || DEMO_MEDIA.avatars.minhAnh}
+              alt={partner?.displayName || "Đối tác"}
+              className="object-cover"
+            />
+            <AvatarFallback className="bg-[#13223D] text-xs font-bold">
+              {(partner?.displayName || "MA").slice(0, 2).toUpperCase()}
+            </AvatarFallback>
           </Avatar>
           <div className="relative z-10 flex flex-col gap-1">
             <div className="flex items-center gap-2">
               <span className="text-sm font-extrabold text-[#F8FAFC]">
-                Minh Anh
+                {partner?.displayName || "Chưa có match"}
               </span>
-              <KycBadge label="KYC ✓" />
+              {partner?.isKycVerified ? <KycBadge label="KYC ✓" /> : null}
             </div>
             <span className="text-xs text-[#CBD5E1]">
-              🍸 BiaCraft Thảo Điền • Tối qua
+              🍸 {venueName}
             </span>
           </div>
         </div>
 
-        {/* Rating Card with Floating Top Star Medallion */}
         <div className="relative mt-2 flex flex-col items-center gap-3 rounded-2xl border border-[#2563EB]/50 bg-[#0A1835] p-5 pt-7">
           <div className="absolute -top-5 flex size-10 items-center justify-center rounded-full border border-[#38BDF8] bg-[#0C1A36] shadow-[0_0_18px_rgba(56,189,248,0.65)]">
             <Star className="size-5 fill-[#38BDF8] text-[#38BDF8]" />
@@ -269,19 +385,54 @@ export function SafetyReviewView() {
 
         <PrimaryGradientButton
           type="button"
-          onClick={() => setReviewSubmitted(true)}
+          disabled={reviewMutation.isPending || !latestMatch || reviewSubmitted}
+          onClick={() => reviewMutation.mutate()}
           className="zomate-cta h-12 w-full rounded-full text-sm font-bold"
         >
           <Send className="size-4" />
-          <span>{reviewSubmitted ? "Đã gửi đánh giá ✓" : "Gửi đánh giá"}</span>
+          <span>
+            {reviewSubmitted
+              ? "Đã gửi đánh giá ✓"
+              : reviewMutation.isPending
+                ? "Đang gửi..."
+                : "Gửi đánh giá"}
+          </span>
         </PrimaryGradientButton>
 
         <button
           type="button"
+          onClick={() => setReportOpen((v) => !v)}
           className="text-center text-xs font-semibold text-[#38BDF8] underline hover:text-red-400"
         >
           Báo cáo vi phạm
         </button>
+
+        {reportOpen ? (
+          <div className="flex flex-col gap-2 rounded-xl border border-red-500/40 bg-red-950/20 p-3">
+            <label className="text-xs font-semibold text-[#F8FAFC]">
+              Lý do
+            </label>
+            <select
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              className="h-9 rounded-lg border border-[#1E3A6E] bg-[#071124] px-2 text-xs text-[#F8FAFC]"
+            >
+              <option value="harassment">Quấy rối</option>
+              <option value="no_show">Không đến</option>
+              <option value="fake_profile">Hồ sơ giả</option>
+              <option value="unsafe">Không an toàn</option>
+              <option value="other">Khác</option>
+            </select>
+            <Button
+              type="button"
+              disabled={reportMutation.isPending || !partner?.id}
+              onClick={() => reportMutation.mutate()}
+              className="h-9 bg-red-600 text-xs font-bold text-white hover:bg-red-500"
+            >
+              {reportMutation.isPending ? "Đang gửi..." : "Gửi báo cáo & chặn"}
+            </Button>
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );
