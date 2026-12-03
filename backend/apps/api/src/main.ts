@@ -70,6 +70,8 @@ async function bootstrap() {
   await app.register(fastifyCookie);
   await app.register(fastifyCors, {
     origin: corsOrigin.split(',').map((o) => o.trim()),
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With'],
     credentials: true,
   });
 
