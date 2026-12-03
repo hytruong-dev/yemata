@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { todayLocalDate } from "@/lib/age";
 import type { DrinkingCapacity, FavDrink, StyleTag } from "@/lib/api/types";
 
 const DRINK_OPTIONS: { label: string; value: FavDrink }[] = [
@@ -27,17 +28,20 @@ const VIBE_OPTIONS: { label: string; value: StyleTag }[] = [
   { label: "Kết bạn mới", value: "storyteller" },
 ];
 
+const MAX_FAV_DRINKS = 3;
+const MAX_STYLE_TAGS = 3;
+
 export type DrinkerProfileValues = {
   displayName: string;
   birthDate: string;
   favDrinks: FavDrink[];
-  drinkingCapacity: DrinkingCapacity;
+  drinkingCapacity: DrinkingCapacity | null;
   styleTags: StyleTag[];
 };
 
 export function DrinkerProfileCard({
   initialDisplayName = "",
-  initialBirthDate = "1998-01-01",
+  initialBirthDate = "",
   onChange,
 }: {
   initialDisplayName?: string;
@@ -46,20 +50,38 @@ export function DrinkerProfileCard({
 }) {
   const [displayName, setDisplayName] = React.useState(initialDisplayName);
   const [birthDate, setBirthDate] = React.useState(initialBirthDate);
-  const [drinks, setDrinks] = React.useState<string[]>(["craft_beer", "cocktail"]);
-  const [tolerance, setTolerance] = React.useState<string>("moderate");
-  const [vibes, setVibes] = React.useState<string[]>(["no_pressure", "storyteller"]);
+  const [drinks, setDrinks] = React.useState<string[]>([]);
+  const [tolerance, setTolerance] = React.useState<string>("");
+  const [vibes, setVibes] = React.useState<string[]>([]);
   const [budget, setBudget] = React.useState<number[]>([200, 500]);
+  const onChangeRef = React.useRef(onChange);
+  onChangeRef.current = onChange;
 
   React.useEffect(() => {
-    onChange?.({
-      displayName: displayName.trim() || "ZoMate Member",
+    onChangeRef.current?.({
+      displayName: displayName.trim(),
       birthDate,
       favDrinks: drinks as FavDrink[],
-      drinkingCapacity: tolerance as DrinkingCapacity,
+      drinkingCapacity: (tolerance || null) as DrinkingCapacity | null,
       styleTags: vibes as StyleTag[],
     });
-  }, [displayName, birthDate, drinks, tolerance, vibes, onChange]);
+  }, [displayName, birthDate, drinks, tolerance, vibes]);
+
+  function handleDrinksChange(next: string[]) {
+    if (next.length > MAX_FAV_DRINKS) {
+      setDrinks(next.slice(0, MAX_FAV_DRINKS));
+      return;
+    }
+    setDrinks(next);
+  }
+
+  function handleVibesChange(next: string[]) {
+    if (next.length > MAX_STYLE_TAGS) {
+      setVibes(next.slice(0, MAX_STYLE_TAGS));
+      return;
+    }
+    setVibes(next);
+  }
 
   return (
     <Card className="zomate-glass rounded-2xl border-0">
@@ -91,20 +113,22 @@ export function DrinkerProfileCard({
             <Input
               type="date"
               value={birthDate}
+              max={todayLocalDate()}
               onChange={(e) => setBirthDate(e.target.value)}
-              className="h-10 border-[#1E3A6E] bg-[#071124]/80 text-sm text-[#F8FAFC]"
+              className="date-input-light h-10 border-[#1E3A6E] bg-[#071124]/80 text-sm text-[#F8FAFC]"
             />
           </label>
         </div>
 
         <div className="flex flex-col gap-2">
           <span className="text-xs font-bold text-[#F8FAFC]">
-            🍺 Loại đồ uống yêu thích
+            🍺 Loại đồ uống yêu thích{" "}
+            <span className="font-medium text-[#94A3B8]">(chọn 1–3)</span>
           </span>
           <ToggleGroup
             multiple
             value={drinks}
-            onValueChange={setDrinks}
+            onValueChange={handleDrinksChange}
             className="flex flex-wrap justify-start gap-2"
           >
             {DRINK_OPTIONS.map((drink) => {
@@ -132,8 +156,8 @@ export function DrinkerProfileCard({
             📶 Độ chịu cồn
           </span>
           <ToggleGroup
-            value={[tolerance]}
-            onValueChange={(v) => v[0] && setTolerance(v[0])}
+            value={tolerance ? [tolerance] : []}
+            onValueChange={(v) => setTolerance(v[0] ?? "")}
             className="grid w-full grid-cols-3 gap-2"
           >
             {TOLERANCE_OPTIONS.map((item) => {
@@ -158,12 +182,13 @@ export function DrinkerProfileCard({
 
         <div className="flex flex-col gap-2">
           <span className="text-xs font-bold text-[#F8FAFC]">
-            😊 Tâm trạng khi đi nhậu
+            😊 Tâm trạng khi đi nhậu{" "}
+            <span className="font-medium text-[#94A3B8]">(chọn 1–3)</span>
           </span>
           <ToggleGroup
             multiple
             value={vibes}
-            onValueChange={setVibes}
+            onValueChange={handleVibesChange}
             className="flex flex-wrap justify-start gap-2"
           >
             {VIBE_OPTIONS.map((vibe) => {

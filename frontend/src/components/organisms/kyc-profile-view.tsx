@@ -19,13 +19,19 @@ import {
   KycQrHandoffCard,
 } from "@/components/molecules";
 import { DEMO_MEDIA } from "@/lib/demo-media";
+import { isAdult, isFutureBirthDate, UNDER_18_WARNING } from "@/lib/age";
 import { ApiError, authApi, profileApi } from "@/lib/api";
 import { useAuth } from "@/providers/auth-provider";
 
 export function KycProfileView() {
   const router = useRouter();
-  const { user, setSessionFromAuth, refreshProfile, requiresAgeVerification } =
-    useAuth();
+  const {
+    user,
+    setSessionFromAuth,
+    refreshProfile,
+    requiresAgeVerification,
+    logout,
+  } = useAuth();
   const [kycVerified, setKycVerified] = React.useState(
     Boolean(user?.isKycVerified),
   );
@@ -34,12 +40,13 @@ export function KycProfileView() {
     instruction: string;
   } | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [leaving, setLeaving] = React.useState(false);
   const profileRef = React.useRef<DrinkerProfileValues>({
-    displayName: user?.displayName || "ZoMate Member",
-    birthDate: "1998-01-01",
-    favDrinks: ["craft_beer", "cocktail"],
-    drinkingCapacity: "moderate",
-    styleTags: ["no_pressure", "storyteller"],
+    displayName: "",
+    birthDate: "",
+    favDrinks: [],
+    drinkingCapacity: null,
+    styleTags: [],
   });
 
   React.useEffect(() => {
@@ -53,14 +60,72 @@ export function KycProfileView() {
       });
   }, []);
 
+  async function handleBack() {
+    // Age gate locks every route except /kyc while authenticated.
+    // Leaving without verifying means ending the session and returning to login.
+    if (requiresAgeVerification) {
+      setLeaving(true);
+      try {
+        await logout();
+      } finally {
+        setLeaving(false);
+      }
+      return;
+    }
+    router.back();
+  }
+
+  function validateProfile(
+    values: DrinkerProfileValues,
+  ): string | null {
+    const name = values.displayName.trim();
+    if (!name) {
+      return "Vui lòng nhập tên hiển thị.";
+    }
+    if (!values.birthDate) {
+      return "Vui lòng nhập ngày sinh để xác nhận đủ 18 tuổi.";
+    }
+    if (isFutureBirthDate(values.birthDate)) {
+      return "Ngày sinh không được ở tương lai.";
+    }
+    if (!isAdult(values.birthDate)) {
+      return `Hệ thống từ chối đăng ký vì bạn chưa đủ 18 tuổi. ${UNDER_18_WARNING}`;
+    }
+    if (values.favDrinks.length < 1) {
+      return "Vui lòng chọn ít nhất 1 loại đồ uống yêu thích.";
+    }
+    if (values.favDrinks.length > 3) {
+      return "Chọn tối đa 3 loại đồ uống yêu thích.";
+    }
+    if (!values.drinkingCapacity) {
+      return "Vui lòng chọn độ chịu cồn.";
+    }
+    if (values.styleTags.length < 1) {
+      return "Vui lòng chọn ít nhất 1 tâm trạng khi đi nhậu.";
+    }
+    if (values.styleTags.length > 3) {
+      return "Chọn tối đa 3 tâm trạng khi đi nhậu.";
+    }
+    return null;
+  }
+
   async function handleSave() {
     const values = profileRef.current;
+    const validationError = validateProfile(values);
+    if (validationError) {
+      toast.error(validationError);
+      return;
+    }
+
+    const displayName = values.displayName.trim();
+    const drinkingCapacity = values.drinkingCapacity!;
+
     setSaving(true);
     try {
       if (requiresAgeVerification || !user?.isAdultVerified) {
         const ageResult = await authApi.verifyAgeKyc({
           birthDate: values.birthDate,
-          displayName: values.displayName,
+          displayName,
           gpsConsent: true,
           kycConsent: true,
           kycGesture: challenge?.gesture,
@@ -68,13 +133,14 @@ export function KycProfileView() {
         setSessionFromAuth({
           user: ageResult.user,
           requiresAgeVerification: false,
+          skipProfileRefresh: true,
         });
         setKycVerified(ageResult.kycVerified || ageResult.user.isKycVerified);
       }
 
       await profileApi.update({
-        displayName: values.displayName,
-        drinkingCapacity: values.drinkingCapacity,
+        displayName,
+        drinkingCapacity,
         favDrinks: values.favDrinks,
         styleTags: values.styleTags,
       });
@@ -85,7 +151,9 @@ export function KycProfileView() {
       const message =
         error instanceof ApiError
           ? error.message
-          : "Không lưu được hồ sơ.";
+          : error instanceof Error
+            ? error.message
+            : "Không lưu được hồ sơ.";
       toast.error(message);
     } finally {
       setSaving(false);
@@ -101,8 +169,13 @@ export function KycProfileView() {
               type="button"
               size="icon"
               variant="ghost"
-              onClick={() => router.push("/login")}
-              aria-label="Quay lại"
+              disabled={leaving || saving}
+              onClick={() => void handleBack()}
+              aria-label={
+                requiresAgeVerification
+                  ? "Quay lại đăng nhập"
+                  : "Quay lại"
+              }
               className="text-[#F8FAFC] hover:bg-[#0F1D36]"
             >
               <ArrowLeft className="size-5" />
@@ -112,10 +185,18 @@ export function KycProfileView() {
             </div>
           </div>
           <div className="text-base font-extrabold text-[#F8FAFC]">
-            Xác thực & Hồ sơ
+            {requiresAgeVerification ? "Xác nhận 18+" : "Xác thực & Hồ sơ"}
           </div>
           <div className="w-8" />
         </div>
+
+        {requiresAgeVerification ? (
+          <div className="zomate-glass rounded-2xl px-4 py-3 text-xs leading-relaxed text-[#CBD5E1]">
+            Tài khoản đã đăng nhập nhưng chưa xác minh tuổi trên server. Nhập{" "}
+            <span className="font-bold text-[#F8FAFC]">ngày sinh thật</span> rồi
+            lưu hồ sơ để mở toàn bộ tính năng ZÔMATE.
+          </div>
+        ) : null}
 
         <div className="flex items-center gap-3">
           <Progress
@@ -183,7 +264,6 @@ export function KycProfileView() {
         </Card>
 
         <DrinkerProfileCard
-          initialDisplayName={user?.displayName || ""}
           onChange={(values) => {
             profileRef.current = values;
           }}
@@ -200,7 +280,11 @@ export function KycProfileView() {
               <Check className="size-3.5 stroke-[3]" />
             </span>
             <span className="flex-1 text-center">
-              {saving ? "Đang lưu..." : "Lưu hồ sơ & Tiếp tục"}
+              {saving
+                ? "Đang lưu..."
+                : requiresAgeVerification
+                  ? "Xác nhận 18+ & Tiếp tục"
+                  : "Lưu hồ sơ & Tiếp tục"}
             </span>
             <ArrowRight className="size-4" />
           </PrimaryGradientButton>

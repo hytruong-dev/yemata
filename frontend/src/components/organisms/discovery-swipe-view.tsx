@@ -17,6 +17,7 @@ import {
 import { SwipeActionControls } from "@/components/molecules";
 import { DEMO_MEDIA } from "@/lib/demo-media";
 import {
+  API_ERROR_CODES,
   ApiError,
   discoveryApi,
   swipesApi,
@@ -111,7 +112,7 @@ export function DiscoverySwipeView() {
     onError: (error) => {
       if (
         error instanceof ApiError &&
-        error.code === "LIVE_SESSION_REQUIRED_FOR_DISCOVERY"
+        error.code === API_ERROR_CODES.LIVE_SESSION_REQUIRED_FOR_DISCOVERY
       ) {
         toast.error("Hãy bật Lên Đèn trước khi khám phá");
         router.push("/lenden");
@@ -140,7 +141,8 @@ export function DiscoverySwipeView() {
   React.useEffect(() => {
     if (
       feedQuery.error instanceof ApiError &&
-      feedQuery.error.code === "LIVE_SESSION_REQUIRED_FOR_DISCOVERY"
+      feedQuery.error.code ===
+        API_ERROR_CODES.LIVE_SESSION_REQUIRED_FOR_DISCOVERY
     ) {
       toast.error("Bật Lên Đèn để xem Radar");
     }
@@ -196,7 +198,8 @@ export function DiscoverySwipeView() {
       ) : null}
 
       {feedQuery.error instanceof ApiError &&
-      feedQuery.error.code === "LIVE_SESSION_REQUIRED_FOR_DISCOVERY" ? (
+      feedQuery.error.code ===
+      API_ERROR_CODES.LIVE_SESSION_REQUIRED_FOR_DISCOVERY ? (
         <Card className="zomate-glass mx-auto w-full max-w-sm rounded-2xl border-0">
           <CardContent className="flex flex-col gap-3 p-6 text-sm text-[#CBD5E1]">
             <p>Bạn cần bật Lên Đèn để xuất hiện trên Radar và xem người gần đây.</p>
