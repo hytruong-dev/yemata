@@ -49,7 +49,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshProfile = React.useCallback(async () => {
     const me = await profileApi.me();
-    setProfile(me);
+    // Adult18Guard only allows GET /profile/me when already adult-verified.
+    // BE mapProfile currently omits isAdultVerified — treat missing as true
+    // (successful me), never flip the age gate back on after verify-age-kyc.
+    const isAdultVerified =
+      typeof me.isAdultVerified === "boolean"
+        ? me.isAdultVerified
+        : true;
+    setProfile({ ...me, isAdultVerified });
     setUser({
       id: me.id,
       phone: me.phone,
@@ -59,11 +66,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       trustScore: me.trustScore,
       accountStatus: me.accountStatus as AuthUser["accountStatus"],
       subscriptionTier: me.subscriptionTier as AuthUser["subscriptionTier"],
-      isAdultVerified: me.isAdultVerified,
+      isAdultVerified,
     });
-    setRequiresAgeVerification(!me.isAdultVerified);
+    setRequiresAgeVerification(!isAdultVerified);
     setStatus("authenticated");
-    if (me.isAdultVerified) {
+    if (isAdultVerified) {
       try {
         connectSocket();
       } catch {
