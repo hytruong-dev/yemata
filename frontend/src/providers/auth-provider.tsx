@@ -24,6 +24,8 @@ type AuthContextValue = {
   setSessionFromAuth: (input: {
     user: AuthUser;
     requiresAgeVerification?: boolean;
+    /** Skip immediate /profile/me refresh (caller will update/refresh). */
+    skipProfileRefresh?: boolean;
   }) => void;
   logout: () => Promise<void>;
 };
@@ -71,7 +73,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setSessionFromAuth = React.useCallback(
-    (input: { user: AuthUser; requiresAgeVerification?: boolean }) => {
+    (input: {
+      user: AuthUser;
+      requiresAgeVerification?: boolean;
+      skipProfileRefresh?: boolean;
+    }) => {
       const ageGate = needsAgeVerification(
         input.user,
         input.requiresAgeVerification,
@@ -92,9 +98,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
-      void refreshProfile().catch(() => {
-        // profile may fail transiently; session still valid
-      });
+      if (!input.skipProfileRefresh) {
+        void refreshProfile().catch(() => {
+          // profile may fail transiently; session still valid
+        });
+      }
     },
     [refreshProfile],
   );
