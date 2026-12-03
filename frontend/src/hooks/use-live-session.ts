@@ -2,8 +2,52 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ApiError, sessionsApi, type UpsertLiveSessionInput } from "@/lib/api";
+import {
+  ApiError,
+  sessionsApi,
+  type ExtendLiveSessionResponse,
+  type LiveSession,
+  type UpsertLiveSessionInput,
+} from "@/lib/api";
 import { getCurrentPosition } from "@/lib/geo";
+
+function remainingFromExpiresAt(expiresAt?: string | null) {
+  if (!expiresAt) return null;
+  const ms = new Date(expiresAt).getTime() - Date.now();
+  if (Number.isNaN(ms)) return null;
+  return Math.max(0, Math.floor(ms / 1000));
+}
+
+function normalizeLiveSession(data: unknown): LiveSession | null {
+  if (!data || typeof data !== "object") return null;
+
+  const record = data as Record<string, unknown>;
+
+  // GET /sessions/live → { isActive, session }
+  if ("session" in record) {
+    if (record.isActive === false || !record.session) return null;
+    const session = record.session as Record<string, unknown>;
+    const expiresAt =
+      typeof session.expiresAt === "string" ? session.expiresAt : null;
+    return {
+      ...(session as unknown as LiveSession),
+      isActive: true,
+      remainingSeconds: remainingFromExpiresAt(expiresAt),
+    };
+  }
+
+  if (record.isActive === false && !("sessionId" in record)) {
+    return null;
+  }
+
+  const session = record as unknown as LiveSession;
+  return {
+    ...session,
+    isActive: session.isActive ?? true,
+    remainingSeconds:
+      session.remainingSeconds ?? remainingFromExpiresAt(session.expiresAt),
+  };
+}
 
 export function useLiveSession() {
   const queryClient = useQueryClient();
@@ -12,12 +56,10 @@ export function useLiveSession() {
     queryKey: ["sessions", "live"],
     queryFn: async () => {
       const data = await sessionsApi.getLive();
-      if ("isActive" in data && data.isActive === false && !("sessionId" in data)) {
-        return null;
-      }
-      return data as Awaited<ReturnType<typeof sessionsApi.upsert>>;
+      return normalizeLiveSession(data);
     },
     retry: false,
+    refetchInterval: (q) => (q.state.data?.isActive ? 30_000 : false),
   });
 
   const upsert = useMutation({
@@ -36,7 +78,10 @@ export function useLiveSession() {
       return sessionsApi.upsert(body);
     },
     onSuccess: (data) => {
-      queryClient.setQueryData(["sessions", "live"], data);
+      queryClient.setQueryData(
+        ["sessions", "live"],
+        normalizeLiveSession({ ...data, isActive: true }),
+      );
       toast.success("Đã bật Lên Đèn!");
     },
     onError: (error) => {
@@ -61,9 +106,40 @@ export function useLiveSession() {
 
   const extend = useMutation({
     mutationFn: () => sessionsApi.extend(),
-    onSuccess: (data) => {
-      queryClient.setQueryData(["sessions", "live"], data);
+    onSuccess: async (data: ExtendLiveSessionResponse) => {
+      // Extend payload is partial — keep session active and merge expiresAt.
+      queryClient.setQueryData(
+        ["sessions", "live"],
+        (prev: LiveSession | null | undefined) => {
+          if (!prev) {
+            return normalizeLiveSession({
+              sessionId: data.sessionId,
+              isActive: true,
+              expiresAt: data.expiresAt,
+              timeSlot: "now",
+              vibeCategory: "craft_beer",
+              billPolicy: "campuchia",
+              searchRadiusMeters: 3000,
+            });
+          }
+          return {
+            ...prev,
+            isActive: true,
+            sessionId: data.sessionId || prev.sessionId,
+            expiresAt: data.expiresAt,
+            remainingSeconds: remainingFromExpiresAt(data.expiresAt),
+          };
+        },
+      );
+      await queryClient.invalidateQueries({ queryKey: ["sessions", "live"] });
       toast.success("Đã gia hạn thêm 2 giờ");
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : "Không gia hạn được phiên Lên Đèn",
+      );
     },
   });
 
