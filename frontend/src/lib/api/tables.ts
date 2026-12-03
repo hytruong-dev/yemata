@@ -20,7 +20,7 @@ export const tablesApi = {
     lng: number;
     maxSlots: number;
     venueId?: string;
-    address?: string;
+    venueAddress?: string;
     tableNumber?: string;
     vibeCategory?: VibeCategory;
     billPolicy?: BillPolicy;

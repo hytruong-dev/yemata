@@ -66,6 +66,7 @@ async function bootstrap() {
   // Security headers, HttpOnly JWT Cookies, strict CORS origins
   await app.register(fastifyHelmet, {
     contentSecurityPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
   });
   await app.register(fastifyCookie);
   await app.register(fastifyCors, {
