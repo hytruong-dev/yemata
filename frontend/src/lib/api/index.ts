@@ -2,7 +2,11 @@ export { apiFetch, toQuery } from "@/lib/api/client";
 export { authStorage } from "@/lib/api/auth-storage";
 export { authApi, normalizeVnPhone } from "@/lib/api/auth";
 export { profileApi } from "@/lib/api/profile";
-export { sessionsApi, type UpsertLiveSessionInput } from "@/lib/api/sessions";
+export {
+  sessionsApi,
+  type UpsertLiveSessionInput,
+  type ExtendLiveSessionResponse,
+} from "@/lib/api/sessions";
 export { discoveryApi } from "@/lib/api/discovery";
 export { swipesApi } from "@/lib/api/swipes";
 export { venuesApi } from "@/lib/api/venues";

@@ -25,6 +25,7 @@ import {
   type SwipeAction,
   type VenueRecommendation,
 } from "@/lib/api";
+import { useLiveSession } from "@/hooks/use-live-session";
 import { GeoRadarPanel } from "./geo-radar-panel";
 
 const MATCH_STORAGE_KEY = "zomate.lastMatch";
@@ -78,11 +79,16 @@ function toCard(candidate: DiscoveryCandidate) {
 export function DiscoverySwipeView() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const live = useLiveSession();
   const [index, setIndex] = React.useState(0);
+
+  const liveReady = !live.query.isLoading;
+  const needsLenDen = liveReady && !live.isActive;
 
   const feedQuery = useQuery({
     queryKey: ["discovery", "feed"],
     queryFn: () => discoveryApi.feed({ limit: 20 }),
+    enabled: liveReady && live.isActive,
     retry: false,
   });
 
@@ -138,18 +144,13 @@ export function DiscoverySwipeView() {
     },
   });
 
-  React.useEffect(() => {
-    if (
-      feedQuery.error instanceof ApiError &&
-      feedQuery.error.code ===
-        API_ERROR_CODES.LIVE_SESSION_REQUIRED_FOR_DISCOVERY
-    ) {
-      toast.error("Bật Lên Đèn để xem Radar");
-    }
-  }, [feedQuery.error]);
-
   function act(action: SwipeAction) {
     if (!currentCandidate) return;
+    if (!live.isActive) {
+      toast.error("Hãy bật Lên Đèn trước khi khám phá");
+      router.push("/lenden");
+      return;
+    }
     swipeMutation.mutate({
       targetId: currentCandidate.userId,
       action,
@@ -189,7 +190,7 @@ export function DiscoverySwipeView() {
         </div>
       </div>
 
-      {feedQuery.isLoading ? (
+      {!liveReady || (live.isActive && feedQuery.isLoading) ? (
         <Card className="zomate-glass mx-auto w-full max-w-sm rounded-2xl border-0">
           <CardContent className="p-6 text-sm text-[#94A3B8]">
             Đang tải feed khám phá...
@@ -197,9 +198,7 @@ export function DiscoverySwipeView() {
         </Card>
       ) : null}
 
-      {feedQuery.error instanceof ApiError &&
-      feedQuery.error.code ===
-      API_ERROR_CODES.LIVE_SESSION_REQUIRED_FOR_DISCOVERY ? (
+      {needsLenDen ? (
         <Card className="zomate-glass mx-auto w-full max-w-sm rounded-2xl border-0">
           <CardContent className="flex flex-col gap-3 p-6 text-sm text-[#CBD5E1]">
             <p>Bạn cần bật Lên Đèn để xuất hiện trên Radar và xem người gần đây.</p>
@@ -213,7 +212,8 @@ export function DiscoverySwipeView() {
         </Card>
       ) : null}
 
-      {!feedQuery.isLoading &&
+      {live.isActive &&
+      !feedQuery.isLoading &&
       !feedQuery.error &&
       candidates.length === 0 ? (
         <Card className="zomate-glass mx-auto w-full max-w-sm rounded-2xl border-0">

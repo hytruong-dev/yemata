@@ -17,9 +17,20 @@ export type UpsertLiveSessionInput = {
   searchRadiusMeters?: number;
 };
 
+export type LiveSessionGetResponse =
+  | LiveSession
+  | { isActive: false; session?: null }
+  | { isActive: true; session: Omit<LiveSession, "isActive" | "remainingSeconds"> };
+
+export type ExtendLiveSessionResponse = {
+  sessionId: string;
+  extendedByHours: number;
+  expiresAt: string;
+};
+
 export const sessionsApi = {
   getLive() {
-    return apiFetch<LiveSession | { isActive: false }>("/sessions/live");
+    return apiFetch<LiveSessionGetResponse>("/sessions/live");
   },
 
   upsert(body: UpsertLiveSessionInput) {
@@ -30,7 +41,7 @@ export const sessionsApi = {
   },
 
   extend() {
-    return apiFetch<LiveSession>("/sessions/live/extend", {
+    return apiFetch<ExtendLiveSessionResponse>("/sessions/live/extend", {
       method: "POST",
     });
   },

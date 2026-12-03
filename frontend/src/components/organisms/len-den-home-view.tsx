@@ -89,11 +89,10 @@ export function LenDenHomeView() {
         timeLeft={live.timeLeft}
         onActiveChange={(next) => {
           const mood = MOODS.find((m) => m.id === selectedMood);
-          void live.toggle(next).then(() => {
-            if (next && mood) {
-              void live.upsert.mutateAsync({ vibeCategory: mood.vibe });
-            }
-          });
+          void live.toggle(
+            next,
+            next && mood ? { vibeCategory: mood.vibe } : undefined,
+          );
         }}
       />
 

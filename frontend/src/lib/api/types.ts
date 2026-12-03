@@ -108,7 +108,8 @@ export interface UserProfile {
   trustScore: number;
   accountStatus: string;
   subscriptionTier: string;
-  isAdultVerified: boolean;
+  /** Omitted by current BE profile map — FE infers from Adult18Guard success. */
+  isAdultVerified?: boolean;
   birthDate?: string | null;
 }
 
