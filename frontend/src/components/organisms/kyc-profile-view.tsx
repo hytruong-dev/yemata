@@ -112,10 +112,18 @@ export function KycProfileView() {
             </div>
           </div>
           <div className="text-base font-extrabold text-[#F8FAFC]">
-            Xác thực & Hồ sơ
+            {requiresAgeVerification ? "Xác nhận 18+" : "Xác thực & Hồ sơ"}
           </div>
           <div className="w-8" />
         </div>
+
+        {requiresAgeVerification ? (
+          <div className="zomate-glass rounded-2xl px-4 py-3 text-xs leading-relaxed text-[#CBD5E1]">
+            Tài khoản đã đăng nhập nhưng chưa xác minh tuổi trên server. Nhập{" "}
+            <span className="font-bold text-[#F8FAFC]">ngày sinh thật</span> rồi
+            lưu hồ sơ để mở toàn bộ tính năng ZÔMATE.
+          </div>
+        ) : null}
 
         <div className="flex items-center gap-3">
           <Progress
@@ -200,7 +208,11 @@ export function KycProfileView() {
               <Check className="size-3.5 stroke-[3]" />
             </span>
             <span className="flex-1 text-center">
-              {saving ? "Đang lưu..." : "Lưu hồ sơ & Tiếp tục"}
+              {saving
+                ? "Đang lưu..."
+                : requiresAgeVerification
+                  ? "Xác nhận 18+ & Tiếp tục"
+                  : "Lưu hồ sơ & Tiếp tục"}
             </span>
             <ArrowRight className="size-4" />
           </PrimaryGradientButton>

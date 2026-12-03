@@ -133,17 +133,17 @@ export function PhoneOtpForm({
             </div>
             <div className="flex flex-col">
               <span className="text-sm font-bold text-[#F8FAFC]">
-                Tôi xác nhận đã đủ 18 tuổi
+                Tôi đủ 18 tuổi để đăng nhập
               </span>
               <span className="text-[11px] text-[#94A3B8]">
-                Tuân thủ quy định về độ tuổi sử dụng rượu, bia
+                Cam kết trước khi nhận OTP — ngày sinh xác minh sau đăng nhập
               </span>
             </div>
           </div>
           <Switch
             checked={adultConfirmed}
             onCheckedChange={setAdultConfirmed}
-            aria-label="Xác nhận đủ 18 tuổi"
+            aria-label="Cam kết đủ 18 tuổi trước khi đăng nhập"
           />
         </div>
 

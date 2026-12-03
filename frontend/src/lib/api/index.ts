@@ -10,4 +10,9 @@ export { tablesApi } from "@/lib/api/tables";
 export { matchesApi } from "@/lib/api/matches";
 export { chatApi } from "@/lib/api/chat";
 export { safetyApi } from "@/lib/api/safety";
+export { API_ERROR_CODES } from "@/lib/api/error-codes";
+export {
+  authUserFromAccessToken,
+  readAccessTokenClaims,
+} from "@/lib/api/access-token";
 export * from "@/lib/api/types";

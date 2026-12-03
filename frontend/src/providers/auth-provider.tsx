@@ -2,7 +2,13 @@
 
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { authApi, authStorage, profileApi } from "@/lib/api";
+import {
+  API_ERROR_CODES,
+  authApi,
+  authStorage,
+  authUserFromAccessToken,
+  profileApi,
+} from "@/lib/api";
 import type { AuthUser, UserProfile } from "@/lib/api/types";
 import { ApiError } from "@/lib/api/types";
 import { connectSocket, disconnectSocket } from "@/lib/socket";
@@ -25,6 +31,10 @@ type AuthContextValue = {
 const AuthContext = React.createContext<AuthContextValue | null>(null);
 
 const PUBLIC_PATHS = new Set(["/login"]);
+
+function needsAgeVerification(user: AuthUser, flag?: boolean) {
+  return flag ?? !user.isAdultVerified;
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -51,27 +61,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     setRequiresAgeVerification(!me.isAdultVerified);
     setStatus("authenticated");
-    try {
-      connectSocket();
-    } catch {
-      // socket optional until token ready
+    if (me.isAdultVerified) {
+      try {
+        connectSocket();
+      } catch {
+        // socket optional until token ready
+      }
     }
   }, []);
 
   const setSessionFromAuth = React.useCallback(
     (input: { user: AuthUser; requiresAgeVerification?: boolean }) => {
-      setUser(input.user);
-      setRequiresAgeVerification(
-        input.requiresAgeVerification ?? !input.user.isAdultVerified,
+      const ageGate = needsAgeVerification(
+        input.user,
+        input.requiresAgeVerification,
       );
+      setUser(input.user);
+      setRequiresAgeVerification(ageGate);
       setStatus("authenticated");
+
+      // /profile/me is blocked by Adult18Guard until verify-age-kyc completes
+      if (ageGate) {
+        setProfile(null);
+        disconnectSocket();
+        return;
+      }
+
       try {
         connectSocket();
       } catch {
         // ignore
       }
       void refreshProfile().catch(() => {
-        // profile may fail until age verified
+        // profile may fail transiently; session still valid
       });
     },
     [refreshProfile],
@@ -104,19 +126,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         await refreshProfile();
       } catch (error) {
-        if (error instanceof ApiError && error.status === 401) {
+        if (!(error instanceof ApiError)) {
+          if (!cancelled) setStatus("anonymous");
+          return;
+        }
+
+        if (error.status === 401) {
           authStorage.clear();
           if (!cancelled) setStatus("anonymous");
           return;
         }
-        // Age gate APIs may reject before verify-age-kyc; keep token and mark needs KYC
-        if (error instanceof ApiError && error.code === "AUTH_AGE_VERIFICATION_REQUIRED") {
+
+        if (error.code === API_ERROR_CODES.AUTH_ACCOUNT_BANNED) {
+          authStorage.clear();
           if (!cancelled) {
-            setStatus("authenticated");
-            setRequiresAgeVerification(true);
+            setUser(null);
+            setProfile(null);
+            setRequiresAgeVerification(false);
+            setStatus("anonymous");
           }
           return;
         }
+
+        // Adult18Guard blocks /profile/me until POST /auth/verify-age-kyc
+        if (error.code === API_ERROR_CODES.AGE_VERIFICATION_REQUIRED) {
+          const fallbackUser = authUserFromAccessToken(token);
+          if (!cancelled) {
+            setUser(fallbackUser);
+            setProfile(null);
+            setRequiresAgeVerification(true);
+            setStatus("authenticated");
+            disconnectSocket();
+          }
+          return;
+        }
+
         if (!cancelled) setStatus("anonymous");
       }
     }
@@ -130,14 +174,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (status === "loading") return;
 
-    const isPublic = PUBLIC_PATHS.has(pathname) || pathname.startsWith("/safety/share");
+    const isPublic =
+      PUBLIC_PATHS.has(pathname) || pathname.startsWith("/safety/share");
 
     if (status === "anonymous" && !isPublic) {
       router.replace("/login");
       return;
     }
 
-    if (status === "authenticated" && requiresAgeVerification && pathname !== "/kyc") {
+    if (
+      status === "authenticated" &&
+      requiresAgeVerification &&
+      pathname !== "/kyc"
+    ) {
       router.replace("/kyc");
       return;
     }
@@ -145,10 +194,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (
       status === "authenticated" &&
       !requiresAgeVerification &&
-      (pathname === "/login" || pathname === "/kyc")
+      pathname === "/login"
     ) {
-      // allow staying on kyc to edit profile; only bounce login
-      if (pathname === "/login") router.replace("/discover");
+      router.replace("/discover");
     }
   }, [status, requiresAgeVerification, pathname, router]);
 
