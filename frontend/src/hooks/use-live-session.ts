@@ -78,11 +78,18 @@ export function useLiveSession() {
       return sessionsApi.upsert(body);
     },
     onSuccess: (data) => {
+      const prev = queryClient.getQueryData<LiveSession | null>([
+        "sessions",
+        "live",
+      ]);
       queryClient.setQueryData(
         ["sessions", "live"],
         normalizeLiveSession({ ...data, isActive: true }),
       );
-      toast.success("Đã bật Lên Đèn!");
+      // Only celebrate turn-on; vibe/bill updates while already live stay quiet
+      if (!prev?.isActive) {
+        toast.success("Đã bật Lên Đèn!");
+      }
     },
     onError: (error) => {
       toast.error(
@@ -162,8 +169,11 @@ export function useLiveSession() {
     session: query.data,
     timeLeft: formatRemaining(query.data?.remainingSeconds),
     area: query.data?.districtName || "TP.HCM",
-    toggle: async (next: boolean) => {
-      if (next) await upsert.mutateAsync({});
+    toggle: async (
+      next: boolean,
+      partial?: Partial<UpsertLiveSessionInput>,
+    ) => {
+      if (next) await upsert.mutateAsync(partial ?? {});
       else await end.mutateAsync();
     },
   };
