@@ -28,7 +28,7 @@ export function PhoneOtpForm({
   }) => void;
 }) {
   const { setSessionFromAuth } = useAuth();
-  const [adultConfirmed, setAdultConfirmed] = React.useState(true);
+  const [adultConfirmed, setAdultConfirmed] = React.useState(false);
   const [phone, setPhone] = React.useState("");
   const [otp, setOtp] = React.useState("");
   const [secondsLeft, setSecondsLeft] = React.useState(0);

@@ -24,8 +24,13 @@ import { useAuth } from "@/providers/auth-provider";
 
 export function KycProfileView() {
   const router = useRouter();
-  const { user, setSessionFromAuth, refreshProfile, requiresAgeVerification } =
-    useAuth();
+  const {
+    user,
+    setSessionFromAuth,
+    refreshProfile,
+    requiresAgeVerification,
+    logout,
+  } = useAuth();
   const [kycVerified, setKycVerified] = React.useState(
     Boolean(user?.isKycVerified),
   );
@@ -34,6 +39,7 @@ export function KycProfileView() {
     instruction: string;
   } | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [leaving, setLeaving] = React.useState(false);
   const profileRef = React.useRef<DrinkerProfileValues>({
     displayName: user?.displayName || "ZoMate Member",
     birthDate: "1998-01-01",
@@ -52,6 +58,21 @@ export function KycProfileView() {
         // optional when already age-verified
       });
   }, []);
+
+  async function handleBack() {
+    // Age gate locks every route except /kyc while authenticated.
+    // Leaving without verifying means ending the session and returning to login.
+    if (requiresAgeVerification) {
+      setLeaving(true);
+      try {
+        await logout();
+      } finally {
+        setLeaving(false);
+      }
+      return;
+    }
+    router.back();
+  }
 
   async function handleSave() {
     const values = profileRef.current;
@@ -101,8 +122,13 @@ export function KycProfileView() {
               type="button"
               size="icon"
               variant="ghost"
-              onClick={() => router.push("/login")}
-              aria-label="Quay lại"
+              disabled={leaving || saving}
+              onClick={() => void handleBack()}
+              aria-label={
+                requiresAgeVerification
+                  ? "Quay lại đăng nhập"
+                  : "Quay lại"
+              }
               className="text-[#F8FAFC] hover:bg-[#0F1D36]"
             >
               <ArrowLeft className="size-5" />
