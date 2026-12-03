@@ -3,9 +3,11 @@ import type { VenueRecommendation } from "@/lib/api/types";
 
 export const venuesApi = {
   nearby(params: { lat: number; lng: number; radius?: number }) {
-    return apiFetch<{ venues: VenueRecommendation[] }>(
+    return apiFetch<{ venues: VenueRecommendation[] } | VenueRecommendation[]>(
       `/venues/nearby${toQuery(params)}`,
-    );
+    ).then((data) => ({
+      venues: Array.isArray(data) ? data : (data.venues ?? []),
+    }));
   },
 
   midpoint(params: {
