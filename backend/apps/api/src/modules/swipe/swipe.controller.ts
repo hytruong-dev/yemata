@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -7,6 +7,7 @@ import {
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiTooManyRequestsResponse,
@@ -18,6 +19,7 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   ApiErrorResponseDto,
   CreateSwipeSwaggerDto,
+  IncomingInvitesResponseDto,
   RewindSwipeResponseDto,
   SwipeResponseDto,
 } from '../../common/swagger';
@@ -31,6 +33,17 @@ import { SwipeService } from './swipe.service';
 @Controller('swipes')
 export class SwipeController {
   constructor(private readonly swipeService: SwipeService) { }
+
+  @Get('incoming')
+  @ApiOperation({
+    summary: 'Danh sách lời mời Rủ Nhậu / Mời 1 Ly đang chờ phản hồi (trong 24h)',
+    description:
+      'Trả về những bạn nhậu đã quẹt phải (`like` hoặc `super_invite`) cho bạn trong 24h qua (chỉ trả về tọa độ làm mờ 200-400m và khoảng cách làm tròn).',
+  })
+  @ApiOkResponse({ type: IncomingInvitesResponseDto, description: 'Danh sách lời mời đang chờ' })
+  getIncomingInvites(@CurrentUser() user: AuthUserPayload) {
+    return this.swipeService.getIncomingInvites(user.sub);
+  }
 
   @Post()
   @ApiOperation({

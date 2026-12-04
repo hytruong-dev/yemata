@@ -17,6 +17,7 @@ export interface VenueRecommendation {
   partnerPerk: string | null;
   isOpenNow: boolean;
   distanceFromMidpointMeters: number;
+  distanceMeters: number;
 }
 
 interface VenueQueryRow {
@@ -104,6 +105,7 @@ export class VenueService {
       partnerPerk: row.partner_perk,
       isOpenNow: this.isHourInWindow(nowVnHour, row.open_hour, row.close_hour),
       distanceFromMidpointMeters: Number(row.distance_meters),
+      distanceMeters: Number(row.distance_meters),
     }));
 
     // Prioritize venues currently open, falling back to remaining verified venues if < 3 open
@@ -156,6 +158,7 @@ export class VenueService {
       partnerPerk: row.partner_perk,
       isOpenNow: this.isHourInWindow(nowVnHour, row.open_hour, row.close_hour),
       distanceFromMidpointMeters: Number(row.distance_meters),
+      distanceMeters: Number(row.distance_meters),
     }));
   }
 

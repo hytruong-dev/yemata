@@ -282,14 +282,21 @@ export class LiveSessionService {
   async getExactLocationInternal(userId: string): Promise<{
     sessionId: string;
     exact: Coordinates;
+    fuzzed: Coordinates;
     vibeCategory: string;
     timeSlot: string;
   } | null> {
     const meta = await this.redis.client.hgetall(REDIS_KEYS.liveSessionMeta(userId));
     if (meta?.sessionId && meta.exactLat && meta.exactLng) {
+      const exact = { lat: Number(meta.exactLat), lng: Number(meta.exactLng) };
+      const fuzzed =
+        meta.fuzzedLat && meta.fuzzedLng
+          ? { lat: Number(meta.fuzzedLat), lng: Number(meta.fuzzedLng) }
+          : fuzzCoordinatesForSession(exact, meta.sessionId);
       return {
         sessionId: meta.sessionId,
-        exact: { lat: Number(meta.exactLat), lng: Number(meta.exactLng) },
+        exact,
+        fuzzed,
         vibeCategory: meta.vibeCategory,
         timeSlot: meta.timeSlot,
       };
@@ -301,10 +308,14 @@ export class LiveSessionService {
       time_slot: string;
       exact_lat: number | null;
       exact_lng: number | null;
+      fuzzed_lat: number | null;
+      fuzzed_lng: number | null;
     }>(
       `SELECT id, vibe_category, time_slot,
               ST_Y(exact_location::geometry) AS exact_lat,
-              ST_X(exact_location::geometry) AS exact_lng
+              ST_X(exact_location::geometry) AS exact_lng,
+              ST_Y(fuzzed_location::geometry) AS fuzzed_lat,
+              ST_X(fuzzed_location::geometry) AS fuzzed_lng
        FROM live_sessions
        WHERE user_id = $1 AND is_active = TRUE AND expires_at > NOW() AND exact_location IS NOT NULL
        ORDER BY created_at DESC LIMIT 1`,
@@ -315,9 +326,16 @@ export class LiveSessionService {
       return null;
     }
 
+    const exact = { lat: Number(row.exact_lat), lng: Number(row.exact_lng) };
+    const fuzzed =
+      row.fuzzed_lat !== null && row.fuzzed_lng !== null
+        ? { lat: Number(row.fuzzed_lat), lng: Number(row.fuzzed_lng) }
+        : fuzzCoordinatesForSession(exact, row.id);
+
     return {
       sessionId: row.id,
-      exact: { lat: Number(row.exact_lat), lng: Number(row.exact_lng) },
+      exact,
+      fuzzed,
       vibeCategory: row.vibe_category,
       timeSlot: row.time_slot,
     };

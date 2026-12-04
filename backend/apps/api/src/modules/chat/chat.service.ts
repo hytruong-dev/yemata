@@ -47,6 +47,12 @@ export class ChatService {
       venue_id: string | null;
       venue_name: string | null;
       venue_address: string | null;
+      unread_count: string;
+      last_msg_id: string | null;
+      last_msg_type: string | null;
+      last_msg_content: string | null;
+      last_msg_sender_id: string | null;
+      last_msg_created_at: string | null;
     }>(
       `SELECT
          m.id, m.meetup_status, m.scheduled_time::text,
@@ -54,12 +60,33 @@ export class ChatService {
          u.id AS partner_id, u.display_name AS partner_name,
          u.avatar_url AS partner_avatar, u.trust_score AS partner_trust_score,
          u.is_kyc_verified AS partner_kyc,
-         v.id AS venue_id, v.name AS venue_name, v.address AS venue_address
+         v.id AS venue_id, v.name AS venue_name, v.address AS venue_address,
+         COALESCE((
+           SELECT COUNT(*)::text
+           FROM messages msg
+           LEFT JOIN conversation_reads cr
+             ON cr.room_type = 'match' AND cr.room_id = m.id AND cr.user_id = $1
+           WHERE msg.match_id = m.id
+             AND msg.sender_id <> $1
+             AND msg.created_at > COALESCE(cr.last_read_at, '1970-01-01'::timestamptz)
+         ), '0') AS unread_count,
+         lm.id AS last_msg_id,
+         lm.msg_type AS last_msg_type,
+         lm.content AS last_msg_content,
+         lm.sender_id AS last_msg_sender_id,
+         lm.created_at::text AS last_msg_created_at
        FROM matches m
        JOIN users u ON u.id = CASE WHEN m.user_a_id = $1 THEN m.user_b_id ELSE m.user_a_id END
        LEFT JOIN venues v ON v.id = m.selected_venue_id
+       LEFT JOIN LATERAL (
+         SELECT id, msg_type, content, sender_id, created_at
+         FROM messages
+         WHERE match_id = m.id
+         ORDER BY created_at DESC
+         LIMIT 1
+       ) lm ON TRUE
        WHERE m.user_a_id = $1 OR m.user_b_id = $1
-       ORDER BY m.created_at DESC
+       ORDER BY COALESCE(lm.created_at, m.created_at) DESC
        LIMIT 50`,
       [userId],
     );
@@ -70,6 +97,16 @@ export class ChatService {
       confirmedByA: row.confirmed_by_a,
       confirmedByB: row.confirmed_by_b,
       createdAt: row.created_at,
+      unreadCount: Number(row.unread_count ?? 0),
+      lastMessage: row.last_msg_id
+        ? {
+            id: row.last_msg_id,
+            msgType: row.last_msg_type,
+            content: row.last_msg_content,
+            senderId: row.last_msg_sender_id,
+            createdAt: row.last_msg_created_at,
+          }
+        : null,
       partner: {
         id: row.partner_id,
         displayName: row.partner_name,
@@ -297,12 +334,101 @@ export class ChatService {
       createdAt: row.created_at,
     }));
 
+    await this.upsertConversationRead(roomId, roomType, userId);
+
     return {
       roomId,
       roomType,
       quickReplies: ZOMATE_CONSTANTS.QUICK_REPLIES,
       messages,
     };
+  }
+
+  async markConversationRead(roomId: string, roomType: 'match' | 'table', userId: string) {
+    await this.assertRoomMembership(roomId, roomType, userId);
+    const readAt = await this.upsertConversationRead(roomId, roomType, userId);
+    return {
+      roomId,
+      roomType,
+      lastReadAt: readAt,
+    };
+  }
+
+  async getUnreadSummary(userId: string) {
+    const res = await this.db.query<{
+      room_type: 'match' | 'table';
+      room_id: string;
+      unread_count: string;
+      last_message_at: string | null;
+      last_message_preview: string | null;
+    }>(
+      `WITH user_rooms AS (
+         SELECT 'match'::text AS room_type, id AS room_id
+         FROM matches
+         WHERE user_a_id = $1 OR user_b_id = $1
+         UNION ALL
+         SELECT 'table'::text AS room_type, id AS room_id
+         FROM group_tables
+         WHERE host_id = $1
+         UNION ALL
+         SELECT 'table'::text AS room_type, table_id AS room_id
+         FROM table_requests
+         WHERE applicant_id = $1 AND status = 'approved'
+       )
+       SELECT
+         ur.room_type,
+         ur.room_id,
+         (
+           SELECT COUNT(*)::text
+           FROM messages msg
+           LEFT JOIN conversation_reads cr
+             ON cr.room_type = ur.room_type AND cr.room_id = ur.room_id AND cr.user_id = $1
+           WHERE ((ur.room_type = 'match' AND msg.match_id = ur.room_id)
+               OR (ur.room_type = 'table' AND msg.table_id = ur.room_id))
+             AND msg.sender_id <> $1
+             AND msg.created_at > COALESCE(cr.last_read_at, '1970-01-01'::timestamptz)
+         ) AS unread_count,
+         lm.created_at::text AS last_message_at,
+         lm.content AS last_message_preview
+       FROM user_rooms ur
+       LEFT JOIN LATERAL (
+         SELECT content, created_at
+         FROM messages msg
+         WHERE (ur.room_type = 'match' AND msg.match_id = ur.room_id)
+            OR (ur.room_type = 'table' AND msg.table_id = ur.room_id)
+         ORDER BY msg.created_at DESC
+         LIMIT 1
+       ) lm ON TRUE
+       ORDER BY lm.created_at DESC NULLS LAST`,
+      [userId],
+    );
+
+    const rooms = res.rows.map((r) => ({
+      roomId: r.room_id,
+      roomType: r.room_type,
+      unreadCount: Number(r.unread_count ?? 0),
+      lastMessageAt: r.last_message_at,
+      lastMessagePreview: r.last_message_preview,
+    }));
+
+    const totalUnread = rooms.reduce((sum, r) => sum + r.unreadCount, 0);
+    return { totalUnread, rooms };
+  }
+
+  private async upsertConversationRead(
+    roomId: string,
+    roomType: 'match' | 'table',
+    userId: string,
+  ): Promise<string> {
+    const res = await this.db.query<{ last_read_at: string }>(
+      `INSERT INTO conversation_reads (room_type, room_id, user_id, last_read_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (room_type, room_id, user_id)
+       DO UPDATE SET last_read_at = NOW()
+       RETURNING last_read_at::text`,
+      [roomType, roomId, userId],
+    );
+    return res.rows[0]?.last_read_at ?? new Date().toISOString();
   }
 
   async sendMessage(roomId: string, userId: string, dto: SendMessageDto) {
@@ -379,6 +505,7 @@ export class ChatService {
     });
 
     return {
+      ...metadata,
       billSplit: metadata,
       message,
     };

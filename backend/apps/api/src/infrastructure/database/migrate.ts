@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import { Pool } from 'pg';
 import { loadMonorepoEnv } from './load-env';
@@ -22,11 +22,18 @@ async function runMigrations() {
   });
 
   try {
-    const sqlPath = resolve(__dirname, '../../../drizzle/0001_initial_schema.sql');
-    const sql = readFileSync(sqlPath, 'utf-8');
-    console.log(`[ZÔMATE DB] Applying migration: ${sqlPath}`);
-    await pool.query(sql);
-    console.log('[ZÔMATE DB] Migration 0001_initial_schema.sql applied successfully.');
+    const drizzleDir = resolve(__dirname, '../../../drizzle');
+    const files = readdirSync(drizzleDir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort();
+
+    for (const file of files) {
+      const sqlPath = resolve(drizzleDir, file);
+      const sql = readFileSync(sqlPath, 'utf-8');
+      console.log(`[ZÔMATE DB] Applying migration: ${file}`);
+      await pool.query(sql);
+      console.log(`[ZÔMATE DB] Migration ${file} applied successfully.`);
+    }
   } finally {
     await pool.end();
   }
@@ -36,4 +43,3 @@ runMigrations().catch((err) => {
   console.error('[ZÔMATE DB] Migration failed:', err);
   process.exit(1);
 });
-

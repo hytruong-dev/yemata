@@ -132,19 +132,24 @@ export function buildRideHailingDeepLinks(params?: {
 }): {
   grab: string;
   xanhSm: string;
+  xanhsm: string;
   be: string;
   warningMessage: string;
+  legalWarning: string;
 } {
   const query =
     params?.destLat !== undefined && params?.destLng !== undefined
       ? `?dropoff_lat=${params.destLat}&dropoff_lng=${params.destLng}&dropoff_name=${encodeURIComponent(params.destName ?? 'Home')}`
       : '';
 
+  const xanhUrl = `xanhsm://booking${query}`;
   return {
     grab: `grab://open?screenType=BOOKING${query ? `&${query.slice(1)}` : ''}`,
-    xanhSm: `xanhsm://booking${query}`,
+    xanhSm: xanhUrl,
+    xanhsm: xanhUrl,
     be: `beapp://booking${query}`,
     warningMessage: ZOMATE_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
+    legalWarning: ZOMATE_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
   };
 }
 
