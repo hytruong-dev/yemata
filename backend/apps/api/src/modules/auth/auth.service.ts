@@ -2,12 +2,15 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes, randomInt } from 'crypto';
 import {
+  CompleteKycHandoffDto,
   GoogleAuthDto,
   isAdult,
   OtpRequestDto,
@@ -19,6 +22,7 @@ import {
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
 import { AuthUserPayload } from '../../common/decorators/current-user.decorator';
 import { DatabaseService } from '../../infrastructure/database/database.service';
+import { NotificationService } from '../../infrastructure/notification/notification.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 
 interface UserAuthRow {
@@ -41,6 +45,7 @@ export class AuthService {
     private readonly redis: RedisService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly notificationService: NotificationService,
   ) {}
 
   async requestOtp(dto: OtpRequestDto) {
@@ -115,11 +120,7 @@ export class AuthService {
   }
 
   async loginWithGoogle(dto: GoogleAuthDto) {
-    // Production: verify Google ID Token via Google OAuth2 tokeninfo / JWKS.
-    // Dev-friendly deterministic fallback using token hash if GOOGLE_CLIENT_ID is unset.
-    const googleSub = createHash('sha256').update(dto.idToken).digest('hex').slice(0, 32);
-    const email = dto.email?.toLowerCase() ?? `google_${googleSub.slice(0, 10)}@zomate.local`;
-    const displayName = dto.displayName?.trim() || 'ZoMate Member';
+    const { googleSub, email, displayName } = await this.resolveGoogleIdentity(dto);
 
     let result = await this.db.query<UserAuthRow>(
       `SELECT id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text
@@ -255,6 +256,186 @@ export class AuthService {
     };
   }
 
+  /**
+   * Generates a 10-minute Desktop->Mobile QR Handoff token for Selfie KYC (API_UI_GAP.md).
+   */
+  async createKycHandoff(userId: string) {
+    const challenge = this.getKycChallenge();
+    const handoffToken = randomBytes(24).toString('base64url');
+    const expiresInSeconds = 600;
+    const expiresAt = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
+
+    await this.redis.client.set(
+      REDIS_KEYS.kycHandoff(handoffToken),
+      JSON.stringify({
+        userId,
+        status: 'pending',
+        gesture: challenge.gesture,
+        instruction: challenge.instruction,
+        expiresAt,
+      }),
+      'EX',
+      expiresInSeconds,
+    );
+
+    const appUrl = (this.configService.get<string>('APP_PUBLIC_URL') ?? 'http://localhost:3000').replace(
+      /\/+$/,
+      '',
+    );
+
+    return {
+      handoffToken,
+      handoffUrl: `${appUrl}/kyc/handoff/${handoffToken}`,
+      gesture: challenge.gesture,
+      instruction: challenge.instruction,
+      expiresInSeconds,
+      expiresAt,
+    };
+  }
+
+  async getKycHandoffStatus(userId: string, handoffToken: string) {
+    const raw = await this.redis.client.get(REDIS_KEYS.kycHandoff(handoffToken));
+    if (!raw) {
+      throw new NotFoundException({
+        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        message: 'Phiên QR xác thực KYC không tồn tại hoặc đã hết hạn 10 phút.',
+        detail: `KYC handoff token ${handoffToken} not found or expired.`,
+      });
+    }
+
+    const record = JSON.parse(raw) as {
+      userId: string;
+      status: 'pending' | 'completed';
+      gesture: string;
+      instruction: string;
+      expiresAt: string;
+      result?: {
+        accessToken: string;
+        refreshToken: string;
+        user: ReturnType<AuthService['sanitizeUser']>;
+        kycVerified: boolean;
+        trustScoreBonusApplied: number;
+      };
+    };
+
+    if (record.userId !== userId) {
+      throw new ForbiddenException({
+        code: ZOMATE_ERROR_CODES.AUTH_TOKEN_INVALID,
+        message: 'Bạn không có quyền truy cập phiên QR KYC này.',
+        detail: `Handoff token ${handoffToken} belongs to a different user.`,
+      });
+    }
+
+    return {
+      handoffToken,
+      status: record.status,
+      gesture: record.gesture,
+      instruction: record.instruction,
+      expiresAt: record.expiresAt,
+      ...(record.result ?? {}),
+    };
+  }
+
+  async completeKycHandoff(handoffToken: string, dto: CompleteKycHandoffDto) {
+    const key = REDIS_KEYS.kycHandoff(handoffToken);
+    const raw = await this.redis.client.get(key);
+    if (!raw) {
+      throw new NotFoundException({
+        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        message: 'Liên kết QR KYC không tồn tại hoặc đã hết hạn.',
+        detail: `KYC handoff token ${handoffToken} not found or expired.`,
+      });
+    }
+
+    const record = JSON.parse(raw) as {
+      userId: string;
+      status: 'pending' | 'completed';
+      gesture: string;
+      instruction: string;
+      expiresAt: string;
+    };
+
+    if (record.status === 'completed') {
+      throw new BadRequestException({
+        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        message: 'Phiên QR KYC này đã được hoàn tất trước đó.',
+        detail: `Handoff token ${handoffToken} already completed.`,
+      });
+    }
+
+    const existingRes = await this.db.query<UserAuthRow>(
+      `SELECT id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text
+       FROM users WHERE id = $1`,
+      [record.userId],
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) {
+      throw new NotFoundException({
+        code: ZOMATE_ERROR_CODES.AUTH_USER_NOT_FOUND,
+        message: 'Không tìm thấy tài khoản.',
+        detail: `User ${record.userId} does not exist.`,
+      });
+    }
+
+    const effectiveBirthDate = dto.birthDate ?? existing.birth_date;
+    if (!this.hasVerifiedAdultBirthDate(effectiveBirthDate)) {
+      if (dto.birthDate && !isAdult(dto.birthDate)) {
+        const blockId = existing.phone ?? existing.email ?? existing.id;
+        await this.redis.client.set(
+          REDIS_KEYS.underageBlockedSession(blockId),
+          '1',
+          'EX',
+          86400,
+        );
+      }
+      throw new ForbiddenException({
+        code: ZOMATE_ERROR_CODES.AUTH_UNDERAGE_BLOCKED,
+        message: `Hệ thống từ chối vì tài khoản chưa xác minh đủ 18 tuổi. ${ZOMATE_CONSTANTS.LEGAL_WARNINGS.UNDER_18}`,
+        detail: 'Valid 18+ birthDate is required before completing KYC handoff.',
+      });
+    }
+
+    const kycResult = await this.verifyAgeAndKyc(record.userId, {
+      birthDate: effectiveBirthDate,
+      displayName: dto.displayName,
+      gender: dto.gender,
+      gpsConsent: dto.gpsConsent,
+      kycConsent: dto.kycConsent,
+      kycGesture: record.gesture,
+      kycSelfieUrl: dto.kycSelfieUrl,
+    });
+
+    await this.redis.client.set(
+      key,
+      JSON.stringify({
+        ...record,
+        status: 'completed',
+        result: kycResult,
+      }),
+      'EX',
+      300,
+    );
+
+    await this.notificationService.emitToUser({
+      eventCode: 'EVT_REVIEW_PROMPT',
+      userId: record.userId,
+      title: 'Xác thực Selfie KYC thành công ✓',
+      body: 'Hồ sơ của bạn đã được gắn tích xanh KYC và cộng +15 điểm uy tín!',
+      data: {
+        kind: 'kyc_handoff_completed',
+        handoffToken,
+        kycVerified: kycResult.kycVerified,
+        user: kycResult.user,
+      },
+    });
+
+    return {
+      handoffToken,
+      status: 'completed' as const,
+      ...kycResult,
+    };
+  }
+
   async refreshTokens(refreshToken: string) {
     const tokenHash = this.hashToken(refreshToken);
     const rowRes = await this.db.query<{
@@ -312,6 +493,78 @@ export class AuthService {
       );
     }
     return { message: 'Đăng xuất thành công.' };
+  }
+
+  private async resolveGoogleIdentity(dto: GoogleAuthDto): Promise<{
+    googleSub: string;
+    email: string;
+    displayName: string;
+  }> {
+    const googleClientId = (this.configService.get<string>('GOOGLE_CLIENT_ID') ?? '').trim();
+    const isProd = (this.configService.get<string>('NODE_ENV') ?? 'development') === 'production';
+
+    if (!googleClientId) {
+      if (isProd) {
+        throw new ServiceUnavailableException({
+          code: ZOMATE_ERROR_CODES.SERVICE_UNAVAILABLE,
+          message: 'Đăng nhập Google chưa được cấu hình trên máy chủ (thiếu GOOGLE_CLIENT_ID).',
+          detail: 'GOOGLE_CLIENT_ID env var must be configured in production.',
+        });
+      }
+      const googleSub = createHash('sha256').update(dto.idToken).digest('hex').slice(0, 32);
+      return {
+        googleSub,
+        email: dto.email?.toLowerCase() ?? `google_${googleSub.slice(0, 10)}@zomate.local`,
+        displayName: dto.displayName?.trim() || 'ZoMate Member',
+      };
+    }
+
+    // Hardcoded trusted Google tokeninfo endpoint (zero user-controlled URL / SSRF-safe)
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(dto.idToken)}`,
+      { signal: AbortSignal.timeout(5000) },
+    );
+
+    if (!verifyRes.ok) {
+      throw new UnauthorizedException({
+        code: ZOMATE_ERROR_CODES.AUTH_GOOGLE_INVALID,
+        message: 'Google ID Token không hợp lệ hoặc đã hết hạn.',
+        detail: `Google tokeninfo returned HTTP ${verifyRes.status}.`,
+      });
+    }
+
+    const tokenInfo = (await verifyRes.json()) as {
+      aud?: string;
+      sub?: string;
+      email?: string;
+      email_verified?: string | boolean;
+      name?: string;
+      exp?: string;
+    };
+
+    const isEmailVerified =
+      tokenInfo.email_verified === true || tokenInfo.email_verified === 'true';
+    const isExpired = tokenInfo.exp ? Number(tokenInfo.exp) * 1000 <= Date.now() : false;
+
+    if (
+      tokenInfo.aud !== googleClientId ||
+      !tokenInfo.sub ||
+      !tokenInfo.email ||
+      !isEmailVerified ||
+      isExpired
+    ) {
+      throw new UnauthorizedException({
+        code: ZOMATE_ERROR_CODES.AUTH_GOOGLE_INVALID,
+        message: 'Xác thực Google thất bại (token sai audience hoặc email chưa xác minh).',
+        detail: 'Google ID token claims verification failed.',
+      });
+    }
+
+    return {
+      googleSub: tokenInfo.sub,
+      email: tokenInfo.email.toLowerCase(),
+      displayName: tokenInfo.name?.trim() || dto.displayName?.trim() || 'ZoMate Member',
+    };
   }
 
   private async issueTokenPair(user: UserAuthRow) {

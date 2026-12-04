@@ -6,7 +6,10 @@ import {
   ZOMATE_ERROR_CODES,
 } from '@zomate/shared';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
-import { formatPublicDistance } from '../../common/utils/geo-fuzzing.util';
+import {
+  formatPublicDistance,
+  fuzzCoordinatesForSession,
+} from '../../common/utils/geo-fuzzing.util';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 import { LiveSessionService } from '../live-session/live-session.service';
@@ -266,9 +269,15 @@ export class DiscoveryService {
           // FUZZED coordinates ONLY (BR-05.1)
           radarLat: Number(row.radar_lat),
           radarLng: Number(row.radar_lng),
+          radarLocation: {
+            lat: Number(row.radar_lat),
+            lng: Number(row.radar_lng),
+          },
           distanceKm,
+          distanceMeters: Math.round(distanceKm * 1000),
           distanceLabel,
           isSuperInvite: superInviteNote !== null,
+          sentSuperInvite: superInviteNote !== null,
           superInviteNote,
           rankingScore,
           expiresAt: row.expires_at,
@@ -306,6 +315,32 @@ export class DiscoveryService {
       [mySession.exact.lng, mySession.exact.lat, radiusMeters],
     );
 
+    const nearbyGroupTables = tablesRes.rows.map((t) => {
+      const { distanceKm, distanceLabel } = formatPublicDistance(Number(t.distance_meters));
+      const radarLat = Number(t.radar_lat);
+      const radarLng = Number(t.radar_lng);
+      const remainingSlots = Math.max(0, t.max_slots - t.filled_slots);
+      return {
+        id: t.id,
+        title: t.title,
+        venueName: t.venue_name_custom,
+        vibeCategory: t.vibe_category,
+        billPolicy: t.bill_policy,
+        currentMembers: t.current_members,
+        maxSlots: t.max_slots,
+        filledSlots: t.filled_slots,
+        remainingSlots,
+        estimatedBillVnd: t.estimated_bill_vnd,
+        lat: radarLat,
+        lng: radarLng,
+        radarLat,
+        radarLng,
+        distanceKm,
+        distanceMeters: Math.round(distanceKm * 1000),
+        distanceLabel,
+      };
+    });
+
     const radarPins = [
       ...cards.map((c) => ({
         pinType: 'individual' as const,
@@ -319,30 +354,35 @@ export class DiscoveryService {
         radarLng: c.radarLng,
         distanceLabel: c.distanceLabel,
       })),
-      ...tablesRes.rows.map((t) => {
-        const { distanceLabel } = formatPublicDistance(Number(t.distance_meters));
-        return {
-          pinType: 'group_table' as const,
-          pinColor: 'teal' as const,
-          id: t.id,
-          label: t.title,
-          venueName: t.venue_name_custom,
-          vibeCategory: t.vibe_category,
-          billPolicy: t.bill_policy,
-          openSlots: t.max_slots - t.filled_slots,
-          estimatedBillVnd: t.estimated_bill_vnd,
-          radarLat: Number(t.radar_lat),
-          radarLng: Number(t.radar_lng),
-          distanceLabel,
-        };
-      }),
+      ...nearbyGroupTables.map((t) => ({
+        pinType: 'group_table' as const,
+        pinColor: 'teal' as const,
+        id: t.id,
+        label: t.title,
+        venueName: t.venueName,
+        vibeCategory: t.vibeCategory,
+        billPolicy: t.billPolicy,
+        openSlots: t.remainingSlots,
+        estimatedBillVnd: t.estimatedBillVnd,
+        radarLat: t.radarLat,
+        radarLng: t.radarLng,
+        distanceLabel: t.distanceLabel,
+      })),
     ];
 
+    const myRadarCenter =
+      mySession.fuzzed ??
+      fuzzCoordinatesForSession(mySession.exact, mySession.sessionId);
+
     return {
+      myRadarCenter,
       radiusMeters,
       totalCards: cards.length,
+      totalCandidates: cards.length,
       cards,
+      candidates: cards,
       radarPins,
+      nearbyGroupTables,
     };
   }
 }

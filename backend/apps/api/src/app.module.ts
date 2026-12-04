@@ -17,6 +17,7 @@ import { ChatModule } from './modules/chat/chat.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { GroupTableModule } from './modules/group-table/group-table.module';
 import { LiveSessionModule } from './modules/live-session/live-session.module';
+import { MediaModule } from './modules/media/media.module';
 import { ProfileModule } from './modules/profile/profile.module';
 import { SafetyModule } from './modules/safety/safety.module';
 import { SwipeModule } from './modules/swipe/swipe.module';
@@ -52,6 +53,7 @@ import { VenueModule } from './modules/venue/venue.module';
     RedisModule,
     NotificationModule,
     AuthModule,
+    MediaModule,
     ProfileModule,
     LiveSessionModule,
     VenueModule,

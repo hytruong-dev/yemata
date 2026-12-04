@@ -1,0 +1,82 @@
+import { BadRequestException, Controller, Post, Query, Req } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiOperation,
+  ApiPayloadTooLargeResponse,
+  ApiQuery,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import '@fastify/multipart';
+import { ZOMATE_ERROR_CODES } from '@zomate/shared';
+import { FastifyRequest } from 'fastify';
+import { SkipAgeCheck } from '../../common/decorators/public.decorator';
+import {
+  ApiErrorResponseDto,
+  MediaUploadResponseDto,
+  MediaUploadSwaggerDto,
+} from '../../common/swagger';
+import { MediaService } from './media.service';
+
+@ApiTags('Media & KYC Upload')
+@ApiBearerAuth()
+@ApiCookieAuth('access_token')
+@ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Thiếu hoặc sai JWT Access Token' })
+@Controller('media')
+export class MediaController {
+  constructor(private readonly mediaService: MediaService) {}
+
+  @SkipAgeCheck()
+  @Post('upload')
+  @ApiOperation({
+    summary: 'Tải ảnh Selfie KYC / Avatar / Ảnh chat (FR-01 & FR-08)',
+    description:
+      'Nhận `multipart/form-data` trường `file` (JPG, PNG, WebP, tối đa 5 MB). Dùng `url` trả về để truyền vào `kycSelfieUrl` của `POST /api/auth/verify-age-kyc` hoặc gửi ảnh trong Chat.',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiQuery({
+    name: 'purpose',
+    required: false,
+    enum: ['kyc', 'avatars', 'chat'],
+    example: 'kyc',
+    description: 'Mục đích lưu trữ ảnh (mặc định: `kyc`)',
+  })
+  @ApiBody({ type: MediaUploadSwaggerDto })
+  @ApiCreatedResponse({ type: MediaUploadResponseDto, description: 'Tải ảnh lên thành công' })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'Thiếu file hoặc sai định dạng ảnh' })
+  @ApiPayloadTooLargeResponse({ type: ApiErrorResponseDto, description: 'File vượt quá 5 MB' })
+  async uploadImage(
+    @Req() req: FastifyRequest,
+    @Query('purpose') purpose?: string,
+  ) {
+    if (typeof req.file !== 'function') {
+      throw new BadRequestException({
+        code: ZOMATE_ERROR_CODES.MEDIA_UPLOAD_REQUIRED,
+        message: 'Yêu cầu gửi dữ liệu dạng multipart/form-data.',
+        detail: 'Fastify multipart plugin is not attached to request.',
+      });
+    }
+
+    const part = await req.file();
+    if (!part) {
+      throw new BadRequestException({
+        code: ZOMATE_ERROR_CODES.MEDIA_UPLOAD_REQUIRED,
+        message: 'Vui lòng chọn file ảnh để tải lên.',
+        detail: 'Missing multipart file field.',
+      });
+    }
+
+    const buffer = await part.toBuffer();
+    return this.mediaService.saveUploadedImage({
+      buffer,
+      mimeType: part.mimetype,
+      purpose,
+      truncated: Boolean(part.file?.truncated),
+    });
+  }
+}
