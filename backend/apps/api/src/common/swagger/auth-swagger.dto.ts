@@ -165,3 +165,83 @@ export class LogoutResponseDto {
   @ApiProperty({ example: 'Đăng xuất thành công.' })
   message!: string;
 }
+
+
+export class KycHandoffCreateResponseDto {
+  @ApiProperty({ example: '7xP3aB9...24-bytes-base64url' })
+  handoffToken!: string;
+
+  @ApiProperty({ example: 'http://localhost:3000/kyc/handoff/7xP3aB9...' })
+  handoffUrl!: string;
+
+  @ApiProperty({ enum: ['thumbs_up', 'hold_glass', 'peace_sign', 'wave_hand'], example: 'thumbs_up' })
+  gesture!: string;
+
+  @ApiProperty({ example: 'Giơ ngón cái 👍 rõ khuôn mặt trước camera' })
+  instruction!: string;
+
+  @ApiProperty({ example: 600 })
+  expiresInSeconds!: number;
+
+  @ApiProperty({ example: '2026-12-04T10:15:00.000Z' })
+  expiresAt!: string;
+}
+
+export class CompleteKycHandoffSwaggerDto {
+  @ApiPropertyOptional({
+    example: '1997-05-15',
+    description: 'Ngày sinh YYYY-MM-DD (nếu phiên Desktop chưa qua bước xác nhận 18+)',
+  })
+  birthDate?: string;
+
+  @ApiPropertyOptional({ example: 'Minh Tuấn', minLength: 2, maxLength: 80 })
+  displayName?: string;
+
+  @ApiPropertyOptional({ enum: GENDERS, example: 'male' })
+  gender?: string;
+
+  @ApiPropertyOptional({ default: true, example: true })
+  gpsConsent?: boolean;
+
+  @ApiPropertyOptional({ default: true, example: true })
+  kycConsent?: boolean;
+
+  @ApiProperty({
+    example: 'http://localhost:4000/uploads/kyc/550e8400-e29b-41d4-a716-446655440000.jpg',
+    format: 'uri',
+    description: 'URL ảnh Selfie KYC nhận từ POST /api/media/upload?purpose=kyc',
+  })
+  kycSelfieUrl!: string;
+}
+
+export class KycHandoffStatusResponseDto {
+  @ApiProperty({ example: '7xP3aB9...24-bytes-base64url' })
+  handoffToken!: string;
+
+  @ApiProperty({ enum: ['pending', 'completed'], example: 'completed' })
+  status!: 'pending' | 'completed';
+
+  @ApiProperty({ enum: ['thumbs_up', 'hold_glass', 'peace_sign', 'wave_hand'], example: 'thumbs_up' })
+  gesture!: string;
+
+  @ApiProperty({ example: 'Giơ ngón cái 👍 rõ khuôn mặt trước camera' })
+  instruction!: string;
+
+  @ApiProperty({ example: '2026-12-04T10:15:00.000Z' })
+  expiresAt!: string;
+
+  @ApiPropertyOptional({ example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' })
+  accessToken?: string;
+
+  @ApiPropertyOptional({ example: 'v8xK2p...base64url-refresh-token' })
+  refreshToken?: string;
+
+  @ApiPropertyOptional({ type: AuthUserSummaryDto })
+  user?: AuthUserSummaryDto;
+
+  @ApiPropertyOptional({ example: true })
+  kycVerified?: boolean;
+
+  @ApiPropertyOptional({ example: 15 })
+  trustScoreBonusApplied?: number;
+}

@@ -171,12 +171,68 @@ export const CreateSafetyLinkSchema = z.object({
 });
 export type CreateSafetyLinkDto = z.infer<typeof CreateSafetyLinkSchema>;
 
+const POSITIVE_BADGE_ALIASES: Record<string, (typeof POSITIVE_BADGES)[number]> = {
+  punctual: 'punctual',
+  'đúng giờ': 'punctual',
+  fair_split: 'fair_split',
+  'sòng phẳng': 'fair_split',
+  no_pressure: 'no_pressure',
+  'không ép uống': 'no_pressure',
+  'lịch sự': 'no_pressure',
+  fun_vibe: 'fun_vibe',
+  'vui vẻ': 'fun_vibe',
+};
+
+const NEGATIVE_FLAG_ALIASES: Record<string, (typeof NEGATIVE_FLAGS)[number]> = {
+  no_show: 'no_show',
+  'bom kèo': 'no_show',
+  forced_drinking: 'forced_drinking',
+  'ép uống': 'forced_drinking',
+  booking_bar_scam: 'booking_bar_scam',
+  'chim mồi': 'booking_bar_scam',
+  harassment: 'harassment',
+  'quấy rối': 'harassment',
+};
+
 export const CreateReviewSchema = z.object({
   didMeet: z.boolean(),
-  positiveBadges: z.array(z.enum(POSITIVE_BADGES)).max(2).default([]),
-  negativeFlag: z.enum(NEGATIVE_FLAGS).optional(),
+  positiveBadges: z
+    .preprocess((val) => {
+      if (!Array.isArray(val)) return [];
+      const mapped = val.map((item) =>
+        typeof item === 'string'
+          ? POSITIVE_BADGE_ALIASES[item.trim().toLowerCase()] ?? item
+          : item,
+      );
+      return Array.from(new Set(mapped)).slice(0, 2);
+    }, z.array(z.enum(POSITIVE_BADGES)).max(2))
+    .default([]),
+  negativeFlag: z.preprocess((val) => {
+    if (typeof val !== 'string' || !val.trim()) return undefined;
+    const normalized = val.trim().toLowerCase();
+    if (normalized in NEGATIVE_FLAG_ALIASES) {
+      return NEGATIVE_FLAG_ALIASES[normalized];
+    }
+    if (normalized === 'trải nghiệm kém') {
+      return undefined;
+    }
+    return val;
+  }, z.enum(NEGATIVE_FLAGS).optional()),
 });
 export type CreateReviewDto = z.infer<typeof CreateReviewSchema>;
+
+export const CompleteKycHandoffSchema = z.object({
+  birthDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày sinh phải có định dạng YYYY-MM-DD')
+    .optional(),
+  displayName: z.string().trim().min(2).max(80).optional(),
+  gender: z.enum(GENDERS).optional(),
+  gpsConsent: z.boolean().default(true),
+  kycConsent: z.boolean().default(true),
+  kycSelfieUrl: z.string().url('URL ảnh Selfie KYC không hợp lệ'),
+});
+export type CompleteKycHandoffDto = z.infer<typeof CompleteKycHandoffSchema>;
 
 export const GeoQuerySchema = z.object({
   lat: z.coerce.number().min(-90).max(90),

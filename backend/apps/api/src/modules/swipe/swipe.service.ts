@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  calculateAge,
   checkContentModeration,
   CreateSwipeDto,
   ZOMATE_CONSTANTS,
@@ -15,6 +16,7 @@ import {
 import { Queue } from 'bullmq';
 import { JOB_NAMES, QUEUE_NAMES } from '../../common/constants/queues';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
+import { formatPublicDistance } from '../../common/utils/geo-fuzzing.util';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import { NotificationService } from '../../infrastructure/notification/notification.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
@@ -375,6 +377,126 @@ export class SwipeService {
         );
       }
     }
+  }
+
+  /**
+   * Lists incoming active Likes & Super Invites received by the caller in the last 24h (FR-03/04).
+   * Strictly exposes only 200-400m fuzzed radar coordinates and rounded public distances.
+   */
+  async getIncomingInvites(userId: string) {
+    const mySession = await this.liveSessionService.getExactLocationInternal(userId);
+    const seenIds = await this.redis.client.smembers(REDIS_KEYS.userSwipedSet(userId));
+    const excludedIds = Array.from(new Set([userId, ...seenIds]));
+
+    const res = await this.db.query<{
+      swipe_id: string;
+      swiper_id: string;
+      action: string;
+      invite_note: string | null;
+      created_at: string;
+      display_name: string;
+      birth_date: string;
+      avatar_url: string | null;
+      is_kyc_verified: boolean;
+      trust_score: number;
+      drinking_capacity: string;
+      vibe_category: string | null;
+      district_name: string | null;
+      radar_lat: number | null;
+      radar_lng: number | null;
+      distance_meters: string | null;
+    }>(
+      `SELECT DISTINCT ON (s.swiper_id)
+         s.id AS swipe_id,
+         s.swiper_id,
+         s.action,
+         s.invite_note,
+         s.created_at::text,
+         u.display_name,
+         u.birth_date::text,
+         u.avatar_url,
+         u.is_kyc_verified,
+         u.trust_score,
+         u.drinking_capacity,
+         ls.vibe_category,
+         ls.district_name,
+         ST_Y(ls.fuzzed_location::geometry) AS radar_lat,
+         ST_X(ls.fuzzed_location::geometry) AS radar_lng,
+         CASE
+           WHEN $3::double precision IS NOT NULL AND $4::double precision IS NOT NULL AND ls.exact_location IS NOT NULL
+           THEN ROUND(ST_Distance(
+             ls.exact_location,
+             ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography
+           )::numeric, 0)::text
+           ELSE NULL
+         END AS distance_meters
+       FROM swipes s
+       JOIN users u ON u.id = s.swiper_id
+       LEFT JOIN live_sessions ls ON ls.user_id = s.swiper_id AND ls.is_active = TRUE AND ls.expires_at > NOW()
+       WHERE s.target_id = $1
+         AND s.action IN ('like', 'super_invite')
+         AND s.created_at > NOW() - INTERVAL '24 hours'
+         AND u.account_status = 'active'
+         AND s.swiper_id <> ALL($2::uuid[])
+         AND NOT EXISTS (
+           SELECT 1 FROM blocks b
+           WHERE (b.blocker_id = $1 AND b.blocked_id = s.swiper_id)
+              OR (b.blocker_id = s.swiper_id AND b.blocked_id = $1)
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM matches m
+           WHERE m.created_at > NOW() - INTERVAL '24 hours'
+             AND ((m.user_a_id = $1 AND m.user_b_id = s.swiper_id)
+               OR (m.user_a_id = s.swiper_id AND m.user_b_id = $1))
+         )
+       ORDER BY s.swiper_id, (s.action = 'super_invite') DESC, s.created_at DESC
+       LIMIT 30`,
+      [
+        userId,
+        excludedIds,
+        mySession?.exact.lat ?? null,
+        mySession?.exact.lng ?? null,
+      ],
+    );
+
+    const invites = res.rows
+      .map((row) => {
+        const distInfo =
+          row.distance_meters !== null
+            ? formatPublicDistance(Number(row.distance_meters))
+            : null;
+        return {
+          swipeId: row.swipe_id,
+          userId: row.swiper_id,
+          displayName: row.display_name,
+          age: calculateAge(row.birth_date),
+          avatarUrl: row.avatar_url,
+          isKycVerified: row.is_kyc_verified,
+          trustScore: row.trust_score,
+          drinkingCapacity: row.drinking_capacity,
+          action: row.action,
+          inviteNote: row.invite_note,
+          vibeCategory: row.vibe_category,
+          districtName: row.district_name,
+          radarLat: row.radar_lat !== null ? Number(row.radar_lat) : null,
+          radarLng: row.radar_lng !== null ? Number(row.radar_lng) : null,
+          distanceKm: distInfo?.distanceKm ?? null,
+          distanceMeters: distInfo ? Math.round(distInfo.distanceKm * 1000) : null,
+          distanceLabel: distInfo?.distanceLabel ?? null,
+          createdAt: row.created_at,
+        };
+      })
+      .sort((a, b) => {
+        if ((a.action === 'super_invite') !== (b.action === 'super_invite')) {
+          return a.action === 'super_invite' ? -1 : 1;
+        }
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+
+    return {
+      totalCount: invites.length,
+      invites,
+    };
   }
 
   private getIsoWeekBucket(date: Date): string {

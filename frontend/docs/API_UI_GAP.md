@@ -29,14 +29,18 @@ Cập nhật sau khi gắn REST + WebSocket vào frontend prototype. Mục tiêu
 | `GET /venues/nearby` | Match nghiêng midpoint; chưa browse nearby riêng |
 | `POST /safety/reports` | Form tối thiểu trong Safety; chưa màn tố cáo đầy đủ |
 
-## C. UI / ý tưởng — BE hoặc hạ tầng chưa đủ
+## C. UI / ý tưởng — BE hoặc hạ tầng đã bổ sung & còn lại
 
-| Ý tưởng | Gap |
-|---------|-----|
-| `KycQrHandoffCard` desktop | Không có API handoff QR session |
-| Upload selfie KYC thật | Cần Storage/S3/R2; `kycSelfieUrl` đang optional |
-| Unread badge chat cố định | Không có endpoint unread count — derive tạm từ matches/WS |
-| Soft KYC “100%” marketing | Gate cứng là 18+ (`verify-age-kyc`), selfie là bonus |
+> **Cập nhật 2026-12-04:** Backend đã triển khai đầy đủ các API còn thiếu dưới đây (chi tiết request/response xem tại [BE_UPDATES_FOR_FE.md](./BE_UPDATES_FOR_FE.md) và Swagger `http://localhost:4000/api/docs`).
+
+| Ý tưởng | Trạng thái BE | Chi tiết |
+|---------|---------------|----------|
+| `KycQrHandoffCard` desktop | **Đã có API trên BE** | `POST /api/auth/kyc-handoff`, `GET /api/auth/kyc-handoff/:token`, `POST /api/auth/kyc-handoff/:token/complete` + Socket event `kyc:handoff_completed` — chờ FE nối UI/route `/kyc/handoff/[token]`. |
+| Upload selfie KYC thật | **Đã có API trên BE** | `POST /api/media/upload?purpose=kyc\|avatars\|chat` (multipart <= 5MB, JPG/PNG/WebP) + static `/uploads/*` (sẵn sàng chuyển sang S3/R2 qua `S3_PUBLIC_URL`). Chờ FE gửi file từ `/kyc`. |
+| Unread badge chat cố định | **Đã có API trên BE** | `GET /api/conversations/unread-summary`, `POST /api/conversations/:id/read`, `unreadCount` + `lastMessage` trong `GET /api/matches`. Chờ FE gắn vào `AppShell`. |
+| Lời mời đang chờ (`/lenden`) | **Đã có API trên BE** | `GET /api/swipes/incoming` trả về `like` / `super_invite` thực trong 24h (fuzzed location). Chờ FE gắn thay mock `"Minh Anh (2)"`. |
+| Google OAuth production | **Đã verify trên BE** | BE đã xác thực token thật qua Google `tokeninfo` khi set `GOOGLE_CLIENT_ID` (dev fallback khi trống). Còn thiếu cấu hình GIS Client ID phía FE & `GOOGLE_CLIENT_ID` môi trường prod. |
+| Soft KYC “100%” marketing | **Đúng thiết kế** | Gate cứng là 18+ (`verify-age-kyc`), selfie là bonus (`+15` Trust Score & tích xanh). |
 
 ## D. Ngoài phạm vi lần gắn API này
 

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   calculateAge,
+  isAdult,
   UpdateProfileDto,
   ZOMATE_CONSTANTS,
   ZOMATE_ERROR_CODES,
@@ -137,11 +138,13 @@ export class ProfileService {
   }
 
   private mapProfile(row: ProfileRow) {
+    const hasRealDob = Boolean(row.birth_date && !row.birth_date.startsWith('2099'));
     return {
       id: row.id,
       phone: row.phone,
       email: row.email,
       displayName: row.display_name,
+      birthDate: hasRealDob ? row.birth_date : null,
       age: calculateAge(row.birth_date),
       gender: row.gender,
       jobTitle: row.job_title,
@@ -152,6 +155,7 @@ export class ProfileService {
       favFoods: row.fav_foods ?? [],
       styleTags: row.style_tags ?? [],
       earnedBadges: row.earned_badges ?? {},
+      isAdultVerified: hasRealDob && isAdult(row.birth_date),
       isKycVerified: row.is_kyc_verified,
       trustScore: row.trust_score,
       accountStatus: row.account_status,

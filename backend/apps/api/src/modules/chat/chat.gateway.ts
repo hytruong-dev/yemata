@@ -63,6 +63,8 @@ export class ChatGateway
             this.server.to(`user:${payload.userId}`).emit('match:created', payload.data);
           } else if (payload.eventCode === 'EVT_TABLE_REQ') {
             this.server.to(`user:${payload.userId}`).emit('table:join_request', payload.data);
+          } else if (payload.data?.kind === 'kyc_handoff_completed') {
+            this.server.to(`user:${payload.userId}`).emit('kyc:handoff_completed', payload.data);
           }
         }
       } catch (error) {

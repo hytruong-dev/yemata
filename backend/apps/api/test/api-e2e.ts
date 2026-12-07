@@ -334,12 +334,79 @@ async function main() {
     });
 
     console.log('\n🧪 3. PROFILE (HỒ SƠ THẦN CỒN & XÓA VĨNH VIỄN)');
-    await test('GET /profile/me returns KYC=true, trustScore=100 & legalWarnings', async () => {
+    await test('GET /profile/me returns KYC=true, trustScore=100, isAdultVerified=true & legalWarnings', async () => {
       const r = await req('GET', '/profile/me', { token: userA.accessToken });
       assert.equal(r.status, 200);
+      assert.equal(r.data.isAdultVerified, true);
       assert.equal(r.data.isKycVerified, true);
       assert.equal(r.data.trustScore, 100);
       assert.ok(r.data.legalWarnings.UNDER_18);
+    });
+
+    await test('Media Upload (PNG/JPEG + reject invalid bytes) & Desktop KYC QR Handoff flow', async () => {
+      // Minimal valid 1x1 PNG buffer
+      const pngBytes = Buffer.from(
+        '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415408d763f8ffff3f0005fe02fea73581840000000049454e44ae426082',
+        'hex',
+      );
+      const fd = new FormData();
+      fd.append('file', new Blob([pngBytes], { type: 'image/png' }), 'selfie.png');
+      const upRes = await fetch(`${BASE_URL}/api/media/upload?purpose=kyc`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${googleUser.accessToken}` },
+        body: fd,
+      });
+      const upJson = (await upRes.json()) as any;
+      assert.equal(upRes.status, 201, `Upload failed: ${JSON.stringify(upJson)}`);
+      assert.ok(upJson.url.includes('/uploads/kyc/'));
+
+      // Verify uploaded image is served safely via /uploads/
+      const served = await fetch(upJson.url);
+      assert.equal(served.status, 200);
+
+      // Verify invalid non-image bytes rejected (400)
+      const badFd = new FormData();
+      badFd.append('file', new Blob([Buffer.from('<html>xss</html>')], { type: 'image/png' }), 'evil.png');
+      const badUpRes = await fetch(`${BASE_URL}/api/media/upload?purpose=kyc`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${googleUser.accessToken}` },
+        body: badFd,
+      });
+      assert.equal(badUpRes.status, 400);
+
+      // Desktop QR Handoff -> Mobile Complete -> Poll Status (using googleUser before DELETE test)
+      const handoff = await req('POST', '/auth/kyc-handoff', { token: googleUser.accessToken });
+      assert.equal(handoff.status, 201);
+      assert.ok(handoff.data.handoffToken);
+
+      const pending = await req('GET', `/auth/kyc-handoff/${handoff.data.handoffToken}`, {
+        token: googleUser.accessToken,
+      });
+      assert.equal(pending.status, 200);
+      assert.equal(pending.data.status, 'pending');
+
+      const completed = await req(
+        'POST',
+        `/auth/kyc-handoff/${handoff.data.handoffToken}/complete`,
+        {
+          body: {
+            gpsConsent: true,
+            kycConsent: true,
+            kycSelfieUrl: upJson.url,
+          },
+        },
+      );
+      assert.equal(completed.status, 201, `Complete handoff failed: ${JSON.stringify(completed.data)}`);
+      assert.equal(completed.data.status, 'completed');
+      assert.equal(completed.data.kycVerified, true);
+
+      const polled = await req('GET', `/auth/kyc-handoff/${handoff.data.handoffToken}`, {
+        token: googleUser.accessToken,
+      });
+      assert.equal(polled.status, 200);
+      assert.equal(polled.data.status, 'completed');
+      assert.equal(polled.data.kycVerified, true);
+      googleUser.accessToken = completed.data.accessToken;
     });
 
     await test('PATCH /profile/me rejects > 3 favDrinks (400) & updates valid profile (200)', async () => {
@@ -587,6 +654,14 @@ async function main() {
       });
       assert.equal(nonHostList.status, 403);
 
+      // Host lists requests -> verify FE requester nested shape & flat fields
+      const hostList = await req('GET', `/tables/${tableId}/requests`, {
+        token: userC.accessToken,
+      });
+      assert.equal(hostList.status, 200);
+      assert.ok(hostList.data.length >= 2);
+      assert.ok(hostList.data[0].requester?.displayName);
+
       // Host fires BOTH approvals concurrently!
       const [app1, app2] = await Promise.all([
         req('PATCH', `/tables/${tableId}/requests/${reqB.data.id}`, {
@@ -630,12 +705,16 @@ async function main() {
       });
       assert.equal(feed.status, 200);
       assert.ok(feed.data.cards.length >= 2, 'Expected B and D in KYC-only feed');
+      assert.ok(Array.isArray(feed.data.candidates) && feed.data.candidates.length === feed.data.cards.length);
+      assert.ok(Array.isArray(feed.data.nearbyGroupTables) && feed.data.nearbyGroupTables.length >= 1);
+      assert.ok(feed.data.myRadarCenter?.lat && feed.data.myRadarCenter?.lng);
       assert.ok(!feed.data.cards.some((c: any) => c.userId === userC.userId), 'Non-KYC userC should be filtered');
       assert.ok(!feed.data.cards.some((c: any) => c.userId === userA.userId), 'Self must be excluded');
 
       // Ensure User B's exact coordinates are NOT returned
       const cardB = feed.data.cards.find((c: any) => c.userId === userB.userId);
       assert.ok(cardB, 'User B must be in feed');
+      assert.ok(cardB.radarLocation?.lat === cardB.radarLat && typeof cardB.distanceMeters === 'number');
       const leakCheck = haversineMeters(exactB.lat, exactB.lng, cardB.radarLat, cardB.radarLng);
       assert.ok(leakCheck >= 195 && leakCheck <= 405, `Card B fuzzed offset=${leakCheck}m`);
 
@@ -713,6 +792,16 @@ async function main() {
       });
       assert.equal(feedA.data.cards[0].userId, userB.userId);
       assert.equal(feedA.data.cards[0].isSuperInvite, true);
+
+      // Check incoming invites endpoint shows userB's super invite to userA
+      const incomingA = await req('GET', '/swipes/incoming', { token: userA.accessToken });
+      assert.equal(incomingA.status, 200);
+      assert.ok(
+        incomingA.data.invites.some(
+          (i: any) => i.userId === userB.userId && i.action === 'super_invite',
+        ),
+        'Expected super_invite from B in /swipes/incoming',
+      );
 
       // User A LIKEs User B -> MATCH CREATED!
       const matchRes = await req('POST', '/swipes', {
@@ -852,7 +941,7 @@ async function main() {
       });
       assert.equal(forbidRead.status, 403);
 
-      // VietQR Bill Split
+      // VietQR Bill Split (both billSplit.* and top-level FE fields)
       const split = await req('POST', `/conversations/${matchId}/bill-split`, {
         token: userA.accessToken,
         body: {
@@ -867,19 +956,51 @@ async function main() {
       });
       assert.equal(split.status, 201);
       assert.equal(split.data.billSplit.perPersonVnd, 167000);
+      assert.equal(split.data.perPersonVnd, 167000);
+      assert.ok(split.data.vietQrUrl?.startsWith('https://img.vietqr.io/image/VCB-'));
       assert.ok(
         split.data.billSplit.vietQrUrl.startsWith(
           'https://img.vietqr.io/image/VCB-0071001234567-compact2.png',
         ),
       );
 
-      // History contains all messages + quickReplies
+      // Unread summary BEFORE userB reads messages
+      const unreadBefore = await req('GET', '/conversations/unread-summary', {
+        token: userB.accessToken,
+      });
+      assert.equal(unreadBefore.status, 200);
+      assert.ok(unreadBefore.data.totalUnread >= 1);
+
+      // History contains all messages + quickReplies (auto-marks read)
       const history = await req('GET', `/conversations/${matchId}/messages?roomType=match`, {
         token: userB.accessToken,
       });
       assert.equal(history.status, 200);
       assert.ok(history.data.quickReplies.length >= 3);
       assert.ok(history.data.messages.length >= 4);
+
+      const markRead = await req('POST', `/conversations/${matchId}/read?roomType=match`, {
+        token: userB.accessToken,
+      });
+      assert.equal(markRead.status, 201);
+
+      const unreadAfter = await req('GET', '/conversations/unread-summary', {
+        token: userB.accessToken,
+      });
+      assert.equal(unreadAfter.status, 200);
+      const matchRoomAfter = unreadAfter.data.rooms.find((r: any) => r.roomId === matchId);
+      assert.equal(matchRoomAfter?.unreadCount, 0);
+      for (const room of unreadAfter.data.rooms) {
+        if (room.unreadCount > 0) {
+          await req('POST', `/conversations/${room.roomId}/read?roomType=${room.roomType}`, {
+            token: userB.accessToken,
+          });
+        }
+      }
+      const unreadCleared = await req('GET', '/conversations/unread-summary', {
+        token: userB.accessToken,
+      });
+      assert.equal(unreadCleared.data.totalUnread, 0);
     });
 
     console.log('\n🧪 9. SAFETY SHARE TRIP, RIDE LINKS, DOUBLE-BLIND REVIEW & AUTO-BAN');
@@ -907,6 +1028,7 @@ async function main() {
       });
       assert.equal(rides.status, 200);
       assert.ok(rides.data.xanhSm.startsWith('xanhsm://'));
+      assert.ok(rides.data.xanhsm.startsWith('xanhsm://'));
       assert.ok(rides.data.be.startsWith('beapp://'));
     });
 
@@ -932,6 +1054,19 @@ async function main() {
       const profB = await req('GET', '/profile/me', { token: userB.accessToken });
       assert.equal(profB.data.earnedBadges.punctual, 1);
       assert.equal(profB.data.earnedBadges.no_pressure, 1);
+
+      // Verify Vietnamese review tag normalization from FE (["Đúng giờ", "Vui vẻ", "Sòng phẳng"])
+      const revB = await req('POST', `/matches/${matchId}/review`, {
+        token: userB.accessToken,
+        body: {
+          didMeet: true,
+          positiveBadges: ['Đúng giờ', 'Vui vẻ', 'Sòng phẳng'],
+        },
+      });
+      assert.equal(revB.status, 201);
+      const profA = await req('GET', '/profile/me', { token: userA.accessToken });
+      assert.equal(profA.data.earnedBadges.punctual, 1);
+      assert.equal(profA.data.earnedBadges.fun_vibe, 1);
     });
 
     await test('POST /safety/reports: 2 independent severe reports permanently ban user & revoke JWT immediately', async () => {

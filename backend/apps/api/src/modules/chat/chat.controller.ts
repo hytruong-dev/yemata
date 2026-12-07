@@ -32,8 +32,10 @@ import {
   ConfirmVenueResponseDto,
   ConfirmVenueSwaggerDto,
   GetMessagesResponseDto,
+  MarkConversationReadResponseDto,
   MatchListItemDto,
   SendMessageSwaggerDto,
+  UnreadSummaryResponseDto,
 } from '../../common/swagger';
 import { ChatService } from './chat.service';
 
@@ -70,6 +72,32 @@ export class ChatController {
     @Body(new ZodValidationPipe(ConfirmVenueSchema)) dto: ConfirmVenueDto,
   ) {
     return this.chatService.confirmVenue(matchId, user.sub, dto);
+  }
+
+  @Get('conversations/unread-summary')
+  @ApiOperation({
+    summary: 'Thống kê tổng số tin nhắn chưa đọc trên tất cả phòng Match & Bàn Nhóm (cho Unread Badge)',
+  })
+  @ApiOkResponse({ type: UnreadSummaryResponseDto, description: 'Tổng unread & chi tiết từng phòng chat' })
+  getUnreadSummary(@CurrentUser() user: AuthUserPayload) {
+    return this.chatService.getUnreadSummary(user.sub);
+  }
+
+  @Post('conversations/:id/read')
+  @ApiOperation({ summary: 'Đánh dấu đã đọc hết tin nhắn trong phòng chat' })
+  @ApiParam({ name: 'id', format: 'uuid', description: 'UUID phòng chat (Match ID hoặc Table ID)' })
+  @ApiQuery({ name: 'roomType', required: false, enum: ['match', 'table'], example: 'match' })
+  @ApiCreatedResponse({ type: MarkConversationReadResponseDto, description: 'Đã cập nhật mốc đã đọc' })
+  markConversationRead(
+    @Param('id', new ParseUUIDPipe()) roomId: string,
+    @CurrentUser() user: AuthUserPayload,
+    @Query('roomType') roomType: 'match' | 'table' = 'match',
+  ) {
+    return this.chatService.markConversationRead(
+      roomId,
+      roomType === 'table' ? 'table' : 'match',
+      user.sub,
+    );
   }
 
   @Get('conversations/:id/messages')

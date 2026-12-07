@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import fastifyCookie from '@fastify/cookie';
 import fastifyCors from '@fastify/cors';
 import fastifyHelmet from '@fastify/helmet';
+import fastifyMultipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
 import { ConsoleLogger, INestApplicationContext, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
@@ -9,6 +11,8 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { createAdapter } from '@socket.io/redis-adapter';
+import { mkdirSync } from 'fs';
+import * as path from 'path';
 import { ServerOptions } from 'socket.io';
 import { AppModule } from './app.module';
 import { RedisService } from './infrastructure/redis/redis.service';
@@ -75,6 +79,19 @@ async function bootstrap() {
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With'],
     credentials: true,
   });
+  await app.register(fastifyMultipart, {
+    limits: {
+      fileSize: 5 * 1024 * 1024, // 5 MB max upload
+      files: 1,
+    },
+  });
+  const uploadsRoot = path.resolve(process.cwd(), 'uploads');
+  mkdirSync(uploadsRoot, { recursive: true });
+  await app.register(fastifyStatic, {
+    root: uploadsRoot,
+    prefix: '/uploads/',
+    decorateReply: false,
+  });
 
   // Global /api prefix (PRD Section 7.4) with root liveness/readiness probes (nestjs-production)
   app.setGlobalPrefix('api', {
@@ -121,7 +138,8 @@ async function bootstrap() {
       description: 'HttpOnly Cookie `access_token` được tự động đính kèm bởi trình duyệt',
     })
     .addTag('Health & Readiness', 'Kiểm tra trạng thái hoạt động của API, PostgreSQL PostGIS và Redis')
-    .addTag('Auth & 18+ KYC', 'Đăng nhập OTP / Google, Refresh Token, Cổng kiểm duyệt 18+ và Selfie KYC')
+    .addTag('Auth & 18+ KYC', 'Đăng nhập OTP / Google, Refresh Token, Cổng kiểm duyệt 18+ và Selfie KYC / QR Handoff')
+    .addTag('Media & KYC Upload', 'Upload ảnh Selfie KYC, Avatar & Ảnh phòng chat (multipart/form-data)')
     .addTag('Profile (Hồ sơ Thần Cồn)', 'Đọc, cập nhật Hồ sơ Thần Cồn, Huy hiệu văn minh & Xóa tài khoản Nghị định 13')
     .addTag('Live Session (Chế độ Lên Đèn)', 'Bật/Tắt trạng thái Lên Đèn tìm kèo nhậu, làm mờ tọa độ GPS 200-400m & gia hạn TTL')
     .addTag('Discovery & Geo-Radar', 'Danh sách thẻ quẹt xếp hạng độ hợp cạ & Tọa độ Pin trên bản đồ Geo-Radar')

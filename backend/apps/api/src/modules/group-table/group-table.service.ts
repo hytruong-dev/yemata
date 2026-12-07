@@ -102,6 +102,8 @@ export class GroupTableService {
 
     return res.rows.map((row) => {
       const { distanceKm, distanceLabel } = formatPublicDistance(Number(row.distance_meters));
+      const radarLat = Number(row.radar_lat);
+      const radarLng = Number(row.radar_lng);
       return {
         id: row.id,
         host: {
@@ -123,8 +125,11 @@ export class GroupTableService {
         description: row.description,
         status: row.status,
         // Fuzzed coordinates only until approved (BR-05.1 & BR-06.2)
-        radarLat: Number(row.radar_lat),
-        radarLng: Number(row.radar_lng),
+        lat: radarLat,
+        lng: radarLng,
+        radarLat,
+        radarLng,
+        distanceMeters: Math.round(distanceKm * 1000),
         distanceKm,
         distanceLabel,
         expiresAt: row.expires_at,
@@ -243,6 +248,8 @@ export class GroupTableService {
       filledSlots: row.filled_slots,
       remainingSlots: Math.max(0, row.max_slots - row.filled_slots),
       expiresAt: row.expires_at,
+      lat: fuzzed.lat,
+      lng: fuzzed.lng,
       radarLocation: fuzzed,
     };
   }
@@ -378,6 +385,7 @@ export class GroupTableService {
     );
     return res.rows.map((row) => ({
       ...row,
+      tableId,
       applicantId: row.applicant_id,
       displayName: row.display_name,
       avatarUrl: row.avatar_url,
@@ -385,6 +393,13 @@ export class GroupTableService {
       isKycVerified: row.is_kyc_verified,
       drinkingCapacity: row.drinking_capacity,
       createdAt: row.created_at,
+      requester: {
+        id: row.applicant_id,
+        displayName: row.display_name,
+        avatarUrl: row.avatar_url,
+        trustScore: row.trust_score,
+        isKycVerified: row.is_kyc_verified,
+      },
     }));
   }
 

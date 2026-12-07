@@ -82,6 +82,9 @@ export class UserProfileResponseDto {
   @ApiProperty({ example: 'Minh Tuấn' })
   displayName!: string;
 
+  @ApiPropertyOptional({ nullable: true, example: '1997-05-15' })
+  birthDate!: string | null;
+
   @ApiProperty({ example: 27 })
   age!: number;
 
@@ -114,6 +117,9 @@ export class UserProfileResponseDto {
     description: 'Số lần nhận được các huy hiệu tích cực từ bạn nhậu',
   })
   earnedBadges!: Record<string, number>;
+
+  @ApiProperty({ example: true })
+  isAdultVerified!: boolean;
 
   @ApiProperty({ example: true })
   isKycVerified!: boolean;
@@ -275,6 +281,9 @@ export class VenueRecommendationDto {
 
   @ApiProperty({ example: 320, description: 'Khoảng cách tới điểm giữa hoặc tâm tìm kiếm (mét)' })
   distanceFromMidpointMeters!: number;
+
+  @ApiProperty({ example: 320, description: 'Alias chuẩn FE cho khoảng cách (mét)' })
+  distanceMeters!: number;
 }
 
 export class MidpointVenuesResponseDto {
@@ -356,11 +365,20 @@ export class DiscoveryCandidateDto {
   @ApiProperty({ example: 106.7012, description: 'Kinh độ đã làm mờ (200-400m) — an toàn vị trí' })
   radarLng!: number;
 
+  @ApiProperty({ type: CoordinatesDto, description: 'Object tọa độ đã làm mờ cho FE map/card' })
+  radarLocation!: CoordinatesDto;
+
   @ApiProperty({ example: 1.2, description: 'Khoảng cách tương đối (km)' })
   distanceKm!: number;
 
+  @ApiProperty({ example: 1200, description: 'Khoảng cách làm tròn bội số 100m (BR-05.1)' })
+  distanceMeters!: number;
+
   @ApiProperty({ example: '~1.2 km' })
   distanceLabel!: string;
+
+  @ApiProperty({ example: true })
+  isSuperInvite!: boolean;
 
   @ApiProperty({ example: true })
   sentSuperInvite!: boolean;
@@ -407,6 +425,12 @@ export class RadarTablePinDto {
   estimatedBillVnd!: number | null;
 
   @ApiProperty({ example: 10.7692 })
+  lat!: number;
+
+  @ApiProperty({ example: 106.6912 })
+  lng!: number;
+
+  @ApiProperty({ example: 10.7692 })
   radarLat!: number;
 
   @ApiProperty({ example: 106.6912 })
@@ -414,6 +438,9 @@ export class RadarTablePinDto {
 
   @ApiProperty({ example: 1.4 })
   distanceKm!: number;
+
+  @ApiProperty({ example: 1400 })
+  distanceMeters!: number;
 
   @ApiProperty({ example: '~1.4 km' })
   distanceLabel!: string;
@@ -613,10 +640,19 @@ export class GroupTableListItemDto {
   status!: string;
 
   @ApiProperty({ example: 10.7701 })
+  lat!: number;
+
+  @ApiProperty({ example: 106.6921 })
+  lng!: number;
+
+  @ApiProperty({ example: 10.7701 })
   radarLat!: number;
 
   @ApiProperty({ example: 106.6921 })
   radarLng!: number;
+
+  @ApiProperty({ example: 1100 })
+  distanceMeters!: number;
 
   @ApiProperty({ example: 1.1 })
   distanceKm!: number;
@@ -690,6 +726,9 @@ export class TableJoinRequestItemDto {
 
   @ApiProperty({ example: '2026-11-30T16:10:00.000Z' })
   createdAt!: string;
+
+  @ApiProperty({ type: GroupTableHostDto })
+  requester!: GroupTableHostDto;
 }
 
 export class DecideTableRequestResponseDto {
@@ -794,6 +833,27 @@ export class MatchListItemDto {
 
   @ApiProperty({ example: '2026-11-30T16:00:00.000Z' })
   createdAt!: string;
+
+  @ApiProperty({ example: 2, description: 'Số tin nhắn chưa đọc từ đối phương' })
+  unreadCount!: number;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: {
+      id: '99887766-5544-3322-1100-aabbccddeeff',
+      msgType: 'text',
+      content: 'Mình tới quán rồi nè!',
+      senderId: '44444444-4444-4444-8444-444444444444',
+      createdAt: '2026-11-30T16:15:00.000Z',
+    },
+  })
+  lastMessage!: {
+    id: string;
+    msgType: string | null;
+    content: string | null;
+    senderId: string | null;
+    createdAt: string | null;
+  } | null;
 
   @ApiProperty({ type: GroupTableHostDto })
   partner!: GroupTableHostDto;
@@ -924,14 +984,23 @@ export class CreateSafetyLinkSwaggerDto {
 }
 
 export class RideHailingLinksDto {
-  @ApiProperty({ example: 'https://grab.onelink.me/...' })
+  @ApiProperty({ example: 'grab://open?screenType=BOOKING' })
   grab!: string;
 
-  @ApiProperty({ example: 'https://xanhsm.page.link/...' })
+  @ApiProperty({ example: 'xanhsm://booking' })
   xanhSm!: string;
 
-  @ApiProperty({ example: 'https://be.com.vn/...' })
+  @ApiProperty({ example: 'xanhsm://booking' })
+  xanhsm!: string;
+
+  @ApiProperty({ example: 'beapp://booking' })
   be!: string;
+
+  @ApiPropertyOptional({ example: 'Đã uống rượu, bia — Không lái xe.' })
+  warningMessage?: string;
+
+  @ApiPropertyOptional({ example: 'Đã uống rượu, bia — Không lái xe.' })
+  legalWarning?: string;
 }
 
 export class SafetyShareLinkResponseDto {
@@ -1070,4 +1139,137 @@ export class CreateReportResponseDto {
       'Báo cáo của bạn đã được ghi nhận và bảo vệ an toàn ngay lập tức. Cảm ơn bạn đã giúp cộng đồng ZÔMATE văn minh hơn!',
   })
   message!: string;
+}
+
+
+// ============================================================================
+// 9. MEDIA UPLOAD, UNREAD CHAT & INCOMING INVITES
+// ============================================================================
+
+export class MediaUploadSwaggerDto {
+  @ApiProperty({
+    type: 'string',
+    format: 'binary',
+    description: 'File ảnh JPG / PNG / WebP (tối đa 5 MB)',
+  })
+  file!: unknown;
+}
+
+export class MediaUploadResponseDto {
+  @ApiProperty({
+    example: 'http://localhost:4000/uploads/kyc/550e8400-e29b-41d4-a716-446655440000.jpg',
+  })
+  url!: string;
+
+  @ApiProperty({ example: '/uploads/kyc/550e8400-e29b-41d4-a716-446655440000.jpg' })
+  path!: string;
+
+  @ApiProperty({ enum: ['kyc', 'avatars', 'chat'], example: 'kyc' })
+  purpose!: 'kyc' | 'avatars' | 'chat';
+
+  @ApiProperty({ example: 'image/jpeg' })
+  mimeType!: string;
+
+  @ApiProperty({ example: 245120 })
+  sizeBytes!: number;
+}
+
+export class MarkConversationReadResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  roomId!: string;
+
+  @ApiProperty({ enum: ['match', 'table'], example: 'match' })
+  roomType!: 'match' | 'table';
+
+  @ApiProperty({ example: '2026-12-04T10:15:00.000Z' })
+  lastReadAt!: string;
+}
+
+export class UnreadRoomItemDto {
+  @ApiProperty({ format: 'uuid' })
+  roomId!: string;
+
+  @ApiProperty({ enum: ['match', 'table'], example: 'match' })
+  roomType!: 'match' | 'table';
+
+  @ApiProperty({ example: 3 })
+  unreadCount!: number;
+
+  @ApiPropertyOptional({ nullable: true, example: '2026-12-04T10:10:00.000Z' })
+  lastMessageAt!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Tầm 19h30 mình tới nhé!' })
+  lastMessagePreview!: string | null;
+}
+
+export class UnreadSummaryResponseDto {
+  @ApiProperty({ example: 3, description: 'Tổng số tin nhắn chưa đọc trên toàn bộ phòng Match & Table' })
+  totalUnread!: number;
+
+  @ApiProperty({ type: [UnreadRoomItemDto] })
+  rooms!: UnreadRoomItemDto[];
+}
+
+export class IncomingInviteItemDto {
+  @ApiProperty({ format: 'uuid' })
+  swipeId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  userId!: string;
+
+  @ApiProperty({ example: 'Minh Anh' })
+  displayName!: string;
+
+  @ApiProperty({ example: 25 })
+  age!: number;
+
+  @ApiPropertyOptional({ nullable: true })
+  avatarUrl!: string | null;
+
+  @ApiProperty({ example: true })
+  isKycVerified!: boolean;
+
+  @ApiProperty({ example: 100 })
+  trustScore!: number;
+
+  @ApiProperty({ enum: DRINKING_CAPACITIES, example: 'moderate' })
+  drinkingCapacity!: string;
+
+  @ApiProperty({ enum: ['like', 'super_invite'], example: 'super_invite' })
+  action!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Qua Pasteur làm 2 ly Craft Beer nha!' })
+  inviteNote!: string | null;
+
+  @ApiPropertyOptional({ enum: VIBE_CATEGORIES, nullable: true, example: 'craft_beer' })
+  vibeCategory!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Quận 1' })
+  districtName!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 10.7795 })
+  radarLat!: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 106.7012 })
+  radarLng!: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 0.6 })
+  distanceKm!: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 600 })
+  distanceMeters!: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Cách ~0.6 km' })
+  distanceLabel!: string | null;
+
+  @ApiProperty({ example: '2026-12-04T10:05:00.000Z' })
+  createdAt!: string;
+}
+
+export class IncomingInvitesResponseDto {
+  @ApiProperty({ example: 2 })
+  totalCount!: number;
+
+  @ApiProperty({ type: [IncomingInviteItemDto] })
+  invites!: IncomingInviteItemDto[];
 }

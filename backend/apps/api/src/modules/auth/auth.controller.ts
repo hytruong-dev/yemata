@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Req, Res } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -6,12 +6,16 @@ import {
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
+  CompleteKycHandoffDto,
+  CompleteKycHandoffSchema,
   GoogleAuthDto,
   GoogleAuthSchema,
   OtpRequestDto,
@@ -30,8 +34,11 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   ApiErrorResponseDto,
   AuthTokensResponseDto,
+  CompleteKycHandoffSwaggerDto,
   GoogleAuthSwaggerDto,
   KycChallengeResponseDto,
+  KycHandoffCreateResponseDto,
+  KycHandoffStatusResponseDto,
   LogoutResponseDto,
   LogoutSwaggerDto,
   OtpRequestResponseDto,
@@ -128,6 +135,54 @@ export class AuthController {
   @ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Chưa đăng nhập' })
   getKycChallenge() {
     return this.authService.getKycChallenge();
+  }
+
+  @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
+  @SkipAgeCheck()
+  @Post('kyc-handoff')
+  @ApiOperation({
+    summary: 'Tạo mã QR Handoff Desktop -> Mobile để chụp Selfie KYC (10 phút TTL)',
+    description:
+      'Desktop gọi endpoint này để sinh `handoffUrl` vẽ mã QR, sau đó poll `GET /api/auth/kyc-handoff/:token` hoặc lắng nghe sự kiện Socket `kyc:handoff_completed`.',
+  })
+  @ApiCreatedResponse({ type: KycHandoffCreateResponseDto, description: 'Tạo phiên QR Handoff thành công' })
+  @ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Chưa đăng nhập' })
+  createKycHandoff(@CurrentUser() user: AuthUserPayload) {
+    return this.authService.createKycHandoff(user.sub);
+  }
+
+  @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
+  @SkipAgeCheck()
+  @Get('kyc-handoff/:token')
+  @ApiOperation({ summary: 'Kiểm tra trạng thái phiên QR Handoff KYC (Desktop polling)' })
+  @ApiParam({ name: 'token', description: 'handoffToken từ POST /api/auth/kyc-handoff' })
+  @ApiOkResponse({ type: KycHandoffStatusResponseDto, description: 'Trạng thái phiên QR KYC' })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto, description: 'Phiên QR không tồn tại hoặc đã hết hạn' })
+  getKycHandoffStatus(
+    @CurrentUser() user: AuthUserPayload,
+    @Param('token') handoffToken: string,
+  ) {
+    return this.authService.getKycHandoffStatus(user.sub, handoffToken);
+  }
+
+  @Public()
+  @Post('kyc-handoff/:token/complete')
+  @ApiOperation({
+    summary: 'Mobile hoàn tất chụp Selfie KYC cho phiên QR Handoff của Desktop',
+    description:
+      'Sau khi quét QR từ Desktop, mobile upload ảnh lên `POST /api/media/upload?purpose=kyc` rồi gửi URL về endpoint này bằng `handoffToken`.',
+  })
+  @ApiParam({ name: 'token', description: 'handoffToken từ QR code' })
+  @ApiBody({ type: CompleteKycHandoffSwaggerDto })
+  @ApiCreatedResponse({ type: KycHandoffStatusResponseDto, description: 'Hoàn tất KYC Handoff thành công' })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto, description: 'Phiên QR không tồn tại hoặc đã hết hạn' })
+  completeKycHandoff(
+    @Param('token') handoffToken: string,
+    @Body(new ZodValidationPipe(CompleteKycHandoffSchema)) dto: CompleteKycHandoffDto,
+  ) {
+    return this.authService.completeKycHandoff(handoffToken, dto);
   }
 
   @ApiBearerAuth()

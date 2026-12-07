@@ -19,7 +19,10 @@ export const EnvSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(16).default('dev-only-access-secret-min-32-chars'),
   JWT_REFRESH_SECRET: z.string().min(16).default('dev-only-refresh-secret-min-32-chars'),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
+  GOOGLE_CLIENT_ID: z.string().optional().default(''),
   APP_PUBLIC_URL: z.string().default('http://localhost:3000'),
+  API_PUBLIC_URL: z.string().optional().default('http://localhost:4000'),
+  S3_PUBLIC_URL: z.string().optional().default('http://localhost:4000/uploads'),
 });
 
 export type EnvConfig = z.infer<typeof EnvSchema>;
