@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Controller, Param, Post, Query, Req } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -6,7 +6,9 @@ import {
   ApiConsumes,
   ApiCookieAuth,
   ApiCreatedResponse,
+  ApiNotFoundResponse,
   ApiOperation,
+  ApiParam,
   ApiPayloadTooLargeResponse,
   ApiQuery,
   ApiTags,
@@ -15,7 +17,7 @@ import {
 import '@fastify/multipart';
 import { ZOMATE_ERROR_CODES } from '@zomate/shared';
 import { FastifyRequest } from 'fastify';
-import { SkipAgeCheck } from '../../common/decorators/public.decorator';
+import { Public, SkipAgeCheck } from '../../common/decorators/public.decorator';
 import {
   ApiErrorResponseDto,
   MediaUploadResponseDto,
@@ -24,17 +26,17 @@ import {
 import { MediaService } from './media.service';
 
 @ApiTags('Media & KYC Upload')
-@ApiBearerAuth()
-@ApiCookieAuth('access_token')
-@ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Thiếu hoặc sai JWT Access Token' })
 @Controller('media')
 export class MediaController {
   constructor(private readonly mediaService: MediaService) {}
 
+  @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
+  @ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Thiếu hoặc sai JWT Access Token' })
   @SkipAgeCheck()
   @Post('upload')
   @ApiOperation({
-    summary: 'Tải ảnh Selfie KYC / Avatar / Ảnh chat (FR-01 & FR-08)',
+    summary: 'Tải ảnh Selfie KYC / Avatar / Ảnh chat (yêu cầu JWT — FR-01 & FR-08)',
     description:
       'Nhận `multipart/form-data` trường `file` (JPG, PNG, WebP, tối đa 5 MB). Dùng `url` trả về để truyền vào `kycSelfieUrl` của `POST /api/auth/verify-age-kyc` hoặc gửi ảnh trong Chat.',
   })
@@ -54,6 +56,32 @@ export class MediaController {
     @Req() req: FastifyRequest,
     @Query('purpose') purpose?: string,
   ) {
+    return this.handleMultipartUpload(req, purpose);
+  }
+
+  @Public()
+  @Post('kyc-handoff/:token/upload')
+  @ApiOperation({
+    summary: 'Tải ảnh Selfie KYC không cần JWT bằng `handoffToken` trên Mobile (BE-1)',
+    description:
+      'Dùng khi người dùng quét mã QR từ Desktop mở trang `/kyc/handoff/[token]` trên điện thoại chưa đăng nhập. Token chỉ hợp lệ 10 phút khi phiên còn trạng thái `pending`. Sau khi nhận `url`, gửi tiếp vào `POST /api/auth/kyc-handoff/:token/complete`.',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiParam({ name: 'token', description: 'handoffToken từ QR code Desktop' })
+  @ApiBody({ type: MediaUploadSwaggerDto })
+  @ApiCreatedResponse({ type: MediaUploadResponseDto, description: 'Tải ảnh Selfie KYC thành công' })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'Thiếu file, sai định dạng hoặc phiên QR đã hoàn tất' })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto, description: 'handoffToken không tồn tại hoặc đã hết hạn 10 phút' })
+  @ApiPayloadTooLargeResponse({ type: ApiErrorResponseDto, description: 'File vượt quá 5 MB' })
+  async uploadKycHandoffImage(
+    @Param('token') handoffToken: string,
+    @Req() req: FastifyRequest,
+  ) {
+    await this.mediaService.assertPendingKycHandoff(handoffToken);
+    return this.handleMultipartUpload(req, 'kyc');
+  }
+
+  private async handleMultipartUpload(req: FastifyRequest, purpose?: string) {
     if (typeof req.file !== 'function') {
       throw new BadRequestException({
         code: ZOMATE_ERROR_CODES.MEDIA_UPLOAD_REQUIRED,

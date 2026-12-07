@@ -91,6 +91,10 @@ async function bootstrap() {
     root: uploadsRoot,
     prefix: '/uploads/',
     decorateReply: false,
+    setHeaders: (res) => {
+      res.header('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.header('Cache-Control', 'public, max-age=31536000, immutable');
+    },
   });
 
   // Global /api prefix (PRD Section 7.4) with root liveness/readiness probes (nestjs-production)

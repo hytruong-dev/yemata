@@ -1,11 +1,21 @@
-import { BadRequestException, Injectable, PayloadTooLargeException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  PayloadTooLargeException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ZOMATE_ERROR_CODES } from '@zomate/shared';
 import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import * as path from 'path';
+import { REDIS_KEYS } from '../../common/constants/redis-keys';
+import { RedisService } from '../../infrastructure/redis/redis.service';
 
 export type MediaPurpose = 'kyc' | 'avatars' | 'chat';
+export type StorageProvider = 'local' | 'supabase';
 
 const ALLOWED_PURPOSES = new Set<MediaPurpose>(['kyc', 'avatars', 'chat']);
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -19,9 +29,13 @@ const MIME_TO_EXT: Record<string, string> = {
 
 @Injectable()
 export class MediaService {
+  private readonly logger = new Logger(MediaService.name);
   private readonly uploadRoot: string;
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly redis: RedisService,
+  ) {
     this.uploadRoot = path.resolve(process.cwd(), 'uploads');
   }
 
@@ -30,7 +44,40 @@ export class MediaService {
   }
 
   /**
-   * Stores a validated image buffer on disk with strict MIME + magic-byte checks,
+   * Verifies that a KYC QR Handoff token exists in Redis and is still pending (BE-1).
+   * Allows cold-start mobile browsers to upload a KYC selfie without requiring a JWT login.
+   */
+  async assertPendingKycHandoff(handoffToken: string): Promise<void> {
+    if (!handoffToken || !/^[A-Za-z0-9_-]{16,128}$/.test(handoffToken)) {
+      throw new NotFoundException({
+        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        message: 'Phiên QR xác thực KYC không hợp lệ hoặc đã hết hạn.',
+        detail: 'Malformed or empty KYC handoff token.',
+      });
+    }
+
+    const raw = await this.redis.client.get(REDIS_KEYS.kycHandoff(handoffToken));
+    if (!raw) {
+      throw new NotFoundException({
+        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        message: 'Phiên QR xác thực KYC không tồn tại hoặc đã hết hạn 10 phút.',
+        detail: `KYC handoff token ${handoffToken} not found or expired.`,
+      });
+    }
+
+    const record = JSON.parse(raw) as { status?: string };
+    if (record.status !== 'pending') {
+      throw new BadRequestException({
+        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        message: 'Phiên QR xác thực KYC này đã hoàn tất trước đó.',
+        detail: `KYC handoff token ${handoffToken} is already ${record.status ?? 'used'}.`,
+      });
+    }
+  }
+
+  /**
+   * Stores a validated image buffer using Supabase Storage (in production / supabase mode)
+   * or local disk under ./uploads (in local dev), with strict MIME + magic-byte checks,
    * server-generated UUID filename, and path-traversal protection.
    */
   async saveUploadedImage(params: {
@@ -68,8 +115,142 @@ export class MediaService {
     const safePurpose: MediaPurpose = ALLOWED_PURPOSES.has(params.purpose as MediaPurpose)
       ? (params.purpose as MediaPurpose)
       : 'kyc';
+    const canonicalMime = normalizedMime === 'image/jpg' ? 'image/jpeg' : normalizedMime;
+    const filename = `${randomUUID()}.${ext}`;
+    const relativePath = `${safePurpose}/${filename}`;
 
-    const targetDir = path.resolve(this.uploadRoot, safePurpose);
+    if (this.shouldUseSupabaseStorage()) {
+      return this.uploadToSupabaseStorage({
+        buffer: params.buffer,
+        mimeType: canonicalMime,
+        purpose: safePurpose,
+        relativePath,
+      });
+    }
+
+    return this.saveToLocalDisk({
+      buffer: params.buffer,
+      mimeType: canonicalMime,
+      purpose: safePurpose,
+      filename,
+      relativePath,
+    });
+  }
+
+  private shouldUseSupabaseStorage(): boolean {
+    const driver = this.configService.get<string>('MEDIA_STORAGE_DRIVER') ?? 'auto';
+    if (driver === 'local') return false;
+
+    const supabaseUrl = (this.configService.get<string>('SUPABASE_URL') ?? '').trim();
+    const serviceRoleKey = (
+      this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    ).trim();
+    const isProd = (this.configService.get<string>('NODE_ENV') ?? 'development') === 'production';
+
+    if (driver === 'supabase') {
+      return Boolean(supabaseUrl && serviceRoleKey);
+    }
+
+    // auto: use Supabase Storage in production when credentials are present, local disk in dev/test
+    return isProd && Boolean(supabaseUrl && serviceRoleKey);
+  }
+
+  private async uploadToSupabaseStorage(params: {
+    buffer: Buffer;
+    mimeType: string;
+    purpose: MediaPurpose;
+    relativePath: string;
+  }) {
+    const rawUrl = (this.configService.get<string>('SUPABASE_URL') ?? '').trim().replace(/\/+$/, '');
+    const serviceRoleKey = (
+      this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    ).trim();
+    const bucket = (
+      this.configService.get<string>('SUPABASE_STORAGE_BUCKET') ||
+      this.configService.get<string>('S3_BUCKET') ||
+      'zomate-media'
+    )
+      .trim()
+      .replace(/[^a-zA-Z0-9._-]/g, '');
+
+    // SSRF guard: strictly enforce https Supabase origin from server env
+    if (!rawUrl.startsWith('https://')) {
+      throw new ServiceUnavailableException({
+        code: ZOMATE_ERROR_CODES.SERVICE_UNAVAILABLE,
+        message: 'Cấu hình lưu trữ ảnh Supabase Storage không hợp lệ.',
+        detail: 'SUPABASE_URL must be a valid https:// URL.',
+      });
+    }
+
+    const objectUrl = `${rawUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${params.relativePath}`;
+    const sendUpload = () =>
+      fetch(objectUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${serviceRoleKey}`,
+          apikey: serviceRoleKey,
+          'Content-Type': params.mimeType,
+          'x-upsert': 'true',
+        },
+        body: new Uint8Array(params.buffer),
+        signal: AbortSignal.timeout(15_000),
+      });
+
+    let res = await sendUpload();
+    if (res.status === 400 || res.status === 404) {
+      const errBody = await res.text().catch(() => '');
+      if (errBody.toLowerCase().includes('bucket') || res.status === 404) {
+        this.logger.log(`Creating public Supabase Storage bucket "${bucket}"...`);
+        await fetch(`${rawUrl}/storage/v1/bucket`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${serviceRoleKey}`,
+            apikey: serviceRoleKey,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ id: bucket, name: bucket, public: true }),
+          signal: AbortSignal.timeout(10_000),
+        }).catch(() => undefined);
+        res = await sendUpload();
+      }
+    }
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new ServiceUnavailableException({
+        code: ZOMATE_ERROR_CODES.SERVICE_UNAVAILABLE,
+        message: 'Không thể lưu ảnh lên hệ thống lưu trữ đám mây.',
+        detail: `Supabase Storage upload failed (${res.status}): ${errText.slice(0, 200)}`,
+      });
+    }
+
+    const configuredPublic = (this.configService.get<string>('S3_PUBLIC_URL') ?? '')
+      .trim()
+      .replace(/\/+$/, '');
+    const useCustomPublicBase =
+      configuredPublic.startsWith('https://') && !configuredPublic.includes('localhost');
+    const publicUrl = useCustomPublicBase
+      ? `${configuredPublic}/${params.relativePath}`
+      : `${rawUrl}/storage/v1/object/public/${encodeURIComponent(bucket)}/${params.relativePath}`;
+
+    return {
+      url: publicUrl,
+      path: `/storage/v1/object/public/${bucket}/${params.relativePath}`,
+      purpose: params.purpose,
+      mimeType: params.mimeType,
+      sizeBytes: params.buffer.length,
+      storageProvider: 'supabase' as StorageProvider,
+    };
+  }
+
+  private async saveToLocalDisk(params: {
+    buffer: Buffer;
+    mimeType: string;
+    purpose: MediaPurpose;
+    filename: string;
+    relativePath: string;
+  }) {
+    const targetDir = path.resolve(this.uploadRoot, params.purpose);
     if (!targetDir.startsWith(this.uploadRoot)) {
       throw new BadRequestException({
         code: ZOMATE_ERROR_CODES.VALIDATION_FAILED,
@@ -79,8 +260,7 @@ export class MediaService {
 
     await mkdir(targetDir, { recursive: true });
 
-    const filename = `${randomUUID()}.${ext}`;
-    const targetPath = path.resolve(targetDir, filename);
+    const targetPath = path.resolve(targetDir, params.filename);
     if (!targetPath.startsWith(targetDir + path.sep)) {
       throw new BadRequestException({
         code: ZOMATE_ERROR_CODES.VALIDATION_FAILED,
@@ -95,13 +275,13 @@ export class MediaService {
       `${this.configService.get<string>('API_PUBLIC_URL') ?? 'http://localhost:4000'}/uploads`
     ).replace(/\/+$/, '');
 
-    const relativePath = `${safePurpose}/${filename}`;
     return {
-      url: `${publicBase}/${relativePath}`,
-      path: `/uploads/${relativePath}`,
-      purpose: safePurpose,
-      mimeType: normalizedMime === 'image/jpg' ? 'image/jpeg' : normalizedMime,
+      url: `${publicBase}/${params.relativePath}`,
+      path: `/uploads/${params.relativePath}`,
+      purpose: params.purpose,
+      mimeType: params.mimeType,
       sizeBytes: params.buffer.length,
+      storageProvider: 'local' as StorageProvider,
     };
   }
 
@@ -131,4 +311,3 @@ export class MediaService {
     return false;
   }
 }
-

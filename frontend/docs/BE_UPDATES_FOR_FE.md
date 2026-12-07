@@ -1,9 +1,9 @@
 # ZÔMATE — Nhật Ký Cập Nhật Backend Cho Frontend
 
-> **Cập nhật:** 2026-12-04  
+> **Cập nhật:** 2026-12-07 *(Đã hoàn thành 100% backlog Section E: BE-1 → BE-6 trong `API_UI_GAP.md`)*  
 > **Swagger UI:** `http://localhost:4000/api/docs`  
-> **OpenAPI 3.0 JSON:** `http://localhost:4000/api/docs-json` (**36 paths**, **70 schemas**)  
-> **Kiểm thử xác minh:** `11/11` Unit Tests & `33/33` E2E Test Cases (`backend/apps/api/test/api-e2e.ts`) — **Passed 100%**.
+> **OpenAPI 3.0 JSON:** `http://localhost:4000/api/docs-json` (**38 paths**, **71 schemas**)  
+> **Kiểm thử xác minh:** Unit Tests & Full E2E Suite (`backend/apps/api/test/api-e2e.ts`) — **Passed 100%**.
 
 Tài liệu này tổng hợp toàn bộ các điểm **đồng bộ Contract FE ↔ BE** và **API mới bổ sung** theo backlog trong [API_UI_GAP.md](./API_UI_GAP.md) để đội Frontend sử dụng trực tiếp (không cần work-around ở client).
 
@@ -148,11 +148,17 @@ Tài liệu này tổng hợp toàn bộ các điểm **đồng bộ Contract FE
 
 ---
 
-## 4. Việc Frontend Có Thể Triển Khai Tiếp (Optional UI Polish)
-1. Tắt/dọn phần fallback tạm ở FE cho `discovery`, `bill-split`, `tables/requests`, `ride-links`, `profile/me` (giữ hoặc đơn giản hóa code đều được vì BE đã hỗ trợ cả 2).
-2. Gắn **`POST /api/media/upload?purpose=kyc`** vào nút chụp/tải Selfie trên `/kyc` và truyền `kycSelfieUrl` vào `verifyAgeKyc` để user nhận tích xanh KYC thật.
-3. Gắn **`POST /api/auth/kyc-handoff`** + **`GET /api/auth/kyc-handoff/:token`** + route `/kyc/handoff/[token]` vào `KycQrHandoffCard` trên Desktop.
-4. Gắn **`GET /api/conversations/unread-summary`** + **`POST /api/conversations/:id/read`** vào badge Chat trên `AppShell`.
-5. Gắn **`GET /api/swipes/incoming`** vào mục **"Lời mời đang chờ"** trên `/lenden`.
-6. Gắn trang public `/s/[token]` (hoặc `/safety/share/[token]`) gọi **`GET /api/safety/share-link/:token`** cho người thân.
+## 5. Cập Nhật Backlog Section E (`BE-1` → `BE-6` — 2026-12-07)
+
+Toàn bộ 6 hạng mục Frontend gửi trong mục **E** của [API_UI_GAP.md](./API_UI_GAP.md) đã hoàn tất trên Backend:
+
+| Mã | Mức độ | Trạng thái | Chi tiết thay đổi trên Backend | Hành động phía FE |
+| :--- | :--- | :--- | :--- | :--- |
+| **BE-1** | P0 | **Done (Option b)** | Thêm 2 endpoint **Public** gắn chặt `handoffToken` trong Redis (TTL 10 phút, tự hủy sau khi `completed`):<br>1. `GET /api/auth/kyc-handoff/:token/public` — lấy `{ handoffToken, status, gesture, instruction, expiresAt }` (không lộ PII/JWT).<br>2. `POST /api/media/kyc-handoff/:token/upload` — upload `multipart/form-data` (field `file`, JPG/PNG/WebP <= 5 MB, check magic bytes) **không cần JWT** cho mobile quét QR cold-start. | Ở màn `/kyc/handoff/[token]`, đổi 1 chỗ gọi upload sang `POST /api/media/kyc-handoff/${token}/upload` (và có thể gọi `GET /api/auth/kyc-handoff/${token}/public` để hiển thị cử chỉ yêu cầu). |
+| **BE-2** | P0 | **Done** | Sửa `POST /api/safety/share-link` trả `shareUrl = "${APP_PUBLIC_URL}/s/${shareToken}"` (khớp route FE `/s/[token]`, thay vì `/safety/share/...`). Trim dấu `/` dư ở `APP_PUBLIC_URL`, tài liệu hóa rõ trong `backend/.env.example` và `backend/README.md`. | Không cần sửa FE; QR `/kyc/handoff/:token` và Share Link `/s/:token` đều trỏ đúng FE host. |
+| **BE-3** | P1 | **Done** | Xác thực Google OAuth thật qua `oauth2.googleapis.com/tokeninfo` khi có `GOOGLE_CLIENT_ID`; ghi rõ hướng dẫn đồng bộ `GOOGLE_CLIENT_ID` ↔ `NEXT_PUBLIC_GOOGLE_CLIENT_ID` và Authorized JS Origins trong `backend/README.md` & `.env.example`. Dev vẫn fallback khi trống. | Chỉ cần set cùng `CLIENT_ID` ở env staging/prod. |
+| **BE-4** | P1 | **Done** | Bổ sung adapter **Supabase Storage** thật trong `MediaService` (`MEDIA_STORAGE_DRIVER=auto\|local\|supabase`, `SUPABASE_STORAGE_BUCKET=zomate-media`, tự tạo public bucket nếu chưa có, kèm `storageProvider: "local" \| "supabase"` trong response). Tự động dùng Supabase Storage khi `NODE_ENV=production` có credentials, giữ `./uploads/` ở local dev. | Không cần sửa FE — tiếp tục hiển thị `url` trả về. |
+| **BE-5** | P1 | **Done** | Bổ sung `setHeaders` tường minh cho `@fastify/static` tại `/uploads/`: `Cross-Origin-Resource-Policy: cross-origin` & `Cache-Control: public, max-age=31536000, immutable` song song CORS `CORS_ORIGIN`. Đã thêm assertion kiểm tra header thực tế trong E2E. | Không cần proxy qua Next.js; `<img src="http://localhost:4000/uploads/...">` load trực tiếp từ `:3000`. |
+| **BE-6** | P2 | **Done** | Bổ sung đầy đủ các field phẳng vào `GET /api/safety/share-link/:token` & Swagger `PublicSafetyShareResponseDto`: `companionName`, `companionAvatarUrl`, `companionKycVerified`, `companionTrustScore`, `checkedIn: boolean`, `checkInAt`, `status: "active" \| "checked_in"` (giữ nguyên toàn bộ field cũ `ownerName`, `venueName`, `venueAddress`, `scheduledTime`, `companion`, `checkedInAt`, `expiresAt`, `legalWarning`). | Trang `/s/[token]` tự hiển thị đủ tên/avatar bạn nhậu, tích xanh KYC, Trust Score và trạng thái đã check-in an toàn. |
+
 

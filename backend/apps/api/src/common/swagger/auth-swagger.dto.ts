@@ -209,9 +209,27 @@ export class CompleteKycHandoffSwaggerDto {
   @ApiProperty({
     example: 'http://localhost:4000/uploads/kyc/550e8400-e29b-41d4-a716-446655440000.jpg',
     format: 'uri',
-    description: 'URL ảnh Selfie KYC nhận từ POST /api/media/upload?purpose=kyc',
+    description:
+      'URL ảnh Selfie KYC nhận từ POST /api/media/kyc-handoff/:token/upload (Mobile chưa login) hoặc POST /api/media/upload?purpose=kyc',
   })
   kycSelfieUrl!: string;
+}
+
+export class KycHandoffPublicInfoResponseDto {
+  @ApiProperty({ example: '7xP3aB9...24-bytes-base64url' })
+  handoffToken!: string;
+
+  @ApiProperty({ enum: ['pending', 'completed'], example: 'pending' })
+  status!: 'pending' | 'completed';
+
+  @ApiProperty({ enum: ['thumbs_up', 'hold_glass', 'peace_sign', 'wave_hand'], example: 'thumbs_up' })
+  gesture!: string;
+
+  @ApiProperty({ example: 'Giơ ngón cái 👍 rõ khuôn mặt trước camera' })
+  instruction!: string;
+
+  @ApiProperty({ example: '2026-12-04T10:15:00.000Z' })
+  expiresAt!: string;
 }
 
 export class KycHandoffStatusResponseDto {

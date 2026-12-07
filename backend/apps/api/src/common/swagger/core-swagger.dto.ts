@@ -1010,7 +1010,7 @@ export class SafetyShareLinkResponseDto {
   @ApiProperty({ example: 'aBcDeF123456...' })
   shareToken!: string;
 
-  @ApiProperty({ example: 'http://localhost:3000/safety/share/aBcDeF123456...' })
+  @ApiProperty({ example: 'http://localhost:3000/s/aBcDeF123456...' })
   shareUrl!: string;
 
   @ApiProperty({ example: '2026-12-01T04:00:00.000Z' })
@@ -1049,8 +1049,29 @@ export class PublicSafetyShareResponseDto {
   })
   companion!: Record<string, unknown>;
 
+  @ApiPropertyOptional({ nullable: true, example: 'Thanh Thảo' })
+  companionName!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.zomate.vn/avatars/thao.jpg' })
+  companionAvatarUrl!: string | null;
+
+  @ApiProperty({ example: true })
+  companionKycVerified!: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: 95 })
+  companionTrustScore!: number | null;
+
+  @ApiProperty({ example: true, description: 'true nếu người tạo link đã bấm check-in an toàn' })
+  checkedIn!: boolean;
+
   @ApiPropertyOptional({ nullable: true, example: '2026-11-30T19:35:00.000Z' })
   checkedInAt!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: '2026-11-30T19:35:00.000Z' })
+  checkInAt!: string | null;
+
+  @ApiProperty({ enum: ['active', 'checked_in'], example: 'checked_in' })
+  status!: 'active' | 'checked_in';
 
   @ApiProperty({ example: '2026-12-01T04:00:00.000Z' })
   expiresAt!: string;
@@ -1172,6 +1193,9 @@ export class MediaUploadResponseDto {
 
   @ApiProperty({ example: 245120 })
   sizeBytes!: number;
+
+  @ApiProperty({ enum: ['local', 'supabase'], example: 'local' })
+  storageProvider!: 'local' | 'supabase';
 }
 
 export class MarkConversationReadResponseDto {
