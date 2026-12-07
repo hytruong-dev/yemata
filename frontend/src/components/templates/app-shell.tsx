@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Compass,
   Home,
@@ -16,6 +17,8 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { ZomateLogo } from "@/components/atoms";
 import { cn } from "@/lib/utils";
+import { chatApi } from "@/lib/api";
+import { bindSocketEvents } from "@/lib/socket";
 import { useLiveSession } from "@/hooks/use-live-session";
 import { useAuth } from "@/providers/auth-provider";
 
@@ -29,9 +32,36 @@ const NAV_ITEMS = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { logout, user } = useAuth();
+  const queryClient = useQueryClient();
+  const { logout, user, status } = useAuth();
   const live = useLiveSession();
   const lenDenActive = live.isActive;
+
+  const unreadQuery = useQuery({
+    queryKey: ["conversations", "unread-summary"],
+    enabled: status === "authenticated",
+    queryFn: () => chatApi.unreadSummary(),
+    refetchInterval: 60_000,
+  });
+
+  const totalUnread = unreadQuery.data?.totalUnread ?? 0;
+
+  React.useEffect(() => {
+    if (status !== "authenticated") return;
+    let cleanup = () => {};
+    try {
+      cleanup = bindSocketEvents({
+        onChatMessage: () => {
+          void queryClient.invalidateQueries({
+            queryKey: ["conversations", "unread-summary"],
+          });
+        },
+      });
+    } catch {
+      // socket may be unavailable
+    }
+    return () => cleanup();
+  }, [status, queryClient]);
 
   return (
     <div className="min-h-screen bg-[#071124] text-[#F8FAFC] lg:flex">
@@ -48,6 +78,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               const active =
                 pathname === item.href ||
                 (pathname === "/" && item.href === "/discover");
+              const showUnread = item.href === "/chat" && totalUnread > 0;
               return (
                 <Link
                   key={item.href}
@@ -63,6 +94,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <Icon className="size-4" />
                     <span>{item.label}</span>
                   </span>
+                  {showUnread ? (
+                    <span className="min-w-5 rounded-full bg-[#38BDF8] px-1.5 text-center text-[10px] font-bold text-[#050D1E]">
+                      {totalUnread > 99 ? "99+" : totalUnread}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })}
@@ -80,6 +116,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="rounded-lg px-3 py-2 text-[#94A3B8] hover:bg-[#0F1D36] hover:text-[#F8FAFC]"
             >
               Xác thực KYC (QR)
+            </Link>
+            <Link
+              href="/settings"
+              className="rounded-lg px-3 py-2 text-[#94A3B8] hover:bg-[#0F1D36] hover:text-[#F8FAFC]"
+            >
+              Cài đặt
             </Link>
             <Link
               href="/match"
@@ -171,6 +213,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <div className="relative">
             <MessageCircle className="size-5" />
+            {totalUnread > 0 ? (
+              <span className="absolute -right-2 -top-1 min-w-4 rounded-full bg-[#38BDF8] px-1 text-center text-[9px] font-bold leading-4 text-[#050D1E]">
+                {totalUnread > 99 ? "99+" : totalUnread}
+              </span>
+            ) : null}
           </div>
           <span>Tin nhắn</span>
         </Link>

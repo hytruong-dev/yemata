@@ -204,6 +204,14 @@ export interface MatchPartner {
   trustScore?: number;
 }
 
+export interface MatchLastMessage {
+  id: string;
+  msgType: MsgType;
+  content: string;
+  senderId: string;
+  createdAt: string;
+}
+
 export interface MatchListItem {
   id: string;
   meetupStatus: string;
@@ -213,6 +221,8 @@ export interface MatchListItem {
   createdAt: string;
   partner: MatchPartner;
   venue?: { id: string; name: string; address?: string } | null;
+  unreadCount?: number;
+  lastMessage?: MatchLastMessage | null;
 }
 
 export interface ChatMessage {
@@ -286,5 +296,89 @@ export interface SafetyShareLinkResponse {
 export interface RideHailingLinks {
   grab?: string;
   xanhsm?: string;
+  xanhSm?: string;
   be?: string;
+}
+
+export type MediaUploadPurpose = "kyc" | "avatars" | "chat";
+
+export interface MediaUploadResponse {
+  url: string;
+  path: string;
+  purpose: MediaUploadPurpose;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface KycHandoffCreateResponse {
+  handoffToken: string;
+  handoffUrl: string;
+  gesture: string;
+  instruction: string;
+  expiresInSeconds: number;
+  expiresAt: string;
+}
+
+export interface KycHandoffStatusResponse {
+  status: "pending" | "completed";
+  accessToken?: string;
+  refreshToken?: string;
+  user?: AuthUser;
+  kycVerified?: boolean;
+  trustScoreBonusApplied?: number;
+  gesture?: string;
+  instruction?: string;
+  expiresAt?: string;
+}
+
+export interface UnreadRoomSummary {
+  roomId: string;
+  roomType: RoomType;
+  unreadCount: number;
+  lastMessageAt?: string | null;
+  lastMessagePreview?: string | null;
+}
+
+export interface UnreadSummary {
+  totalUnread: number;
+  rooms: UnreadRoomSummary[];
+}
+
+export interface IncomingInvite {
+  swipeId: string;
+  userId: string;
+  displayName: string;
+  age?: number | null;
+  avatarUrl?: string | null;
+  isKycVerified?: boolean;
+  trustScore?: number;
+  drinkingCapacity?: DrinkingCapacity | null;
+  action: SwipeAction;
+  inviteNote?: string | null;
+  vibeCategory?: VibeCategory | null;
+  districtName?: string | null;
+  radarLat?: number | null;
+  radarLng?: number | null;
+  distanceKm?: number | null;
+  distanceMeters?: number | null;
+  distanceLabel?: string | null;
+  createdAt: string;
+}
+
+export interface IncomingInvitesResponse {
+  totalCount: number;
+  invites: IncomingInvite[];
+}
+
+export interface PublicSafetyShare {
+  venueName?: string | null;
+  venueAddress?: string | null;
+  companionName?: string | null;
+  companionAvatarUrl?: string | null;
+  checkedIn?: boolean;
+  checkInAt?: string | null;
+  expiresAt?: string | null;
+  status?: string | null;
+  legalWarning?: string | null;
+  [key: string]: unknown;
 }

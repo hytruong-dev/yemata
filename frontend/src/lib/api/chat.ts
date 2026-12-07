@@ -4,9 +4,21 @@ import type {
   ChatMessage,
   MsgType,
   RoomType,
+  UnreadSummary,
 } from "@/lib/api/types";
 
 export const chatApi = {
+  unreadSummary() {
+    return apiFetch<UnreadSummary>("/conversations/unread-summary");
+  },
+
+  markRead(conversationId: string, roomType: RoomType = "match") {
+    return apiFetch(`/conversations/${conversationId}/read${toQuery({ roomType })}`, {
+      method: "POST",
+      body: {},
+    });
+  },
+
   history(
     conversationId: string,
     params: { roomType?: RoomType; limit?: number } = {},

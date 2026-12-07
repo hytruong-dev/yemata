@@ -18,7 +18,24 @@ import {
   SaigonSkylineSvg,
 } from "@/components/atoms";
 import { ApiError, authApi } from "@/lib/api";
+import { env } from "@/lib/env";
 import { useAuth } from "@/providers/auth-provider";
+
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize: (config: {
+            client_id: string;
+            callback: (response: { credential: string }) => void;
+          }) => void;
+          prompt: () => void;
+        };
+      };
+    };
+  }
+}
 
 export function PhoneOtpForm({
   onSuccess,
@@ -28,6 +45,7 @@ export function PhoneOtpForm({
   }) => void;
 }) {
   const { setSessionFromAuth } = useAuth();
+  const googleClientId = env.googleClientId;
   const [adultConfirmed, setAdultConfirmed] = React.useState(false);
   const [phone, setPhone] = React.useState("");
   const [otp, setOtp] = React.useState("");
@@ -35,6 +53,7 @@ export function PhoneOtpForm({
   const [otpSent, setOtpSent] = React.useState(false);
   const [sending, setSending] = React.useState(false);
   const [verifying, setVerifying] = React.useState(false);
+  const [gisReady, setGisReady] = React.useState(false);
 
   React.useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -44,6 +63,24 @@ export function PhoneOtpForm({
     );
     return () => clearInterval(timer);
   }, [secondsLeft]);
+
+  React.useEffect(() => {
+    if (!googleClientId) return;
+    const existing = document.getElementById("google-gsi");
+    if (existing) {
+      setGisReady(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.id = "google-gsi";
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = () => setGisReady(true);
+    script.onerror = () =>
+      toast.error("Không tải được Google Identity Services");
+    document.head.appendChild(script);
+  }, [googleClientId]);
 
   async function handleSendOtp() {
     if (!adultConfirmed) {
@@ -95,16 +132,10 @@ export function PhoneOtpForm({
     }
   }
 
-  async function handleGoogleDevLogin() {
-    if (!adultConfirmed) return;
+  async function completeGoogleLogin(idToken: string) {
     setVerifying(true);
     try {
-      // Dev fallback: BE accepts deterministic idToken hash when GOOGLE_CLIENT_ID unset
-      const result = await authApi.loginGoogle({
-        idToken: `dev-google-${Date.now()}`,
-        email: `dev_${Date.now()}@zomate.local`,
-        displayName: "ZoMate Google Dev",
-      });
+      const result = await authApi.loginGoogle({ idToken });
       setSessionFromAuth({
         user: result.user,
         requiresAgeVerification: result.requiresAgeVerification,
@@ -121,6 +152,27 @@ export function PhoneOtpForm({
     } finally {
       setVerifying(false);
     }
+  }
+
+  async function handleGoogleLogin() {
+    if (!adultConfirmed) {
+      toast.error("Bạn cần xác nhận đủ 18 tuổi.");
+      return;
+    }
+
+    if (googleClientId && gisReady && window.google?.accounts?.id) {
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: (response) => {
+          void completeGoogleLogin(response.credential);
+        },
+      });
+      window.google.accounts.id.prompt();
+      return;
+    }
+
+    // Dev fallback: BE accepts stub idToken when GOOGLE_CLIENT_ID unset
+    await completeGoogleLogin(`dev-google-${Date.now()}`);
   }
 
   return (
@@ -213,13 +265,21 @@ export function PhoneOtpForm({
         <Button
           type="button"
           variant="outline"
-          disabled={!adultConfirmed || verifying}
-          onClick={() => void handleGoogleDevLogin()}
+          disabled={
+            !adultConfirmed ||
+            verifying ||
+            Boolean(googleClientId && !gisReady)
+          }
+          onClick={() => void handleGoogleLogin()}
           className="zomate-glass h-12 w-full rounded-full text-sm font-semibold text-[#F8FAFC] hover:bg-[#13284D]"
         >
           <span className="mr-2 font-black text-[#38BDF8]">G</span>
           <span className="text-[#1E3A6E]">|</span>
-          <span className="ml-2">Đăng nhập bằng Google</span>
+          <span className="ml-2">
+            {googleClientId
+              ? "Đăng nhập bằng Google"
+              : "Đăng nhập Google (dev)"}
+          </span>
         </Button>
       </CardContent>
     </Card>

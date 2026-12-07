@@ -83,6 +83,19 @@ export function ChatVietQrView() {
 
   React.useEffect(() => {
     if (!activeMatch?.id) return;
+    void chatApi
+      .markRead(activeMatch.id, "match")
+      .then(() => {
+        void queryClient.invalidateQueries({
+          queryKey: ["conversations", "unread-summary"],
+        });
+        void queryClient.invalidateQueries({ queryKey: ["matches"] });
+      })
+      .catch(() => undefined);
+  }, [activeMatch?.id, queryClient]);
+
+  React.useEffect(() => {
+    if (!activeMatch?.id) return;
     let cleanup = () => {};
     void (async () => {
       try {
@@ -96,6 +109,9 @@ export function ChatVietQrView() {
                 return [...prev, message];
               },
             );
+            void queryClient.invalidateQueries({
+              queryKey: ["conversations", "unread-summary"],
+            });
           },
         });
       } catch {
@@ -471,11 +487,20 @@ export function ChatVietQrView() {
                     : "border-[#1E3A6E] bg-[#071124]/60 text-[#94A3B8]",
                 )}
               >
-                <div className="font-bold text-[#F8FAFC]">
-                  {item.partner.displayName}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-bold text-[#F8FAFC]">
+                    {item.partner.displayName}
+                  </div>
+                  {(item.unreadCount ?? 0) > 0 ? (
+                    <span className="min-w-4 rounded-full bg-[#38BDF8] px-1 text-center text-[10px] font-bold text-[#050D1E]">
+                      {item.unreadCount}
+                    </span>
+                  ) : null}
                 </div>
-                <div className="mt-0.5 text-[11px]">
-                  {item.venue?.name || item.meetupStatus}
+                <div className="mt-0.5 line-clamp-1 text-[11px]">
+                  {item.lastMessage?.content ||
+                    item.venue?.name ||
+                    item.meetupStatus}
                 </div>
               </button>
             ))}

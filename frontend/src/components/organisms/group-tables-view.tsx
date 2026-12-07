@@ -9,6 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
   ClinkingBeersSvg,
   KycBadge,
   PrimaryGradientButton,
@@ -24,6 +30,7 @@ import { cn } from "@/lib/utils";
 import {
   ApiError,
   tablesApi,
+  venuesApi,
   type GroupTableListItem,
 } from "@/lib/api";
 import { getCurrentPosition } from "@/lib/geo";
@@ -63,6 +70,8 @@ export function GroupTablesView() {
   const [filter, setFilter] = React.useState("Tất cả");
   const [selectedId, setSelectedId] = React.useState("");
   const [pendingIds, setPendingIds] = React.useState<Set<string>>(new Set());
+  const [hostSheetOpen, setHostSheetOpen] = React.useState(false);
+  const [createVenueId, setCreateVenueId] = React.useState("");
 
   const tablesQuery = useQuery({
     queryKey: ["tables"],
@@ -72,17 +81,39 @@ export function GroupTablesView() {
     },
   });
 
+  const nearbyVenuesQuery = useQuery({
+    queryKey: ["venues", "nearby", "tables-create"],
+    queryFn: async () => {
+      const geo = await getCurrentPosition();
+      return venuesApi.nearby({ lat: geo.lat, lng: geo.lng, radius: 3000 });
+    },
+  });
+
+  const nearbyVenues = nearbyVenuesQuery.data?.venues ?? [];
+
+  React.useEffect(() => {
+    if (!createVenueId && nearbyVenues[0]?.id) {
+      setCreateVenueId(nearbyVenues[0].id);
+    }
+  }, [nearbyVenues, createVenueId]);
+
+  const rawTables = tablesQuery.data ?? [];
+
   const tables = React.useMemo(() => {
-    const mapped = (tablesQuery.data ?? []).map(mapTable).map((t) =>
+    const mapped = rawTables.map(mapTable).map((t) =>
       pendingIds.has(t.id) ? { ...t, status: "pending" as const } : t,
     );
     if (filter === "Còn chỗ") {
       return mapped.filter((t) => t.status === "open");
     }
     return mapped;
-  }, [tablesQuery.data, pendingIds, filter]);
+  }, [rawTables, pendingIds, filter]);
 
   const selected = tables.find((t) => t.id === selectedId) ?? tables[0];
+  const selectedRaw = rawTables.find((t) => t.id === selected?.id);
+  const isHostOfSelected = Boolean(
+    user?.id && selectedRaw?.host.id === user.id,
+  );
 
   React.useEffect(() => {
     if (!selectedId && tables[0]?.id) setSelectedId(tables[0].id);
@@ -90,7 +121,7 @@ export function GroupTablesView() {
 
   const requestsQuery = useQuery({
     queryKey: ["tables", selected?.id, "requests"],
-    enabled: Boolean(selected?.id),
+    enabled: Boolean(selected?.id) && isHostOfSelected,
     queryFn: () => tablesApi.listRequests(selected!.id),
     retry: false,
   });
@@ -111,13 +142,15 @@ export function GroupTablesView() {
   const createMutation = useMutation({
     mutationFn: async () => {
       const geo = await getCurrentPosition();
+      const selectedVenue = nearbyVenues.find((v) => v.id === createVenueId);
       return tablesApi.create({
         title: `Bàn của ${user?.displayName || "ZoMate"}`,
-        venueNameCustom: "Quán gần đây",
+        venueId: selectedVenue?.id,
+        venueNameCustom: selectedVenue?.name || "Quán gần đây",
         lat: geo.lat,
         lng: geo.lng,
         maxSlots: 4,
-        vibeCategory: "craft_beer",
+        vibeCategory: selectedVenue?.vibeCategory || "craft_beer",
         billPolicy: "campuchia",
         currentMembers: 1,
         description: "Mời anh em gần đây ghép bàn",
@@ -156,6 +189,64 @@ export function GroupTablesView() {
 
   const handleJoin = (id: string) => joinMutation.mutate(id);
   const requests = requestsQuery.data ?? [];
+  const pendingRequestCount = requests.filter((r) => r.status === "pending")
+    .length;
+
+  const requestList = (
+    <div className="flex flex-col gap-2.5">
+      <span className="text-xs font-semibold text-[#38BDF8]">
+        Yêu cầu tham gia ({requests.length})
+      </span>
+      {requests.length === 0 ? (
+        <p className="text-xs text-[#94A3B8]">Chưa có yêu cầu</p>
+      ) : null}
+      {requests.map((req) => (
+        <div
+          key={req.id}
+          className="flex items-center justify-between gap-2 rounded-xl border border-[#1E3A6E] bg-[#071124]/60 p-3"
+        >
+          <span className="text-xs font-medium text-[#F8FAFC]">
+            {req.requester.displayName} • {req.status}
+          </span>
+          {req.status === "pending" && selected ? (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={decideMutation.isPending}
+                onClick={() =>
+                  decideMutation.mutate({
+                    tableId: selected.id,
+                    reqId: req.id,
+                    status: "rejected",
+                  })
+                }
+                className="h-7 border-[#1E3A6E] bg-[#0C1A36] text-[11px] text-[#94A3B8]"
+              >
+                Từ chối
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={decideMutation.isPending}
+                onClick={() =>
+                  decideMutation.mutate({
+                    tableId: selected.id,
+                    reqId: req.id,
+                    status: "approved",
+                  })
+                }
+                className="h-7 bg-[#2563EB] text-[11px] text-[#F8FAFC]"
+              >
+                Duyệt
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-5 lg:px-8">
@@ -165,12 +256,32 @@ export function GroupTablesView() {
           type="button"
           size="icon"
           variant="ghost"
-          aria-label="Thông báo"
+          aria-label="Yêu cầu vào bàn"
+          disabled={!isHostOfSelected}
+          onClick={() => setHostSheetOpen(true)}
           className="relative text-[#F8FAFC]"
         >
           <Bell className="size-5" />
+          {pendingRequestCount > 0 ? (
+            <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-red-500" />
+          ) : null}
         </Button>
       </div>
+
+      <Sheet open={hostSheetOpen} onOpenChange={setHostSheetOpen}>
+        <SheetContent
+          side="bottom"
+          className="max-h-[80dvh] overflow-y-auto rounded-t-2xl border-[#1E3A6E] bg-[#0C1A36] text-[#F8FAFC] lg:hidden"
+        >
+          <SheetHeader>
+            <SheetTitle className="text-[#F8FAFC]">
+              Duyệt yêu cầu
+              {selected ? `: ${selected.venueName}` : ""}
+            </SheetTitle>
+          </SheetHeader>
+          <div className="mt-4 px-1 pb-6">{requestList}</div>
+        </SheetContent>
+      </Sheet>
 
       <div className="relative flex items-end justify-between gap-3 overflow-hidden rounded-2xl py-2">
         <SaigonSkylineSvg className="absolute bottom-0 right-0 h-16 w-48 opacity-55" />
@@ -183,6 +294,20 @@ export function GroupTablesView() {
         </div>
         <div className="relative z-10 flex flex-col items-end gap-2">
           <ClinkingBeersSvg className="size-12" />
+          {nearbyVenues.length > 0 ? (
+            <select
+              value={createVenueId}
+              onChange={(e) => setCreateVenueId(e.target.value)}
+              className="max-w-[180px] rounded-full border border-[#1E3A6E] bg-[#071124] px-3 py-1.5 text-[11px] text-[#F8FAFC]"
+              aria-label="Chọn quán gần đây"
+            >
+              {nearbyVenues.slice(0, 8).map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <PrimaryGradientButton
             type="button"
             disabled={createMutation.isPending}
@@ -271,59 +396,11 @@ export function GroupTablesView() {
 
                 <Separator className="bg-[#1E3A6E]" />
 
-                <div className="flex flex-col gap-2.5">
-                  <span className="text-xs font-semibold text-[#38BDF8]">
-                    Yêu cầu tham gia ({requests.length})
-                  </span>
-                  {requests.length === 0 ? (
-                    <p className="text-xs text-[#94A3B8]">Chưa có yêu cầu</p>
-                  ) : null}
-                  {requests.map((req) => (
-                    <div
-                      key={req.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[#1E3A6E] bg-[#071124]/60 p-3"
-                    >
-                      <span className="text-xs font-medium text-[#F8FAFC]">
-                        {req.requester.displayName} • {req.status}
-                      </span>
-                      {req.status === "pending" ? (
-                        <div className="flex items-center gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={decideMutation.isPending}
-                            onClick={() =>
-                              decideMutation.mutate({
-                                tableId: selected.id,
-                                reqId: req.id,
-                                status: "rejected",
-                              })
-                            }
-                            className="h-7 border-[#1E3A6E] bg-[#0C1A36] text-[11px] text-[#94A3B8]"
-                          >
-                            Từ chối
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={decideMutation.isPending}
-                            onClick={() =>
-                              decideMutation.mutate({
-                                tableId: selected.id,
-                                reqId: req.id,
-                                status: "approved",
-                              })
-                            }
-                            className="h-7 bg-[#2563EB] text-[11px] text-[#F8FAFC]"
-                          >
-                            Duyệt
-                          </Button>
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
+                {isHostOfSelected ? requestList : (
+                  <p className="text-xs text-[#94A3B8]">
+                    Chỉ chủ bàn mới xem được hộp duyệt yêu cầu.
+                  </p>
+                )}
 
                 <PrimaryGradientButton
                   type="button"

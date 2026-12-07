@@ -190,9 +190,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (status === "loading") return;
 
     const isPublic =
-      PUBLIC_PATHS.has(pathname) || pathname.startsWith("/safety/share");
+      PUBLIC_PATHS.has(pathname) ||
+      pathname.startsWith("/safety/share") ||
+      pathname.startsWith("/s/");
 
-    if (status === "anonymous" && !isPublic) {
+    const isKycHandoff = pathname.startsWith("/kyc/handoff");
+
+    if (status === "anonymous" && !isPublic && !isKycHandoff) {
       router.replace("/login");
       return;
     }
@@ -200,7 +204,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (
       status === "authenticated" &&
       requiresAgeVerification &&
-      pathname !== "/kyc"
+      pathname !== "/kyc" &&
+      !isKycHandoff
     ) {
       router.replace("/kyc");
       return;

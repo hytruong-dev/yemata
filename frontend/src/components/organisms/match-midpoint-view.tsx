@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { Bell, Heart, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -15,9 +16,35 @@ import {
   type MidpointVenueItem,
 } from "@/components/molecules";
 import { DEMO_MEDIA } from "@/lib/demo-media";
-import { ApiError, matchesApi } from "@/lib/api";
+import {
+  ApiError,
+  matchesApi,
+  venuesApi,
+  type VenueRecommendation,
+} from "@/lib/api";
+import { getCurrentPosition } from "@/lib/geo";
 import { readMatchResult } from "@/components/organisms/discovery-swipe-view";
 import { useAuth } from "@/providers/auth-provider";
+
+function mapVenueItems(list: VenueRecommendation[]): MidpointVenueItem[] {
+  return list.map((v, i) => ({
+    id: v.id,
+    rank: i + 1,
+    name: v.name,
+    distanceLabel:
+      typeof v.distanceMeters === "number"
+        ? `${Math.round(v.distanceMeters)}m`
+        : v.district || "Gần đây",
+    rating: v.rating || 4.5,
+    category: v.vibeCategory || "Quán gần bạn",
+    image:
+      i === 0
+        ? DEMO_MEDIA.venues.biaCraft
+        : i === 1
+          ? DEMO_MEDIA.venues.ginHouse
+          : DEMO_MEDIA.venues.pasteur,
+  }));
+}
 
 export function MatchMidpointView() {
   const router = useRouter();
@@ -26,43 +53,42 @@ export function MatchMidpointView() {
   const stored = React.useMemo(() => readMatchResult(), []);
   const matchId = searchParams.get("matchId") || stored?.matchId || "";
   const partnerName = stored?.partnerName || "đối phương";
+  const storedVenues = stored?.venues ?? [];
+
+  const nearbyQuery = useQuery({
+    queryKey: ["venues", "nearby", "match-fallback"],
+    enabled: storedVenues.length === 0,
+    queryFn: async () => {
+      const geo = await getCurrentPosition();
+      return venuesApi.nearby({ lat: geo.lat, lng: geo.lng, radius: 3000 });
+    },
+  });
 
   const venues: MidpointVenueItem[] = React.useMemo(() => {
-    const fromApi = stored?.venues ?? [];
-    if (fromApi.length === 0) {
-      return [
-        {
-          id: "fallback",
-          rank: 1,
-          name: "Chưa có gợi ý quán",
-          distanceLabel: "-",
-          rating: 0,
-          category: "Hãy swipe lại để match",
-          image: DEMO_MEDIA.venues.biaCraft,
-        },
-      ];
-    }
-    return fromApi.map((v, i) => ({
-      id: v.id,
-      rank: i + 1,
-      name: v.name,
-      distanceLabel:
-        typeof v.distanceMeters === "number"
-          ? `${Math.round(v.distanceMeters)}m`
-          : v.district || "Gần đây",
-      rating: v.rating || 4.5,
-      category: v.vibeCategory,
-      image:
-        i === 0
-          ? DEMO_MEDIA.venues.biaCraft
-          : i === 1
-            ? DEMO_MEDIA.venues.ginHouse
-            : DEMO_MEDIA.venues.pasteur,
-    }));
-  }, [stored]);
+    if (storedVenues.length > 0) return mapVenueItems(storedVenues);
+    const nearby = nearbyQuery.data?.venues ?? [];
+    if (nearby.length > 0) return mapVenueItems(nearby);
+    return [
+      {
+        id: "fallback",
+        rank: 1,
+        name: nearbyQuery.isLoading
+          ? "Đang tìm quán gần bạn..."
+          : "Chưa có gợi ý quán",
+        distanceLabel: "-",
+        rating: 0,
+        category: "Hãy swipe lại để match",
+        image: DEMO_MEDIA.venues.biaCraft,
+      },
+    ];
+  }, [storedVenues, nearbyQuery.data, nearbyQuery.isLoading]);
 
-  const [selectedId, setSelectedId] = React.useState(venues[0]?.id || "");
+  const [selectedId, setSelectedId] = React.useState("");
   const [confirming, setConfirming] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!selectedId && venues[0]?.id) setSelectedId(venues[0].id);
+  }, [venues, selectedId]);
 
   async function handleConfirm() {
     if (!matchId || !selectedId || selectedId === "fallback") {

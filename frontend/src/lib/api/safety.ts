@@ -1,5 +1,6 @@
 import { apiFetch } from "@/lib/api/client";
 import type {
+  PublicSafetyShare,
   RideHailingLinks,
   SafetyShareLinkResponse,
 } from "@/lib/api/types";
@@ -19,7 +20,9 @@ export const safetyApi = {
   },
 
   getPublicShare(token: string) {
-    return apiFetch(`/safety/share-link/${token}`, { auth: false });
+    return apiFetch<PublicSafetyShare>(`/safety/share-link/${token}`, {
+      auth: false,
+    });
   },
 
   rideLinks() {

@@ -1,5 +1,9 @@
 import { apiFetch } from "@/lib/api/client";
-import type { SwipeAction, SwipeResponse } from "@/lib/api/types";
+import type {
+  IncomingInvitesResponse,
+  SwipeAction,
+  SwipeResponse,
+} from "@/lib/api/types";
 
 export const swipesApi = {
   create(body: {
@@ -18,5 +22,9 @@ export const swipesApi = {
       message?: string;
       target?: { userId: string; displayName?: string };
     }>("/swipes/rewind", { method: "POST" });
+  },
+
+  incoming() {
+    return apiFetch<IncomingInvitesResponse>("/swipes/incoming");
   },
 };

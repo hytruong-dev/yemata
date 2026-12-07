@@ -7,4 +7,5 @@ export * from "./match-midpoint-view";
 export * from "./group-tables-view";
 export * from "./chat-vietqr-view";
 export * from "./safety-review-view";
+export * from "./settings-view";
 
