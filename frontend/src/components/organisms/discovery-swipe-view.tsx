@@ -81,6 +81,7 @@ export function DiscoverySwipeView() {
   const queryClient = useQueryClient();
   const live = useLiveSession();
   const [index, setIndex] = React.useState(0);
+  const [canRewind, setCanRewind] = React.useState(false);
 
   const liveReady = !live.query.isLoading;
   const needsLenDen = liveReady && !live.isActive;
@@ -110,8 +111,12 @@ export function DiscoverySwipeView() {
         router.push(`/match?matchId=${result.matchId}`);
         return;
       }
-      if (vars.action === "pass") toast.message("Đã bỏ qua");
-      else toast.message("Đã thích — chờ đối phương phản hồi");
+      if (vars.action === "pass") {
+        setCanRewind(true);
+        toast.message("Đã bỏ qua");
+      } else {
+        toast.message("Đã thích — chờ đối phương phản hồi");
+      }
       setIndex((i) => i + 1);
       void queryClient.invalidateQueries({ queryKey: ["discovery", "feed"] });
     },
@@ -134,7 +139,8 @@ export function DiscoverySwipeView() {
     mutationFn: () => swipesApi.rewind(),
     onSuccess: () => {
       toast.success("Đã rewind lượt pass gần nhất");
-      setIndex((i) => Math.max(0, i - 1));
+      setCanRewind(false);
+      setIndex(0);
       void queryClient.invalidateQueries({ queryKey: ["discovery", "feed"] });
     },
     onError: (error) => {
@@ -144,8 +150,10 @@ export function DiscoverySwipeView() {
     },
   });
 
+  const actionsBusy = swipeMutation.isPending || rewindMutation.isPending;
+
   function act(action: SwipeAction) {
-    if (!currentCandidate) return;
+    if (!currentCandidate || actionsBusy) return;
     if (!live.isActive) {
       toast.error("Hãy bật Lên Đèn trước khi khám phá");
       router.push("/lenden");
@@ -287,6 +295,8 @@ export function DiscoverySwipeView() {
               onPass={() => act("pass")}
               onSuperInvite={() => act("super_invite")}
               onLike={() => act("like")}
+              rewindDisabled={!canRewind || actionsBusy}
+              actionsDisabled={actionsBusy}
             />
           </div>
 

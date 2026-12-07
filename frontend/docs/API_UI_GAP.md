@@ -1,49 +1,130 @@
 # Gap inventory: UI ↔ API (ZÔMATE)
 
-Cập nhật sau khi gắn REST + WebSocket vào frontend prototype. Mục tiêu: backlog rõ ràng, không redesign trong PR gắn API.
+Cập nhật sau backlog FE wire (2026-12-04 BE → FE gắn đủ client/route). Mục tiêu: backlog rõ ràng, không redesign trong PR gắn API.
 
 ## A. Đã gắn (UI có + API có)
 
 | Màn / flow | API / WS |
 |------------|----------|
 | `/login` OTP | `POST /auth/otp/request`, `POST /auth/otp/verify`, refresh/logout |
-| `/kyc` | `GET /auth/kyc-challenge`, `POST /auth/verify-age-kyc`, `PATCH /profile/me` |
-| `/lenden` + shell toggle | `GET/POST/DELETE /sessions/live`, `POST /sessions/live/extend` |
-| `/discover` + rewind control | `GET /discovery/feed`, `POST /swipes`, `POST /swipes/rewind` |
+| `/login` Google | GIS khi có `NEXT_PUBLIC_GOOGLE_CLIENT_ID`; stub `idToken` khi trống (khớp BE fallback) |
+| `/kyc` | `GET /auth/kyc-challenge`, `POST /media/upload?purpose=kyc`, `POST /auth/verify-age-kyc`, `PATCH /profile/me` |
+| KYC QR handoff | `POST/GET /auth/kyc-handoff`, `POST .../complete`, route `/kyc/handoff/[token]`, socket `kyc:handoff_completed` |
+| `/lenden` + shell toggle | `GET/POST/DELETE /sessions/live`, `POST /sessions/live/extend`, `GET /swipes/incoming` |
+| `/discover` + rewind | `GET /discovery/feed`, `POST /swipes`, `POST /swipes/rewind` (disable khi pending / chưa pass) |
 | `/radar` filters | cùng feed + query `radius` / vibe / timeSlot / gender |
-| `/match` | venues từ swipe + `PATCH /matches/:id/confirm-venue` |
-| `/chat` | `GET /matches`, messages REST, Socket `room:join` / `chat:send` / `chat:message`, `POST .../bill-split` |
-| `/tables` | list/create/join + host `GET/PATCH .../requests` |
-| `/safety` | share-link, ride-links, match review, reports form tối thiểu |
+| `/match` | venues từ swipe + fallback `GET /venues/nearby` + `PATCH /matches/:id/confirm-venue` |
+| `/chat` | `GET /matches` (`unreadCount`/`lastMessage`), mark-read, unread-summary badge shell, messages REST + Socket, bill-split |
+| `/tables` | list/create/join + host requests desktop + mobile `Sheet`; gợi ý venue nearby khi tạo bàn |
+| `/safety` | share-link, ride-links, match review, reports (details + block checkbox) |
+| `/s/[token]` | `GET /safety/share-link/:token` (public, không AppShell) |
+| `/settings` | `DELETE /profile/me` + confirm dialog |
 | Shell logout | `POST /auth/logout` |
 
-## B. API có — UI còn thiếu / mỏng (backlog)
+## B. API có — UI còn thiếu / mỏng (sau wire)
 
-| API | Gap UI |
-|-----|--------|
-| `GET /safety/share-link/:token` (Public) | Chưa có trang public `/s/[token]` (hoặc `/safety/share/[token]`) cho người thân |
-| `POST /auth/google` | Có nút Google; chưa GIS / idToken production flow |
-| `GET/PATCH /tables/:id/requests` | Host duyệt đã có trong panel desktop tables; mobile host inbox vẫn mỏng |
-| `POST /swipes/rewind` | Đã thêm control tối thiểu trên discover; UX rewind có thể polish |
-| `DELETE /profile/me` | Chưa có Settings / xóa tài khoản |
-| `GET /venues/nearby` | Match nghiêng midpoint; chưa browse nearby riêng |
-| `POST /safety/reports` | Form tối thiểu trong Safety; chưa màn tố cáo đầy đủ |
+| API / hạ tầng | Gap còn lại | Task BE |
+|---------------|-------------|---------|
+| Google OAuth production | Cần Client ID thật trên FE **và** `GOOGLE_CLIENT_ID` trùng audience trên BE | [BE-3](#be-3--google-oauth-production-sync-p1) |
+| Media storage production | Dev `/uploads/*` ổn; prod cần BE cấu hình `S3_*` / `S3_PUBLIC_URL` | [BE-4](#be-4--media-storage-production-s3r2-p1) |
+| KYC handoff mobile cold-start | Upload media vẫn cần JWT — mobile quét QR phải đã login cùng user | [BE-1](#be-1--kyc-handoff--media-upload-auth-p0) |
+| PWA / native push | Ngoài phạm vi sprint FE này | — |
 
-## C. UI / ý tưởng — BE hoặc hạ tầng đã bổ sung & còn lại
+## C. Đã gắn từ backlog BE 2026-12-04
 
-> **Cập nhật 2026-12-04:** Backend đã triển khai đầy đủ các API còn thiếu dưới đây (chi tiết request/response xem tại [BE_UPDATES_FOR_FE.md](./BE_UPDATES_FOR_FE.md) và Swagger `http://localhost:4000/api/docs`).
+| Ý tưởng | Trạng thái FE |
+|---------|---------------|
+| `KycQrHandoffCard` + `/kyc/handoff/[token]` | **Đã gắn** |
+| Upload selfie KYC | **Đã gắn** qua `mediaApi.upload` |
+| Unread badge + mark read | **Đã gắn** AppShell + chat open |
+| Lời mời đang chờ (`/lenden`) | **Đã gắn** `swipesApi.incoming()` |
+| Public share `/s/[token]` | **Đã gắn** |
+| Settings xóa tài khoản | **Đã gắn** |
+| Soft KYC “100%” marketing | **Đúng thiết kế BE** — không đổi |
 
-| Ý tưởng | Trạng thái BE | Chi tiết |
-|---------|---------------|----------|
-| `KycQrHandoffCard` desktop | **Đã có API trên BE** | `POST /api/auth/kyc-handoff`, `GET /api/auth/kyc-handoff/:token`, `POST /api/auth/kyc-handoff/:token/complete` + Socket event `kyc:handoff_completed` — chờ FE nối UI/route `/kyc/handoff/[token]`. |
-| Upload selfie KYC thật | **Đã có API trên BE** | `POST /api/media/upload?purpose=kyc\|avatars\|chat` (multipart <= 5MB, JPG/PNG/WebP) + static `/uploads/*` (sẵn sàng chuyển sang S3/R2 qua `S3_PUBLIC_URL`). Chờ FE gửi file từ `/kyc`. |
-| Unread badge chat cố định | **Đã có API trên BE** | `GET /api/conversations/unread-summary`, `POST /api/conversations/:id/read`, `unreadCount` + `lastMessage` trong `GET /api/matches`. Chờ FE gắn vào `AppShell`. |
-| Lời mời đang chờ (`/lenden`) | **Đã có API trên BE** | `GET /api/swipes/incoming` trả về `like` / `super_invite` thực trong 24h (fuzzed location). Chờ FE gắn thay mock `"Minh Anh (2)"`. |
-| Google OAuth production | **Đã verify trên BE** | BE đã xác thực token thật qua Google `tokeninfo` khi set `GOOGLE_CLIENT_ID` (dev fallback khi trống). Còn thiếu cấu hình GIS Client ID phía FE & `GOOGLE_CLIENT_ID` môi trường prod. |
-| Soft KYC “100%” marketing | **Đúng thiết kế** | Gate cứng là 18+ (`verify-age-kyc`), selfie là bonus (`+15` Trust Score & tích xanh). |
-
-## D. Ngoài phạm vi lần gắn API này
+## D. Ngoài phạm vi (FE)
 
 - Redesign UX, PWA, native push
-- Google OAuth production khi chưa có `GOOGLE_CLIENT_ID`
-- Trang public share-link (mục B) — ưu tiên backlog UI mới tiếp theo
+- Sửa Nest/static CORS/S3 từ phía FE (nhờ BE nếu ảnh bị chặn CORP — xem [BE-5](#be-5--cors--corp-static-ảnh-uploads-p1))
+- Đổi gate 18+ / soft KYC marketing
+
+---
+
+## E. Task gửi Backend
+
+> FE **không** sửa code BE trong PR wire. Copy mục này cho đội BE. Chi tiết contract hiện tại: [BE_UPDATES_FOR_FE.md](./BE_UPDATES_FOR_FE.md), Swagger `http://localhost:4000/api/docs`.
+
+**Ưu tiên sprint:** BE-1 + BE-2 → BE-5 → BE-3 + BE-4 → BE-6.
+
+### BE-1 — KYC handoff + media upload auth *(P0)*
+
+**Vấn đề:** `POST /auth/kyc-handoff/:token/complete` là Public; `POST /media/upload` vẫn cần JWT → điện thoại quét QR chưa login không upload selfie được.
+
+**FE tạm:** giả định mobile đã login cùng tài khoản trước khi mở `/kyc/handoff/[token]`.
+
+**Cần BE chọn 1 hướng**
+
+| Option | Mô tả |
+|--------|--------|
+| **(a)** | Giữ như hiện tại — document “mobile phải login cùng user”; FE giữ flow hiện tại. |
+| **(b)** *(ưu tiên UX)* | Upload gắn `handoffToken` (public/scoped), **hoặc** nhận `multipart` selfie trực tiếp trên `POST .../complete`. |
+
+**Acceptance**
+
+- [ ] Product/BE chọn (a) hoặc (b) và ghi Swagger/docs.
+- [ ] Nếu (b): FE có contract mới để đổi client 1 chỗ, không đụng auth gate khác.
+
+### BE-2 — `handoffUrl` / `shareUrl` base URL *(P0)*
+
+**Vấn đề:** QR/link phải mở đúng FE (`/kyc/handoff/...`, `/s/...`), không trỏ nhầm API host.
+
+**Cần BE:** confirm `APP_PUBLIC_URL` (local `http://localhost:3000` / prod domain FE); `handoffUrl` / `shareUrl` build từ base này; ghi env vào BE README / `.env.example`.
+
+**Acceptance**
+
+- [ ] Quét QR / mở link Incognito vào đúng route FE.
+- [ ] Document env var rõ.
+
+### BE-3 — Google OAuth production sync *(P1)*
+
+**Vấn đề:** FE bật GIS khi có `NEXT_PUBLIC_GOOGLE_CLIENT_ID`; BE verify audience qua `GOOGLE_CLIENT_ID`.
+
+**Cần BE:** set `GOOGLE_CLIENT_ID` trùng audience với Client ID FE; confirm OAuth Web client đúng origin FE trên staging/prod.
+
+**Acceptance**
+
+- [ ] Login Google thật (không stub) trên staging/prod.
+- [ ] Dev vẫn fallback khi Client ID trống (nếu vẫn cần).
+
+### BE-4 — Media storage production (S3/R2) *(P1)*
+
+**Vấn đề:** Dev `/uploads/*` ổn; prod cần URL bền sau redeploy.
+
+**Cần BE:** cấu hình `S3_*` / `S3_PUBLIC_URL` (hoặc R2); `POST /media/upload` trả `url` public ổn định.
+
+**Acceptance**
+
+- [ ] Ảnh KYC/avatar còn load sau deploy mới.
+- [ ] FE không cần đổi — chỉ lưu/hiển thị `url` trả về.
+
+### BE-5 — CORS / CORP static ảnh `/uploads` *(P1)*
+
+**Vấn đề:** FE `:3000` load `API:4000/uploads/...` có thể bị chặn header static.
+
+**Cần BE:** confirm static cho phép FE origin (CORS/CORP phù hợp). Nếu ảnh vỡ: chỉnh Nest static — không nhờ FE proxy.
+
+**Acceptance**
+
+- [ ] `<img src="http://localhost:4000/uploads/...">` hiện được từ `http://localhost:3000`.
+- [ ] Prod tương tự với domain FE/API.
+
+### BE-6 — Public share payload completeness *(P2)*
+
+**Vấn đề:** FE bind `/s/[token]` theo Swagger `GET /safety/share-link/:token`; thiếu field thì FE không invent.
+
+**Cần BE audit:** venue name/address; companion/partner (fuzzed nếu cần); check-in status/time; `expiresAt`; message 404/expired tiếng Việt; cập nhật Swagger nếu bổ sung.
+
+**Acceptance**
+
+- [ ] Schema đủ field UI đang hiển thị (hoặc báo rõ field nào không có).
+- [ ] 404 / expired message ổn định.

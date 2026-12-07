@@ -2,6 +2,8 @@ import { apiFetch } from "@/lib/api/client";
 import { authStorage } from "@/lib/api/auth-storage";
 import type {
   AuthTokensResponse,
+  KycHandoffCreateResponse,
+  KycHandoffStatusResponse,
   OtpRequestResponse,
 } from "@/lib/api/types";
 
@@ -86,5 +88,35 @@ export const authApi = {
     } finally {
       authStorage.clear();
     }
+  },
+
+  createKycHandoff() {
+    return apiFetch<KycHandoffCreateResponse>("/auth/kyc-handoff", {
+      method: "POST",
+      body: {},
+    });
+  },
+
+  getKycHandoff(token: string) {
+    return apiFetch<KycHandoffStatusResponse>(`/auth/kyc-handoff/${token}`);
+  },
+
+  completeKycHandoff(
+    token: string,
+    body: {
+      birthDate?: string;
+      gpsConsent?: boolean;
+      kycConsent?: boolean;
+      kycSelfieUrl?: string;
+    },
+  ) {
+    return apiFetch<KycHandoffStatusResponse>(
+      `/auth/kyc-handoff/${token}/complete`,
+      {
+        method: "POST",
+        auth: false,
+        body,
+      },
+    );
   },
 };

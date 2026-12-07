@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
   Check,
@@ -21,6 +23,7 @@ import {
 import { LenDenHeroCard } from "@/components/molecules";
 import { DEMO_MEDIA } from "@/lib/demo-media";
 import { cn } from "@/lib/utils";
+import { swipesApi } from "@/lib/api";
 import { useLiveSession } from "@/hooks/use-live-session";
 import { useAuth } from "@/providers/auth-provider";
 import type { VibeCategory } from "@/lib/api/types";
@@ -37,6 +40,14 @@ export function LenDenHomeView() {
   const [selectedMood, setSelectedMood] = React.useState("buddy");
   const [fuzzLocation, setFuzzLocation] = React.useState(true);
   const displayName = profile?.displayName || user?.displayName || "ZoMate";
+
+  const incomingQuery = useQuery({
+    queryKey: ["swipes", "incoming"],
+    queryFn: () => swipesApi.incoming(),
+    refetchInterval: 30_000,
+  });
+  const invites = incomingQuery.data?.invites ?? [];
+  const inviteCount = incomingQuery.data?.totalCount ?? invites.length;
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 py-5 lg:max-w-2xl">
@@ -184,37 +195,57 @@ export function LenDenHomeView() {
         <div className="flex items-center justify-between">
           <h3 className="inline-flex items-center gap-2 text-sm font-extrabold text-[#F8FAFC]">
             <Users className="size-4 text-[#38BDF8]" />
-            <span>Lời mời đang chờ (2)</span>
+            <span>Lời mời đang chờ ({inviteCount})</span>
           </h3>
-          <ChevronRight className="size-4 text-[#94A3B8]" />
+          <Link href="/discover" aria-label="Xem discover">
+            <ChevronRight className="size-4 text-[#94A3B8]" />
+          </Link>
         </div>
-        <Card className="zomate-glass rounded-2xl border-0">
-          <CardContent className="flex items-center justify-between gap-3 p-3.5">
-            <div className="flex items-center gap-3">
-              <Avatar className="size-12 border border-[#38BDF8]/50">
-                <AvatarImage src={DEMO_MEDIA.avatars.minhAnh} alt="Minh Anh" className="object-cover" />
-                <AvatarFallback className="bg-[#13223D] text-xs font-bold text-[#F8FAFC]">
-                  MA
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-bold text-[#F8FAFC]">
-                  Minh Anh <span className="text-[#38BDF8]">✓</span>
-                </span>
-                <span className="text-xs text-[#94A3B8]">
-                  <span className="text-emerald-400">●</span> KYC ✓ • 450m
-                </span>
+        {incomingQuery.isLoading ? (
+          <p className="text-xs text-[#94A3B8]">Đang tải lời mời...</p>
+        ) : null}
+        {!incomingQuery.isLoading && invites.length === 0 ? (
+          <p className="text-xs text-[#94A3B8]">
+            Chưa có like / super invite trong 24h.
+          </p>
+        ) : null}
+        {invites.map((invite) => (
+          <Card key={invite.swipeId} className="zomate-glass rounded-2xl border-0">
+            <CardContent className="flex items-center justify-between gap-3 p-3.5">
+              <div className="flex items-center gap-3">
+                <Avatar className="size-12 border border-[#38BDF8]/50">
+                  <AvatarImage
+                    src={invite.avatarUrl || DEMO_MEDIA.avatars.minhAnh}
+                    alt={invite.displayName}
+                    className="object-cover"
+                  />
+                  <AvatarFallback className="bg-[#13223D] text-xs font-bold text-[#F8FAFC]">
+                    {invite.displayName.slice(0, 2).toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-sm font-bold text-[#F8FAFC]">
+                    {invite.displayName}{" "}
+                    {invite.isKycVerified ? (
+                      <span className="text-[#38BDF8]">✓</span>
+                    ) : null}
+                  </span>
+                  <span className="text-xs text-[#94A3B8]">
+                    <span className="text-emerald-400">●</span>{" "}
+                    {invite.action === "super_invite" ? "Super invite" : "Like"}{" "}
+                    • {invite.distanceLabel || "Gần bạn"}
+                  </span>
+                </div>
               </div>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              className="zomate-cta h-9 rounded-full px-5 text-xs font-bold text-[#F8FAFC]"
-            >
-              Xem
-            </Button>
-          </CardContent>
-        </Card>
+              <Link
+                href="/discover"
+                className="zomate-cta inline-flex h-9 items-center rounded-full px-5 text-xs font-bold text-[#F8FAFC]"
+              >
+                Xem
+              </Link>
+            </CardContent>
+          </Card>
+        ))}
       </div>
     </div>
   );

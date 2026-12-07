@@ -58,6 +58,8 @@ export function SafetyReviewView() {
   const [shareUrl, setShareUrl] = React.useState("");
   const [reportOpen, setReportOpen] = React.useState(false);
   const [reportReason, setReportReason] = React.useState("harassment");
+  const [reportDetails, setReportDetails] = React.useState("");
+  const [blockUser, setBlockUser] = React.useState(true);
 
   const matchesQuery = useQuery({
     queryKey: ["matches"],
@@ -140,13 +142,14 @@ export function SafetyReviewView() {
         reportedUserId: partner.id,
         matchId: latestMatch?.id,
         reason: reportReason,
-        details: note || undefined,
-        blockUser: true,
+        details: reportDetails.trim() || undefined,
+        blockUser,
       });
     },
     onSuccess: () => {
       setReportOpen(false);
-      toast.success("Đã gửi báo cáo");
+      setReportDetails("");
+      toast.success(blockUser ? "Đã gửi báo cáo & chặn" : "Đã gửi báo cáo");
     },
     onError: (error) => {
       toast.error(
@@ -421,15 +424,40 @@ export function SafetyReviewView() {
               <option value="no_show">Không đến</option>
               <option value="fake_profile">Hồ sơ giả</option>
               <option value="unsafe">Không an toàn</option>
+              <option value="spam">Spam</option>
+              <option value="underage">Nghi ngờ dưới 18</option>
               <option value="other">Khác</option>
             </select>
+            <label className="text-xs font-semibold text-[#F8FAFC]">
+              Chi tiết
+            </label>
+            <textarea
+              value={reportDetails}
+              onChange={(e) => setReportDetails(e.target.value)}
+              rows={3}
+              placeholder="Mô tả ngắn tình huống..."
+              className="rounded-lg border border-[#1E3A6E] bg-[#071124] px-2 py-1.5 text-xs text-[#F8FAFC] placeholder:text-[#64748B]"
+            />
+            <label className="flex items-center gap-2 text-xs text-[#CBD5E1]">
+              <input
+                type="checkbox"
+                checked={blockUser}
+                onChange={(e) => setBlockUser(e.target.checked)}
+                className="size-3.5 accent-[#38BDF8]"
+              />
+              Chặn người dùng này
+            </label>
             <Button
               type="button"
               disabled={reportMutation.isPending || !partner?.id}
               onClick={() => reportMutation.mutate()}
               className="h-9 bg-red-600 text-xs font-bold text-white hover:bg-red-500"
             >
-              {reportMutation.isPending ? "Đang gửi..." : "Gửi báo cáo & chặn"}
+              {reportMutation.isPending
+                ? "Đang gửi..."
+                : blockUser
+                  ? "Gửi báo cáo & chặn"
+                  : "Gửi báo cáo"}
             </Button>
           </div>
         ) : null}

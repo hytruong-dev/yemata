@@ -14,6 +14,7 @@ export { tablesApi } from "@/lib/api/tables";
 export { matchesApi } from "@/lib/api/matches";
 export { chatApi } from "@/lib/api/chat";
 export { safetyApi } from "@/lib/api/safety";
+export { mediaApi } from "@/lib/api/media";
 export { API_ERROR_CODES } from "@/lib/api/error-codes";
 export {
   authUserFromAccessToken,

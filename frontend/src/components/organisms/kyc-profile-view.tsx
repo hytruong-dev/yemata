@@ -20,7 +20,7 @@ import {
 } from "@/components/molecules";
 import { DEMO_MEDIA } from "@/lib/demo-media";
 import { isAdult, isFutureBirthDate, UNDER_18_WARNING } from "@/lib/age";
-import { ApiError, authApi, profileApi } from "@/lib/api";
+import { ApiError, authApi, mediaApi, profileApi } from "@/lib/api";
 import { useAuth } from "@/providers/auth-provider";
 
 export function KycProfileView() {
@@ -41,6 +41,10 @@ export function KycProfileView() {
   } | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [leaving, setLeaving] = React.useState(false);
+  const [selfiePreview, setSelfiePreview] = React.useState<string | null>(null);
+  const [selfieUrl, setSelfieUrl] = React.useState<string | null>(null);
+  const [uploadingSelfie, setUploadingSelfie] = React.useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
   const profileRef = React.useRef<DrinkerProfileValues>({
     displayName: "",
     birthDate: "",
@@ -129,6 +133,7 @@ export function KycProfileView() {
           gpsConsent: true,
           kycConsent: true,
           kycGesture: challenge?.gesture,
+          kycSelfieUrl: selfieUrl || undefined,
         });
         setSessionFromAuth({
           user: ageResult.user,
@@ -209,15 +214,20 @@ export function KycProfileView() {
         </div>
 
         <div className="hidden lg:block">
-          <KycQrHandoffCard onSimulateVerified={() => setKycVerified(true)} />
+          <KycQrHandoffCard onVerified={() => setKycVerified(true)} />
         </div>
 
         <Card className="zomate-glass rounded-2xl border-0 lg:hidden">
           <CardContent className="flex items-center gap-4 p-4">
-            <div className="relative shrink-0">
+            <button
+              type="button"
+              className="relative shrink-0"
+              onClick={() => fileInputRef.current?.click()}
+              aria-label="Chọn selfie KYC"
+            >
               <Avatar className="size-24 border-3 border-[#38BDF8] shadow-[0_0_24px_rgba(56,189,248,0.5)]">
                 <AvatarImage
-                  src={DEMO_MEDIA.avatars.minhAnh}
+                  src={selfiePreview || DEMO_MEDIA.avatars.minhAnh}
                   alt="Selfie KYC"
                   className="object-cover"
                 />
@@ -228,20 +238,55 @@ export function KycProfileView() {
               <span className="absolute bottom-0 right-0 flex size-7 items-center justify-center rounded-full border-2 border-[#050D1E] bg-[#2563EB] text-white">
                 <Check className="size-4 stroke-[3]" />
               </span>
-            </div>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              capture="user"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                if (file.size > 5 * 1024 * 1024) {
+                  toast.error("Ảnh tối đa 5MB");
+                  return;
+                }
+                setSelfiePreview(URL.createObjectURL(file));
+                setUploadingSelfie(true);
+                void mediaApi
+                  .upload(file, "kyc")
+                  .then((res) => {
+                    setSelfieUrl(res.url);
+                    toast.success("Đã tải selfie KYC");
+                  })
+                  .catch((error) => {
+                    toast.error(
+                      error instanceof ApiError
+                        ? error.message
+                        : "Không tải được selfie",
+                    );
+                  })
+                  .finally(() => setUploadingSelfie(false));
+              }}
+            />
 
             <div className="flex flex-1 flex-col items-start gap-2">
               <KycBadge
                 label={
                   kycVerified
                     ? "KYC Đã xác thực ✓"
-                    : challenge?.instruction || "Xác nhận 18+ để tiếp tục"
+                    : selfieUrl
+                      ? "Selfie đã sẵn sàng"
+                      : challenge?.instruction || "Xác nhận 18+ để tiếp tục"
                 }
                 className="px-3 py-1 text-xs"
               />
               <p className="text-xs leading-relaxed text-[#CBD5E1]">
-                {challenge?.instruction ||
-                  "Thông tin của bạn được bảo vệ. Selfie KYC là tùy chọn."}
+                {uploadingSelfie
+                  ? "Đang tải selfie..."
+                  : challenge?.instruction ||
+                    "Chạm avatar để chọn/chụp selfie (JPG/PNG/WebP ≤ 5MB)."}
               </p>
               <button
                 type="button"
