@@ -336,6 +336,36 @@ export class AuthService {
     };
   }
 
+  /**
+   * Public non-sensitive metadata for cold-start mobile browsers scanning a Desktop KYC QR (BE-1).
+   * Returns only gesture, instruction, status, and expiresAt (NEVER tokens or user PII).
+   */
+  async getPublicKycHandoffInfo(handoffToken: string) {
+    const raw = await this.redis.client.get(REDIS_KEYS.kycHandoff(handoffToken));
+    if (!raw) {
+      throw new NotFoundException({
+        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        message: 'Phiên QR xác thực KYC không tồn tại hoặc đã hết hạn 10 phút.',
+        detail: `KYC handoff token ${handoffToken} not found or expired.`,
+      });
+    }
+
+    const record = JSON.parse(raw) as {
+      status: 'pending' | 'completed';
+      gesture: string;
+      instruction: string;
+      expiresAt: string;
+    };
+
+    return {
+      handoffToken,
+      status: record.status,
+      gesture: record.gesture,
+      instruction: record.instruction,
+      expiresAt: record.expiresAt,
+    };
+  }
+
   async completeKycHandoff(handoffToken: string, dto: CompleteKycHandoffDto) {
     const key = REDIS_KEYS.kycHandoff(handoffToken);
     const raw = await this.redis.client.get(key);

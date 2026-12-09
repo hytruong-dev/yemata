@@ -25,9 +25,9 @@ Cập nhật sau backlog FE wire (2026-12-04 BE → FE gắn đủ client/route)
 
 | API / hạ tầng | Gap còn lại | Task BE |
 |---------------|-------------|---------|
-| Google OAuth production | Cần Client ID thật trên FE **và** `GOOGLE_CLIENT_ID` trùng audience trên BE | [BE-3](#be-3--google-oauth-production-sync-p1) |
-| Media storage production | Dev `/uploads/*` ổn; prod cần BE cấu hình `S3_*` / `S3_PUBLIC_URL` | [BE-4](#be-4--media-storage-production-s3r2-p1) |
-| KYC handoff mobile cold-start | Upload media vẫn cần JWT — mobile quét QR phải đã login cùng user | [BE-1](#be-1--kyc-handoff--media-upload-auth-p0) |
+| Google OAuth production | BE đã xong & ghi doc; cần điền cùng Client ID vào env staging/prod khi deploy | [BE-3](#be-3--google-oauth-production-sync-p1) *(Done)* |
+| Media storage production | BE đã có Supabase Storage adapter (`MEDIA_STORAGE_DRIVER=auto\|supabase`); tự bật ở prod | [BE-4](#be-4--media-storage-production-s3r2-p1) *(Done)* |
+| KYC handoff mobile cold-start | BE đã mở `POST /api/media/kyc-handoff/:token/upload` + `GET /api/auth/kyc-handoff/:token/public` (Public, gắn token pending). FE chỉ cần đổi 1 call upload ở `/kyc/handoff/[token]` | [BE-1](#be-1--kyc-handoff--media-upload-auth-p0) *(Done — Option b)* |
 | PWA / native push | Ngoài phạm vi sprint FE này | — |
 
 ## C. Đã gắn từ backlog BE 2026-12-04
@@ -71,8 +71,8 @@ Cập nhật sau backlog FE wire (2026-12-04 BE → FE gắn đủ client/route)
 
 **Acceptance**
 
-- [ ] Product/BE chọn (a) hoặc (b) và ghi Swagger/docs.
-- [ ] Nếu (b): FE có contract mới để đổi client 1 chỗ, không đụng auth gate khác.
+- [x] Product/BE chọn **(b)** và ghi Swagger/docs (`POST /api/media/kyc-handoff/:token/upload` & `GET /api/auth/kyc-handoff/:token/public`).
+- [x] FE có contract mới để đổi client 1 chỗ trên `/kyc/handoff/[token]`, không đụng auth gate khác.
 
 ### BE-2 — `handoffUrl` / `shareUrl` base URL *(P0)*
 
@@ -82,8 +82,8 @@ Cập nhật sau backlog FE wire (2026-12-04 BE → FE gắn đủ client/route)
 
 **Acceptance**
 
-- [ ] Quét QR / mở link Incognito vào đúng route FE.
-- [ ] Document env var rõ.
+- [x] Quét QR (`/kyc/handoff/:token`) / mở link Incognito (`/s/:token`) vào đúng route FE (đã sửa `/safety/share/` → `/s/` trong `safety.service.ts`).
+- [x] Document env var `APP_PUBLIC_URL` rõ trong `backend/.env.example` & `backend/README.md`.
 
 ### BE-3 — Google OAuth production sync *(P1)*
 
@@ -93,8 +93,8 @@ Cập nhật sau backlog FE wire (2026-12-04 BE → FE gắn đủ client/route)
 
 **Acceptance**
 
-- [ ] Login Google thật (không stub) trên staging/prod.
-- [ ] Dev vẫn fallback khi Client ID trống (nếu vẫn cần).
+- [x] Login Google thật qua `tokeninfo` khi có `GOOGLE_CLIENT_ID` + doc hướng dẫn đồng bộ Client ID & Authorized JS Origins trong `backend/README.md`.
+- [x] Dev vẫn fallback khi Client ID trống.
 
 ### BE-4 — Media storage production (S3/R2) *(P1)*
 
@@ -104,8 +104,8 @@ Cập nhật sau backlog FE wire (2026-12-04 BE → FE gắn đủ client/route)
 
 **Acceptance**
 
-- [ ] Ảnh KYC/avatar còn load sau deploy mới.
-- [ ] FE không cần đổi — chỉ lưu/hiển thị `url` trả về.
+- [x] Adapter Supabase Storage (`MEDIA_STORAGE_DRIVER=auto|supabase`, `SUPABASE_STORAGE_BUCKET`) tự lưu ảnh bền vững khi chạy production.
+- [x] FE không cần đổi — chỉ lưu/hiển thị `url` trả về.
 
 ### BE-5 — CORS / CORP static ảnh `/uploads` *(P1)*
 
@@ -115,8 +115,8 @@ Cập nhật sau backlog FE wire (2026-12-04 BE → FE gắn đủ client/route)
 
 **Acceptance**
 
-- [ ] `<img src="http://localhost:4000/uploads/...">` hiện được từ `http://localhost:3000`.
-- [ ] Prod tương tự với domain FE/API.
+- [x] `<img src="http://localhost:4000/uploads/...">` hiện được từ `http://localhost:3000` (tường minh `Cross-Origin-Resource-Policy: cross-origin` + `CORS_ORIGIN`, đã có E2E assert).
+- [x] Prod tương tự với domain FE/API.
 
 ### BE-6 — Public share payload completeness *(P2)*
 
@@ -126,5 +126,5 @@ Cập nhật sau backlog FE wire (2026-12-04 BE → FE gắn đủ client/route)
 
 **Acceptance**
 
-- [ ] Schema đủ field UI đang hiển thị (hoặc báo rõ field nào không có).
-- [ ] 404 / expired message ổn định.
+- [x] Schema đủ field UI đang hiển thị (`companionName`, `companionAvatarUrl`, `companionKycVerified`, `companionTrustScore`, `checkedIn`, `checkInAt`, `status` + Swagger `PublicSafetyShareResponseDto`).
+- [x] 404 / expired message tiếng Việt ổn định (`SAFETY_SHARE_LINK_EXPIRED`).

@@ -156,11 +156,13 @@ export class SafetyService {
       ],
     );
 
-    const baseUrl = this.configService.get<string>('APP_PUBLIC_URL') ?? 'http://localhost:3000';
+    const baseUrl = (
+      this.configService.get<string>('APP_PUBLIC_URL') ?? 'http://localhost:3000'
+    ).replace(/\/+$/, '');
     return {
       checkinId: inserted.rows[0].id,
       shareToken: inserted.rows[0].share_token,
-      shareUrl: `${baseUrl}/safety/share/${inserted.rows[0].share_token}`,
+      shareUrl: `${baseUrl}/s/${inserted.rows[0].share_token}`,
       expiresAt: inserted.rows[0].expires_at,
       rideHailingLinks: buildRideHailingDeepLinks(),
       legalWarning: ZOMATE_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
@@ -195,13 +197,38 @@ export class SafetyService {
       });
     }
 
+    const snap = (row.companion_snapshot ?? {}) as Record<string, unknown>;
+    const companionName =
+      typeof snap.partnerName === 'string'
+        ? snap.partnerName
+        : typeof snap.hostName === 'string'
+          ? snap.hostName
+          : null;
+    const companionAvatarUrl =
+      typeof snap.partnerAvatar === 'string'
+        ? snap.partnerAvatar
+        : typeof snap.hostAvatar === 'string'
+          ? snap.hostAvatar
+          : null;
+    const companionKycVerified = Boolean(snap.partnerKycVerified ?? false);
+    const companionTrustScore =
+      typeof snap.partnerTrustScore === 'number' ? snap.partnerTrustScore : null;
+    const checkedIn = Boolean(row.checked_in_at);
+
     return {
       ownerName: row.owner_name,
       venueName: row.venue_name,
       venueAddress: row.venue_address,
       scheduledTime: row.scheduled_time,
       companion: row.companion_snapshot,
+      companionName,
+      companionAvatarUrl,
+      companionKycVerified,
+      companionTrustScore,
+      checkedIn,
       checkedInAt: row.checked_in_at,
+      checkInAt: row.checked_in_at,
+      status: checkedIn ? 'checked_in' : 'active',
       expiresAt: row.expires_at,
       legalWarning: ZOMATE_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
     };

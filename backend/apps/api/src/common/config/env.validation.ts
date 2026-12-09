@@ -22,6 +22,10 @@ export const EnvSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
   APP_PUBLIC_URL: z.string().default('http://localhost:3000'),
   API_PUBLIC_URL: z.string().optional().default('http://localhost:4000'),
+  MEDIA_STORAGE_DRIVER: z.enum(['auto', 'local', 'supabase']).default('auto'),
+  SUPABASE_STORAGE_BUCKET: z.string().optional().default(''),
+  S3_ENDPOINT: z.string().optional().default(''),
+  S3_BUCKET: z.string().optional().default('zomate-media'),
   S3_PUBLIC_URL: z.string().optional().default('http://localhost:4000/uploads'),
 });
 

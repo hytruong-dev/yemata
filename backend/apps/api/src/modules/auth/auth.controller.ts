@@ -38,6 +38,7 @@ import {
   GoogleAuthSwaggerDto,
   KycChallengeResponseDto,
   KycHandoffCreateResponseDto,
+  KycHandoffPublicInfoResponseDto,
   KycHandoffStatusResponseDto,
   LogoutResponseDto,
   LogoutSwaggerDto,
@@ -150,6 +151,20 @@ export class AuthController {
   @ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Chưa đăng nhập' })
   createKycHandoff(@CurrentUser() user: AuthUserPayload) {
     return this.authService.createKycHandoff(user.sub);
+  }
+
+  @Public()
+  @Get('kyc-handoff/:token/public')
+  @ApiOperation({
+    summary: 'Mobile đọc hướng dẫn cử chỉ Selfie của phiên QR Handoff không cần đăng nhập (BE-1)',
+    description:
+      'Chỉ trả về `status`, `gesture`, `instruction`, `expiresAt` (không trả JWT hay thông tin cá nhân).',
+  })
+  @ApiParam({ name: 'token', description: 'handoffToken từ QR code' })
+  @ApiOkResponse({ type: KycHandoffPublicInfoResponseDto, description: 'Thông tin cử chỉ & trạng thái phiên QR' })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto, description: 'Phiên QR không tồn tại hoặc đã hết hạn' })
+  getPublicKycHandoffInfo(@Param('token') handoffToken: string) {
+    return this.authService.getPublicKycHandoffInfo(handoffToken);
   }
 
   @ApiBearerAuth()

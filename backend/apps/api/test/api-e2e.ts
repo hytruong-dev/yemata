@@ -360,9 +360,14 @@ async function main() {
       assert.equal(upRes.status, 201, `Upload failed: ${JSON.stringify(upJson)}`);
       assert.ok(upJson.url.includes('/uploads/kyc/'));
 
-      // Verify uploaded image is served safely via /uploads/
-      const served = await fetch(upJson.url);
+      // Verify uploaded image is served safely via /uploads/ with CORP + CORS headers (BE-5)
+      const served = await fetch(upJson.url, {
+        headers: { Origin: 'http://localhost:3000' },
+      });
       assert.equal(served.status, 200);
+      assert.equal(served.headers.get('cross-origin-resource-policy'), 'cross-origin');
+      assert.equal(served.headers.get('access-control-allow-origin'), 'http://localhost:3000');
+      assert.equal(upJson.storageProvider, 'local');
 
       // Verify invalid non-image bytes rejected (400)
       const badFd = new FormData();
@@ -374,10 +379,32 @@ async function main() {
       });
       assert.equal(badUpRes.status, 400);
 
-      // Desktop QR Handoff -> Mobile Complete -> Poll Status (using googleUser before DELETE test)
+      // Desktop QR Handoff -> Cold-start Mobile Public Info & Scoped Upload (NO JWT) -> Complete -> Poll Status (BE-1)
       const handoff = await req('POST', '/auth/kyc-handoff', { token: googleUser.accessToken });
       assert.equal(handoff.status, 201);
       assert.ok(handoff.data.handoffToken);
+      assert.ok(handoff.data.handoffUrl.includes(`/kyc/handoff/${handoff.data.handoffToken}`));
+
+      // Cold-start mobile reads gesture info WITHOUT JWT
+      const pubInfo = await req('GET', `/auth/kyc-handoff/${handoff.data.handoffToken}/public`);
+      assert.equal(pubInfo.status, 200);
+      assert.equal(pubInfo.data.status, 'pending');
+      assert.ok(pubInfo.data.gesture);
+      assert.equal(pubInfo.data.accessToken, undefined, 'Public handoff info must never leak JWT');
+
+      // Cold-start mobile uploads selfie WITHOUT JWT using scoped handoff endpoint
+      const handoffFd = new FormData();
+      handoffFd.append('file', new Blob([pngBytes], { type: 'image/png' }), 'mobile-selfie.png');
+      const handoffUpRes = await fetch(
+        `${BASE_URL}/api/media/kyc-handoff/${handoff.data.handoffToken}/upload`,
+        {
+          method: 'POST',
+          body: handoffFd,
+        },
+      );
+      const handoffUpJson = (await handoffUpRes.json()) as any;
+      assert.equal(handoffUpRes.status, 201, `Handoff upload failed: ${JSON.stringify(handoffUpJson)}`);
+      assert.ok(handoffUpJson.url.includes('/uploads/kyc/'));
 
       const pending = await req('GET', `/auth/kyc-handoff/${handoff.data.handoffToken}`, {
         token: googleUser.accessToken,
@@ -392,13 +419,25 @@ async function main() {
           body: {
             gpsConsent: true,
             kycConsent: true,
-            kycSelfieUrl: upJson.url,
+            kycSelfieUrl: handoffUpJson.url,
           },
         },
       );
       assert.equal(completed.status, 201, `Complete handoff failed: ${JSON.stringify(completed.data)}`);
       assert.equal(completed.data.status, 'completed');
       assert.equal(completed.data.kycVerified, true);
+
+      // Reusing completed handoff token for upload must be rejected (400)
+      const reuseFd = new FormData();
+      reuseFd.append('file', new Blob([pngBytes], { type: 'image/png' }), 'reuse.png');
+      const reuseUpRes = await fetch(
+        `${BASE_URL}/api/media/kyc-handoff/${handoff.data.handoffToken}/upload`,
+        {
+          method: 'POST',
+          body: reuseFd,
+        },
+      );
+      assert.equal(reuseUpRes.status, 400);
 
       const polled = await req('GET', `/auth/kyc-handoff/${handoff.data.handoffToken}`, {
         token: googleUser.accessToken,
@@ -1011,14 +1050,23 @@ async function main() {
       });
       assert.equal(share.status, 201);
       assert.ok(share.data.shareToken);
+      assert.ok(
+        share.data.shareUrl.includes(`/s/${share.data.shareToken}`),
+        `Expected /s/${share.data.shareToken} in shareUrl, got ${share.data.shareUrl}`,
+      );
       assert.ok(share.data.rideHailingLinks.grab.startsWith('grab://'));
       shareToken = share.data.shareToken;
 
-      // Public read (NO JWT)
+      // Public read (NO JWT) — verify BE-6 root compatibility fields + nested companion
       const pub = await req('GET', `/safety/share-link/${shareToken}`);
       assert.equal(pub.status, 200);
       assert.equal(pub.data.companion.partnerName, 'Minh Khoa Test');
+      assert.equal(pub.data.companionName, 'Minh Khoa Test');
+      assert.equal(pub.data.companionKycVerified, true);
+      assert.equal(pub.data.checkedIn, true);
+      assert.equal(pub.data.status, 'checked_in');
       assert.ok(pub.data.checkedInAt);
+      assert.equal(pub.data.checkInAt, pub.data.checkedInAt);
 
       const notFound = await req('GET', '/safety/share-link/nonexistent-token-xyz');
       assert.equal(notFound.status, 404);
