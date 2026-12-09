@@ -5,6 +5,9 @@ import type {
   KycHandoffCreateResponse,
   KycHandoffPublicInfo,
   KycHandoffStatusResponse,
+  KycLivenessSessionResponse,
+  KycLivenessTelemetry,
+  KycLivenessVerifyResponse,
   OtpRequestResponse,
 } from "@/lib/api/types";
 
@@ -54,6 +57,35 @@ export const authApi = {
       instruction: string;
       trustBonus: number;
     }>("/auth/kyc-challenge");
+  },
+
+  createKycLivenessSession() {
+    return apiFetch<KycLivenessSessionResponse>("/auth/kyc-liveness/session", {
+      method: "POST",
+      body: {},
+    });
+  },
+
+  async verifyKycLiveness(
+    body: KycLivenessTelemetry & {
+      sessionId: string;
+      selfieUrl: string;
+      kycConsent?: boolean;
+      gpsConsent?: boolean;
+      birthDate?: string;
+      displayName?: string;
+      gender?: "male" | "female" | "other";
+    },
+  ) {
+    const result = await apiFetch<KycLivenessVerifyResponse>(
+      "/auth/kyc-liveness/verify",
+      {
+        method: "POST",
+        body,
+      },
+    );
+    authStorage.setTokens(result.accessToken, result.refreshToken);
+    return result;
   },
 
   async verifyAgeKyc(body: {
@@ -119,6 +151,7 @@ export const authApi = {
       gpsConsent?: boolean;
       kycConsent?: boolean;
       kycSelfieUrl?: string;
+      liveness?: KycLivenessTelemetry;
     },
   ) {
     return apiFetch<KycHandoffStatusResponse>(

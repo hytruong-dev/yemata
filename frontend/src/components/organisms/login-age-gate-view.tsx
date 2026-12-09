@@ -52,8 +52,8 @@ export function LoginAgeGateView() {
 
         <div className="mx-auto w-full max-w-sm lg:max-w-md">
           <PhoneOtpForm
-            onSuccess={({ requiresAgeVerification }) => {
-              router.push(requiresAgeVerification ? "/kyc" : "/discover");
+            onSuccess={({ requiresOnboarding }) => {
+              router.push(requiresOnboarding ? "/kyc" : "/discover");
             }}
           />
         </div>

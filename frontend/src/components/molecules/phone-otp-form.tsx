@@ -73,6 +73,8 @@ export function PhoneOtpForm({
 }: {
   onSuccess?: (result: {
     requiresAgeVerification: boolean;
+    requiresFaceKyc: boolean;
+    requiresOnboarding: boolean;
   }) => void;
 }) {
   const { setSessionFromAuth } = useAuth();
@@ -129,12 +131,20 @@ export function PhoneOtpForm({
     setVerifying(true);
     try {
       const result = await authApi.loginGoogle({ idToken });
+      const requiresFaceKyc =
+        result.requiresFaceKyc ?? !result.user.isKycVerified;
+      const requiresOnboarding =
+        result.requiresOnboarding ??
+        (result.requiresAgeVerification || requiresFaceKyc);
       setSessionFromAuth({
         user: result.user,
         requiresAgeVerification: result.requiresAgeVerification,
+        requiresFaceKyc,
       });
       onSuccess?.({
         requiresAgeVerification: result.requiresAgeVerification,
+        requiresFaceKyc,
+        requiresOnboarding,
       });
     } catch (error) {
       const message =
@@ -227,12 +237,20 @@ export function PhoneOtpForm({
     setVerifying(true);
     try {
       const result = await authApi.verifyOtp(phone, otp);
+      const requiresFaceKyc =
+        result.requiresFaceKyc ?? !result.user.isKycVerified;
+      const requiresOnboarding =
+        result.requiresOnboarding ??
+        (result.requiresAgeVerification || requiresFaceKyc);
       setSessionFromAuth({
         user: result.user,
         requiresAgeVerification: result.requiresAgeVerification,
+        requiresFaceKyc,
       });
       onSuccess?.({
         requiresAgeVerification: result.requiresAgeVerification,
+        requiresFaceKyc,
+        requiresOnboarding,
       });
     } catch (error) {
       const message =
