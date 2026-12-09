@@ -3,6 +3,7 @@ import { authStorage } from "@/lib/api/auth-storage";
 import type {
   AuthTokensResponse,
   KycHandoffCreateResponse,
+  KycHandoffPublicInfo,
   KycHandoffStatusResponse,
   OtpRequestResponse,
 } from "@/lib/api/types";
@@ -101,17 +102,27 @@ export const authApi = {
     return apiFetch<KycHandoffStatusResponse>(`/auth/kyc-handoff/${token}`);
   },
 
+  /** Public — gesture/instruction for mobile QR cold-start (no PII/JWT). */
+  getKycHandoffPublic(token: string) {
+    return apiFetch<KycHandoffPublicInfo>(
+      `/auth/kyc-handoff/${encodeURIComponent(token)}/public`,
+      { auth: false },
+    );
+  },
+
   completeKycHandoff(
     token: string,
     body: {
       birthDate?: string;
+      displayName?: string;
+      gender?: "male" | "female" | "other";
       gpsConsent?: boolean;
       kycConsent?: boolean;
       kycSelfieUrl?: string;
     },
   ) {
     return apiFetch<KycHandoffStatusResponse>(
-      `/auth/kyc-handoff/${token}/complete`,
+      `/auth/kyc-handoff/${encodeURIComponent(token)}/complete`,
       {
         method: "POST",
         auth: false,
