@@ -50,7 +50,8 @@ export function KycQrHandoffCard({
       if (payload?.user) {
         setSessionFromAuth({
           user: payload.user,
-          requiresAgeVerification: false,
+          requiresAgeVerification: !payload.user.isAdultVerified,
+          requiresFaceKyc: !payload.user.isKycVerified,
         });
       } else {
         await refreshProfile().catch(() => undefined);

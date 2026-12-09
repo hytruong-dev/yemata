@@ -2,11 +2,10 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import {
   KycBadge,
@@ -16,11 +15,11 @@ import {
 import {
   DrinkerProfileCard,
   type DrinkerProfileValues,
+  FaceLivenessScanner,
   KycQrHandoffCard,
 } from "@/components/molecules";
-import { DEMO_MEDIA } from "@/lib/demo-media";
 import { isAdult, isFutureBirthDate, UNDER_18_WARNING } from "@/lib/age";
-import { ApiError, authApi, mediaApi, profileApi } from "@/lib/api";
+import { ApiError, authApi, profileApi } from "@/lib/api";
 import { useAuth } from "@/providers/auth-provider";
 
 export function KycProfileView() {
@@ -30,21 +29,19 @@ export function KycProfileView() {
     setSessionFromAuth,
     refreshProfile,
     requiresAgeVerification,
+    requiresFaceKyc,
+    requiresOnboarding,
     logout,
   } = useAuth();
   const [kycVerified, setKycVerified] = React.useState(
-    Boolean(user?.isKycVerified),
+    Boolean(user?.isKycVerified) && !requiresFaceKyc,
   );
-  const [challenge, setChallenge] = React.useState<{
-    gesture: string;
-    instruction: string;
-  } | null>(null);
+  const [showHandoffHint, setShowHandoffHint] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [leaving, setLeaving] = React.useState(false);
   const [selfiePreview, setSelfiePreview] = React.useState<string | null>(null);
   const [selfieUrl, setSelfieUrl] = React.useState<string | null>(null);
-  const [uploadingSelfie, setUploadingSelfie] = React.useState(false);
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [trustBonus, setTrustBonus] = React.useState(15);
   const profileRef = React.useRef<DrinkerProfileValues>({
     displayName: "",
     birthDate: "",
@@ -54,20 +51,13 @@ export function KycProfileView() {
   });
 
   React.useEffect(() => {
-    void authApi
-      .getKycChallenge()
-      .then((res) =>
-        setChallenge({ gesture: res.gesture, instruction: res.instruction }),
-      )
-      .catch(() => {
-        // optional when already age-verified
-      });
-  }, []);
+    if (user?.isKycVerified && !requiresFaceKyc) {
+      setKycVerified(true);
+    }
+  }, [user?.isKycVerified, requiresFaceKyc]);
 
   async function handleBack() {
-    // Age gate locks every route except /kyc while authenticated.
-    // Leaving without verifying means ending the session and returning to login.
-    if (requiresAgeVerification) {
+    if (requiresOnboarding) {
       setLeaving(true);
       try {
         await logout();
@@ -79,9 +69,7 @@ export function KycProfileView() {
     router.back();
   }
 
-  function validateProfile(
-    values: DrinkerProfileValues,
-  ): string | null {
+  function validateProfile(values: DrinkerProfileValues): string | null {
     const name = values.displayName.trim();
     if (!name) {
       return "Vui lòng nhập tên hiển thị.";
@@ -114,6 +102,11 @@ export function KycProfileView() {
   }
 
   async function handleSave() {
+    if (!kycVerified) {
+      toast.error("Hãy hoàn tất quét khuôn mặt xác thực người thật trước.");
+      return;
+    }
+
     const values = profileRef.current;
     const validationError = validateProfile(values);
     if (validationError) {
@@ -132,12 +125,12 @@ export function KycProfileView() {
           displayName,
           gpsConsent: true,
           kycConsent: true,
-          kycGesture: challenge?.gesture,
           kycSelfieUrl: selfieUrl || undefined,
         });
         setSessionFromAuth({
           user: ageResult.user,
           requiresAgeVerification: false,
+          requiresFaceKyc: !ageResult.user.isKycVerified,
           skipProfileRefresh: true,
         });
         setKycVerified(ageResult.kycVerified || ageResult.user.isKycVerified);
@@ -165,6 +158,13 @@ export function KycProfileView() {
     }
   }
 
+  const canContinue = kycVerified && !saving;
+  const progressValue = kycVerified
+    ? requiresAgeVerification
+      ? 70
+      : 100
+    : 35;
+
   return (
     <div className="min-h-screen bg-[#050D1E] px-4 py-5 lg:px-10">
       <div className="mx-auto flex w-full max-w-md flex-col gap-4 lg:max-w-5xl">
@@ -177,9 +177,7 @@ export function KycProfileView() {
               disabled={leaving || saving}
               onClick={() => void handleBack()}
               aria-label={
-                requiresAgeVerification
-                  ? "Quay lại đăng nhập"
-                  : "Quay lại"
+                requiresOnboarding ? "Quay lại đăng nhập" : "Quay lại"
               }
               className="text-[#F8FAFC] hover:bg-[#0F1D36]"
             >
@@ -190,123 +188,108 @@ export function KycProfileView() {
             </div>
           </div>
           <div className="text-base font-extrabold text-[#F8FAFC]">
-            {requiresAgeVerification ? "Xác nhận 18+" : "Xác thực & Hồ sơ"}
+            {requiresOnboarding ? "Xác thực & 18+" : "Hồ sơ Thần Cồn"}
           </div>
           <div className="w-8" />
         </div>
 
-        {requiresAgeVerification ? (
+        {requiresOnboarding ? (
           <div className="yemata-glass rounded-2xl px-4 py-3 text-xs leading-relaxed text-[#CBD5E1]">
-            Tài khoản đã đăng nhập nhưng chưa xác minh tuổi trên server. Nhập{" "}
-            <span className="font-bold text-[#F8FAFC]">ngày sinh thật</span> rồi
-            lưu hồ sơ để mở toàn bộ tính năng YÊMATA.
+            Tài khoản phải hoàn tất{" "}
+            <span className="font-bold text-[#F8FAFC]">
+              quét khuôn mặt người thật
+            </span>{" "}
+            và xác nhận{" "}
+            <span className="font-bold text-[#F8FAFC]">ngày sinh 18+</span> trước
+            khi vào app.
           </div>
         ) : null}
 
         <div className="flex items-center gap-3">
           <Progress
-            value={kycVerified ? 100 : requiresAgeVerification ? 40 : 66}
+            value={progressValue}
             className="h-2.5 flex-1 bg-[#0F1D36]"
           />
           <span className="text-xs font-extrabold text-[#38BDF8]">
-            {kycVerified ? "100%" : requiresAgeVerification ? "40%" : "66%"}
+            {progressValue}%
           </span>
         </div>
 
-        <div className="hidden lg:block">
-          <KycQrHandoffCard onVerified={() => setKycVerified(true)} />
-        </div>
-
-        <Card className="yemata-glass rounded-2xl border-0 lg:hidden">
-          <CardContent className="flex items-center gap-4 p-4">
-            <button
-              type="button"
-              className="relative shrink-0"
-              onClick={() => fileInputRef.current?.click()}
-              aria-label="Chọn selfie KYC"
-            >
-              <Avatar className="size-24 border-3 border-[#38BDF8] shadow-[0_0_24px_rgba(56,189,248,0.5)]">
-                <AvatarImage
-                  src={selfiePreview || DEMO_MEDIA.avatars.minhAnh}
-                  alt="Selfie KYC"
-                  className="object-cover"
-                />
-                <AvatarFallback className="bg-[#13223D] text-xl font-bold text-[#F8FAFC]">
-                  {(user?.displayName || "ZM").slice(0, 2).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-              <span className="absolute bottom-0 right-0 flex size-7 items-center justify-center rounded-full border-2 border-[#050D1E] bg-[#2563EB] text-white">
-                <Check className="size-4 stroke-[3]" />
-              </span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              capture="user"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                if (file.size > 5 * 1024 * 1024) {
-                  toast.error("Ảnh tối đa 5MB");
-                  return;
+        {kycVerified ? (
+          <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-950/25 px-4 py-3">
+            <Avatar className="size-14 border-2 border-emerald-400/70">
+              <AvatarImage
+                src={selfiePreview || undefined}
+                alt="Selfie KYC"
+                className="object-cover"
+              />
+              <AvatarFallback className="bg-[#13223D] text-sm font-bold text-[#F8FAFC]">
+                {(user?.displayName || "YM").slice(0, 2).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex flex-col gap-1.5">
+              <KycBadge
+                label={`KYC Đã xác thực ✓ (+${trustBonus} Trust)`}
+                className="px-3 py-1 text-xs"
+              />
+              <p className="text-xs text-[#94A3B8]">
+                Đã xác thực người thật. Tiếp tục điền hồ sơ Thần Cồn bên dưới.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <>
+            <FaceLivenessScanner
+              mode="authenticated"
+              onCameraUnavailable={() => setShowHandoffHint(true)}
+              onSuccess={async (result) => {
+                setSelfieUrl(result.selfieUrl);
+                setSelfiePreview(result.previewUrl);
+                setTrustBonus(result.trustBonus ?? 15);
+                setKycVerified(Boolean(result.kycVerified ?? true));
+                if (result.user) {
+                  setSessionFromAuth({
+                    user: result.user,
+                    requiresAgeVerification:
+                      result.requiresAgeVerification ??
+                      !result.user.isAdultVerified,
+                    requiresFaceKyc: false,
+                    skipProfileRefresh: true,
+                  });
+                } else if (user) {
+                  setSessionFromAuth({
+                    user: {
+                      ...user,
+                      isKycVerified: true,
+                      trustScore:
+                        user.trustScore + (result.trustBonus ?? 15),
+                    },
+                    requiresAgeVerification,
+                    requiresFaceKyc: false,
+                    skipProfileRefresh: true,
+                  });
                 }
-                setSelfiePreview(URL.createObjectURL(file));
-                setUploadingSelfie(true);
-                void mediaApi
-                  .upload(file, "kyc")
-                  .then((res) => {
-                    setSelfieUrl(res.url);
-                    toast.success("Đã tải selfie KYC");
-                  })
-                  .catch((error) => {
-                    toast.error(
-                      error instanceof ApiError
-                        ? error.message
-                        : "Không tải được selfie",
-                    );
-                  })
-                  .finally(() => setUploadingSelfie(false));
               }}
             />
 
-            <div className="flex flex-1 flex-col items-start gap-2">
-              <KycBadge
-                label={
-                  kycVerified
-                    ? "KYC Đã xác thực ✓"
-                    : selfieUrl
-                      ? "Selfie đã sẵn sàng"
-                      : challenge?.instruction || "Xác nhận 18+ để tiếp tục"
-                }
-                className="px-3 py-1 text-xs"
-              />
-              <p className="text-xs leading-relaxed text-[#CBD5E1]">
-                {uploadingSelfie
-                  ? "Đang tải selfie..."
-                  : challenge?.instruction ||
-                    "Chạm avatar để chọn/chụp selfie (JPG/PNG/WebP ≤ 5MB)."}
-              </p>
-              <button
-                type="button"
-                onClick={() =>
-                  void authApi.getKycChallenge().then((res) => {
-                    setChallenge({
-                      gesture: res.gesture,
-                      instruction: res.instruction,
-                    });
-                    toast.message(res.instruction);
-                  })
-                }
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#38BDF8]"
-              >
-                <RefreshCw className="size-3.5" />
-                <span>Đổi challenge</span>
-              </button>
+            <div className="space-y-2">
+              {showHandoffHint ? (
+                <p className="rounded-xl border border-amber-500/35 bg-amber-950/25 px-3 py-2 text-xs text-amber-100">
+                  Máy này không mở được Camera — quét QR bằng điện thoại bên dưới
+                  để hoàn tất KYC.
+                </p>
+              ) : null}
+              <div className={showHandoffHint ? "block" : "hidden lg:block"}>
+                <KycQrHandoffCard
+                  onVerified={() => {
+                    setKycVerified(true);
+                    setShowHandoffHint(false);
+                  }}
+                />
+              </div>
             </div>
-          </CardContent>
-        </Card>
+          </>
+        )}
 
         <DrinkerProfileCard
           onChange={(values) => {
@@ -317,7 +300,7 @@ export function KycProfileView() {
         <div className="pt-1 lg:flex lg:justify-end">
           <PrimaryGradientButton
             type="button"
-            disabled={saving}
+            disabled={!canContinue}
             onClick={() => void handleSave()}
             className="yemata-cta h-12 w-full rounded-full text-sm font-bold lg:w-auto lg:px-10"
           >
@@ -327,8 +310,8 @@ export function KycProfileView() {
             <span className="flex-1 text-center">
               {saving
                 ? "Đang lưu..."
-                : requiresAgeVerification
-                  ? "Xác nhận 18+ & Tiếp tục"
+                : !kycVerified
+                  ? "Đang chờ quét khuôn mặt xác thực..."
                   : "Lưu hồ sơ & Tiếp tục"}
             </span>
             <ArrowRight className="size-4" />

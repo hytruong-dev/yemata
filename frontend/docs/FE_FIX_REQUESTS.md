@@ -160,6 +160,11 @@ if (googleClientId && gisReady && window.google?.accounts?.id) {
    - Sau khi `kycVerified === true` và đã điền đủ ngày sinh 18+ + Hồ sơ Thần Cồn → mở khóa nút **`"Lưu hồ sơ & Tiếp tục"`** gọi `POST /api/auth/verify-age-kyc` + `PATCH /api/profile/me` → vào `/lenden`.
 
 ### Checklist xác minh sau khi FE gắn UI quét mặt
+- [x] **AuthProvider Hard Gate** — theo dõi `requiresFaceKyc` + `requiresOnboarding`; route `/kyc` khi `AGE_VERIFICATION_REQUIRED` hoặc `AUTH_KYC_REQUIRED`.
+- [x] **`FaceLivenessScanner`** — `getUserMedia` oval + motionScore + `POST /auth/kyc-liveness/session|verify` (authenticated) / handoff upload (public).
+- [x] **`/kyc`** — khóa CTA *"Đang chờ quét khuôn mặt xác thực..."* tới khi `kycVerified`; QR Handoff fallback khi không có webcam.
+- [x] **`/kyc/handoff/[token]`** — đọc `livenessSteps` từ public info; quét live + gửi `liveness` trong `complete`.
+- [x] **Login** — OTP/Google truyền `requiresFaceKyc` / `requiresOnboarding` → `/kyc` khi chưa xong Hard Gate.
 - [ ] User mới đăng nhập OTP/Google bị giữ ở `/kyc`, không thể bấm vào `/lenden` hoặc `/discover` khi chưa quét mặt.
 - [ ] Mở Camera trên Desktop/Mobile hiện khung oval + hướng dẫn 2 bước từ server; quét xong tự upload + gọi `POST /api/auth/kyc-liveness/verify` thành công (`201`), hiển thị `KYC Đã xác thực ✓`.
 - [ ] Trường hợp không có webcam trên Desktop: quét QR bằng điện thoại → quét mặt trực tiếp trên `/kyc/handoff/[token]` → Desktop tự động cập nhật trạng thái đã xác thực.

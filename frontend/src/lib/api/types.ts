@@ -80,8 +80,50 @@ export interface AuthTokensResponse {
   refreshToken: string;
   isNewUser: boolean;
   requiresAgeVerification: boolean;
+  /** true when user.isKycVerified === false (Face Liveness Hard Gate). */
+  requiresFaceKyc?: boolean;
+  /** requiresAgeVerification || requiresFaceKyc */
+  requiresOnboarding?: boolean;
   user: AuthUser;
   legalWarning: string;
+}
+
+export interface KycLivenessStep {
+  code: string;
+  order: number;
+  instruction: string;
+}
+
+export interface KycLivenessSessionResponse {
+  sessionId: string;
+  steps: KycLivenessStep[];
+  gesture: string;
+  instruction: string;
+  minFrames: number;
+  minMotionScore: number;
+  expiresInSeconds: number;
+  expiresAt: string;
+  trustBonus: number;
+}
+
+export interface KycLivenessTelemetry {
+  completedSteps: string[];
+  capturedViaCamera: boolean;
+  faceDetected: boolean;
+  livenessFramesCount: number;
+  motionScore: number;
+}
+
+export interface KycLivenessVerifyResponse {
+  livenessPassed: boolean;
+  kycVerified: boolean;
+  requiresAgeVerification: boolean;
+  requiresFaceKyc: boolean;
+  requiresOnboarding: boolean;
+  trustScoreBonusApplied: number;
+  accessToken: string;
+  refreshToken: string;
+  user: AuthUser;
 }
 
 export interface OtpRequestResponse {
@@ -318,6 +360,9 @@ export interface KycHandoffCreateResponse {
   instruction: string;
   expiresInSeconds: number;
   expiresAt: string;
+  livenessSteps?: KycLivenessStep[];
+  minFrames?: number;
+  minMotionScore?: number;
 }
 
 export interface KycHandoffPublicInfo {
@@ -326,6 +371,9 @@ export interface KycHandoffPublicInfo {
   gesture: string;
   instruction: string;
   expiresAt: string;
+  livenessSteps?: KycLivenessStep[];
+  minFrames?: number;
+  minMotionScore?: number;
 }
 
 export interface KycHandoffStatusResponse {
