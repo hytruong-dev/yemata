@@ -118,7 +118,12 @@ if (googleClientId && gisReady && window.google?.accounts?.id) {
 ---
 
 ## 4. Checklist xác minh sau khi FE sửa
+- [x] **Đã fix P0** — `frontend/src/lib/env.ts` đọc tĩnh `process.env.NEXT_PUBLIC_*` (không còn `process.env[name]`).
+- [x] **Đã fix P1** — `PhoneOtpForm` `initialize()` 1 lần + `renderButton()` (bỏ `prompt()` One Tap); fallback `(dev)` chỉ khi thiếu client ID.
+- [x] **COOP** — `next.config.ts` set `Cross-Origin-Opener-Policy: same-origin-allow-popups` cho popup Google.
 - [ ] Mở `http://localhost:3000/login`: Network tải thành công `https://accounts.google.com/gsi/client` (`200 OK`), nút hiển thị `Đăng nhập bằng Google` (không còn chữ `(dev)`).
 - [ ] Bật cam kết 18+ → bấm đăng nhập Google → popup chọn tài khoản Google hiện lên → chọn tài khoản test (`hytruong.work@gmail.com`) → `POST /api/auth/google` nhận JWT ID Token thật (dạng `eyJ...`) và trả `201 Created`.
 - [ ] Kiểm tra `env.apiUrl` / `env.wsUrl` / `env.appUrl` nhận đúng giá trị từ `.env.local` (không chỉ rơi về fallback `localhost`).
+
+> **Lưu ý:** Restart `pnpm dev` sau khi sửa `env.ts` / `next.config.ts` để Turbopack nạp lại `NEXT_PUBLIC_*` và headers.
 

@@ -1,16 +1,18 @@
-function required(name: string, fallback: string): string {
-  const value = process.env[name]?.trim();
-  return value && value.length > 0 ? value : fallback;
+function clean(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : undefined;
 }
 
-function optional(name: string): string | undefined {
-  const value = process.env[name]?.trim();
-  return value && value.length > 0 ? value : undefined;
-}
-
+/**
+ * NEXT_PUBLIC_* must be read with static property access so Next.js
+ * (Webpack/Turbopack) can inline them into the client bundle.
+ * Dynamic `process.env[name]` is always `undefined` in the browser.
+ */
 export const env = {
-  apiUrl: required("NEXT_PUBLIC_API_URL", "http://localhost:4000/api"),
-  wsUrl: required("NEXT_PUBLIC_WS_URL", "http://localhost:4000/realtime"),
-  appUrl: required("NEXT_PUBLIC_APP_URL", "http://localhost:3000"),
-  googleClientId: optional("NEXT_PUBLIC_GOOGLE_CLIENT_ID"),
+  apiUrl:
+    clean(process.env.NEXT_PUBLIC_API_URL) ?? "http://localhost:4000/api",
+  wsUrl:
+    clean(process.env.NEXT_PUBLIC_WS_URL) ?? "http://localhost:4000/realtime",
+  appUrl: clean(process.env.NEXT_PUBLIC_APP_URL) ?? "http://localhost:3000",
+  googleClientId: clean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID),
 } as const;
