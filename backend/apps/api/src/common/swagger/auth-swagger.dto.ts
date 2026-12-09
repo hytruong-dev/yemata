@@ -260,6 +260,12 @@ export class KycHandoffStatusResponseDto {
   @ApiPropertyOptional({ example: true })
   kycVerified?: boolean;
 
+  @ApiPropertyOptional({
+    example: false,
+    description: 'true nếu user hoàn tất Selfie KYC trên Mobile trước khi nhập ngày sinh 18+ trên Desktop',
+  })
+  requiresAgeVerification?: boolean;
+
   @ApiPropertyOptional({ example: 15 })
   trustScoreBonusApplied?: number;
 }
