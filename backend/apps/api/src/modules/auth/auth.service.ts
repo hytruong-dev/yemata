@@ -407,33 +407,100 @@ export class AuthService {
       });
     }
 
-    const effectiveBirthDate = dto.birthDate ?? existing.birth_date;
-    if (!this.hasVerifiedAdultBirthDate(effectiveBirthDate)) {
-      if (dto.birthDate && !isAdult(dto.birthDate)) {
-        const blockId = existing.phone ?? existing.email ?? existing.id;
-        await this.redis.client.set(
-          REDIS_KEYS.underageBlockedSession(blockId),
-          '1',
-          'EX',
-          86400,
-        );
-      }
-      throw new ForbiddenException({
-        code: YEMATA_ERROR_CODES.AUTH_UNDERAGE_BLOCKED,
-        message: `Hệ thống từ chối vì tài khoản chưa xác minh đủ 18 tuổi. ${YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18}`,
-        detail: 'Valid 18+ birthDate is required before completing KYC handoff.',
+    if (!dto.gpsConsent) {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.AUTH_GPS_CONSENT_REQUIRED,
+        message:
+          'Theo Nghị định 13/2023/NĐ-CP, bạn cần đồng ý quyền truy cập vị trí để sử dụng tính năng tìm bạn nhậu gần đây.',
+        detail: 'gpsConsent must be true.',
       });
     }
 
-    const kycResult = await this.verifyAgeAndKyc(record.userId, {
-      birthDate: effectiveBirthDate,
-      displayName: dto.displayName,
-      gender: dto.gender,
-      gpsConsent: dto.gpsConsent,
-      kycConsent: dto.kycConsent,
-      kycGesture: record.gesture,
-      kycSelfieUrl: dto.kycSelfieUrl,
-    });
+    if (dto.birthDate && !isAdult(dto.birthDate)) {
+      const blockId = existing.phone ?? existing.email ?? existing.id;
+      await this.redis.client.set(
+        REDIS_KEYS.underageBlockedSession(blockId),
+        '1',
+        'EX',
+        86400,
+      );
+      throw new ForbiddenException({
+        code: YEMATA_ERROR_CODES.AUTH_UNDERAGE_BLOCKED,
+        message: `Hệ thống từ chối đăng ký vì bạn chưa đủ 18 tuổi. ${YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18}`,
+        detail: `Provided birthDate ${dto.birthDate} is under 18 years old.`,
+      });
+    }
+
+    const effectiveBirthDate = dto.birthDate ?? existing.birth_date;
+    let kycResult: {
+      accessToken: string;
+      refreshToken: string;
+      user: ReturnType<AuthService['sanitizeUser']>;
+      kycVerified: boolean;
+      requiresAgeVerification: boolean;
+      trustScoreBonusApplied: number;
+    };
+
+    if (this.hasVerifiedAdultBirthDate(effectiveBirthDate)) {
+      const verified = await this.verifyAgeAndKyc(record.userId, {
+        birthDate: effectiveBirthDate,
+        displayName: dto.displayName,
+        gender: dto.gender,
+        gpsConsent: dto.gpsConsent,
+        kycConsent: dto.kycConsent,
+        kycGesture: record.gesture,
+        kycSelfieUrl: dto.kycSelfieUrl,
+      });
+      kycResult = {
+        ...verified,
+        requiresAgeVerification: false,
+      };
+    } else {
+      // Allow Desktop users who have not yet saved their 18+ birthDate on /kyc to finish
+      // mobile Selfie KYC first; Adult18Guard continues to block protected APIs until DOB is verified.
+      const willVerifyKyc = Boolean(dto.kycSelfieUrl && dto.kycConsent);
+      const kycBonus =
+        willVerifyKyc && !existing.is_kyc_verified ? YEMATA_CONSTANTS.KYC_TRUST_BONUS : 0;
+      const nextTrustScore = Math.min(
+        YEMATA_CONSTANTS.MAX_TRUST_SCORE,
+        existing.trust_score + kycBonus,
+      );
+
+      const updated = await this.db.query<UserAuthRow>(
+        `UPDATE users
+         SET display_name = COALESCE($2, display_name),
+             gender = COALESCE($3, gender),
+             gps_consent_at = COALESCE(gps_consent_at, NOW()),
+             kyc_consent_at = CASE WHEN $4 THEN COALESCE(kyc_consent_at, NOW()) ELSE kyc_consent_at END,
+             kyc_selfie_url = COALESCE($5, kyc_selfie_url),
+             kyc_gesture = COALESCE($6, kyc_gesture),
+             is_kyc_verified = CASE WHEN $7 THEN TRUE ELSE is_kyc_verified END,
+             trust_score = $8,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text`,
+        [
+          record.userId,
+          dto.displayName ?? null,
+          dto.gender ?? null,
+          dto.kycConsent,
+          dto.kycSelfieUrl,
+          record.gesture,
+          willVerifyKyc,
+          nextTrustScore,
+        ],
+      );
+
+      const updatedUser = updated.rows[0];
+      const tokens = await this.issueTokenPair(updatedUser);
+      kycResult = {
+        ...tokens,
+        user: this.sanitizeUser(updatedUser),
+        kycVerified: updatedUser.is_kyc_verified,
+        requiresAgeVerification: true,
+        trustScoreBonusApplied: kycBonus,
+      };
+    }
 
     await this.redis.client.set(
       key,

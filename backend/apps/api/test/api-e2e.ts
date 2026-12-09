@@ -144,6 +144,7 @@ async function main() {
     '+84909990003',
     '+84909990004',
     '+84909990005',
+    '+84909990006',
   ];
   const createdGoogleEmail = 'e2e.google.test@yemata.local';
 
@@ -298,7 +299,8 @@ async function main() {
       assert.equal(reuse.status, 401);
     });
 
-    await test('POST /auth/google + verify-age-kyc + POST /auth/logout', async () => {
+    await test('POST /auth/google (real tokeninfo or dev fallback) + POST /auth/logout', async () => {
+      const hasRealGoogleClient = Boolean((process.env.GOOGLE_CLIENT_ID ?? '').trim());
       const g = await req('POST', '/auth/google', {
         body: {
           idToken: 'fake-google-id-token-e2e-test-123456',
@@ -306,19 +308,33 @@ async function main() {
           displayName: 'Google E2E',
         },
       });
-      assert.equal(g.status, 201);
-      createdUserIds.push(g.data.user.id);
 
-      const kyc = await req('POST', '/auth/verify-age-kyc', {
-        token: g.data.accessToken,
-        body: { birthDate: '1996-08-08', gpsConsent: true, kycConsent: true },
-      });
-      assert.equal(kyc.status, 201);
-      googleUser = {
-        userId: kyc.data.user.id,
-        accessToken: kyc.data.accessToken,
-        refreshToken: kyc.data.refreshToken,
-      };
+      if (hasRealGoogleClient) {
+        // With GOOGLE_CLIENT_ID set, fake Google ID tokens MUST be rejected by Google tokeninfo (401)
+        assert.equal(g.status, 401, `Expected 401 for fake Google token, got ${g.status}`);
+
+        // Provision a fresh pre-DOB user via OTP (0909990006) to test pre-DOB KYC Handoff, Logout & Delete
+        const otp6 = await req('POST', '/auth/otp/request', { body: { phone: '0909990006' } });
+        assert.equal(otp6.status, 201);
+        const ver6 = await req('POST', '/auth/otp/verify', {
+          body: { phone: '0909990006', code: otp6.data.devOtp },
+        });
+        assert.equal(ver6.status, 201);
+        createdUserIds.push(ver6.data.user.id);
+        googleUser = {
+          userId: ver6.data.user.id,
+          accessToken: ver6.data.accessToken,
+          refreshToken: ver6.data.refreshToken,
+        };
+      } else {
+        assert.equal(g.status, 201);
+        createdUserIds.push(g.data.user.id);
+        googleUser = {
+          userId: g.data.user.id,
+          accessToken: g.data.accessToken,
+          refreshToken: g.data.refreshToken,
+        };
+      }
 
       const out = await req('POST', '/auth/logout', {
         token: googleUser.accessToken,
@@ -426,6 +442,15 @@ async function main() {
       assert.equal(completed.status, 201, `Complete handoff failed: ${JSON.stringify(completed.data)}`);
       assert.equal(completed.data.status, 'completed');
       assert.equal(completed.data.kycVerified, true);
+      assert.equal(completed.data.requiresAgeVerification, true);
+      assert.equal(completed.data.user.trustScore, 100);
+
+      // Even after mobile KYC selfie completes, Adult18Guard MUST still block protected endpoints until 18+ DOB is verified
+      const stillBlocked = await req('GET', '/sessions/live', {
+        token: completed.data.accessToken,
+      });
+      assert.equal(stillBlocked.status, 403);
+      assert.equal(stillBlocked.data.code, 'AGE_VERIFICATION_REQUIRED');
 
       // Reusing completed handoff token for upload must be rejected (400)
       const reuseFd = new FormData();
@@ -445,7 +470,19 @@ async function main() {
       assert.equal(polled.status, 200);
       assert.equal(polled.data.status, 'completed');
       assert.equal(polled.data.kycVerified, true);
-      googleUser.accessToken = completed.data.accessToken;
+
+      // Now Desktop completes 18+ DOB gate without re-sending selfie -> preserves KYC=true and does not double-award trust bonus
+      const ageDone = await req('POST', '/auth/verify-age-kyc', {
+        token: completed.data.accessToken,
+        body: { birthDate: '1996-08-08', gpsConsent: true, kycConsent: true },
+      });
+      assert.equal(ageDone.status, 201);
+      assert.equal(ageDone.data.kycVerified, true);
+      assert.equal(ageDone.data.trustScoreBonusApplied, 0);
+      assert.equal(ageDone.data.user.isAdultVerified, true);
+      assert.equal(ageDone.data.user.trustScore, 100);
+      googleUser.accessToken = ageDone.data.accessToken;
+      googleUser.refreshToken = ageDone.data.refreshToken;
     });
 
     await test('PATCH /profile/me rejects > 3 favDrinks (400) & updates valid profile (200)', async () => {

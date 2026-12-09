@@ -25,7 +25,7 @@ Cập nhật sau backlog FE wire theo BE 2026-12-07 (Section E Done). Mục tiê
 
 | API / hạ tầng | Gap còn lại |
 |---------------|-------------|
-| Google OAuth production | Chỉ cần điền cùng Client ID vào env staging/prod (`NEXT_PUBLIC_GOOGLE_CLIENT_ID` ↔ BE `GOOGLE_CLIENT_ID`) |
+| Google OAuth production | BE & local `.env.local` đã đồng bộ Client ID, **nhưng FE đang có bug đọc `process.env[name]` động trong `src/lib/env.ts` + dùng `prompt()` One Tap** → xem chi tiết yêu cầu fix tại [FE_FIX_REQUESTS.md](./FE_FIX_REQUESTS.md) |
 | Media storage production | BE đã adapter Supabase; FE chỉ hiển thị `url` (+ optional `storageProvider`) |
 | PWA / native push | Ngoài phạm vi sprint FE này |
 
