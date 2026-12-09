@@ -7,7 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ZOMATE_ERROR_CODES } from '@zomate/shared';
+import { YEMATA_ERROR_CODES } from '@yemata/shared';
 import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import * as path from 'path';
@@ -50,7 +50,7 @@ export class MediaService {
   async assertPendingKycHandoff(handoffToken: string): Promise<void> {
     if (!handoffToken || !/^[A-Za-z0-9_-]{16,128}$/.test(handoffToken)) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        code: YEMATA_ERROR_CODES.KYC_HANDOFF_EXPIRED,
         message: 'Phiên QR xác thực KYC không hợp lệ hoặc đã hết hạn.',
         detail: 'Malformed or empty KYC handoff token.',
       });
@@ -59,7 +59,7 @@ export class MediaService {
     const raw = await this.redis.client.get(REDIS_KEYS.kycHandoff(handoffToken));
     if (!raw) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        code: YEMATA_ERROR_CODES.KYC_HANDOFF_EXPIRED,
         message: 'Phiên QR xác thực KYC không tồn tại hoặc đã hết hạn 10 phút.',
         detail: `KYC handoff token ${handoffToken} not found or expired.`,
       });
@@ -68,7 +68,7 @@ export class MediaService {
     const record = JSON.parse(raw) as { status?: string };
     if (record.status !== 'pending') {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        code: YEMATA_ERROR_CODES.KYC_HANDOFF_EXPIRED,
         message: 'Phiên QR xác thực KYC này đã hoàn tất trước đó.',
         detail: `KYC handoff token ${handoffToken} is already ${record.status ?? 'used'}.`,
       });
@@ -88,7 +88,7 @@ export class MediaService {
   }) {
     if (params.truncated || params.buffer.length > MAX_UPLOAD_BYTES) {
       throw new PayloadTooLargeException({
-        code: ZOMATE_ERROR_CODES.MEDIA_FILE_TOO_LARGE,
+        code: YEMATA_ERROR_CODES.MEDIA_FILE_TOO_LARGE,
         message: 'Dung lượng ảnh vượt quá giới hạn tối đa 5 MB.',
         detail: `Uploaded size ${params.buffer.length} exceeds ${MAX_UPLOAD_BYTES} bytes.`,
       });
@@ -96,7 +96,7 @@ export class MediaService {
 
     if (params.buffer.length === 0) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.MEDIA_UPLOAD_REQUIRED,
+        code: YEMATA_ERROR_CODES.MEDIA_UPLOAD_REQUIRED,
         message: 'File ảnh tải lên đang rỗng.',
         detail: 'Empty buffer received for media upload.',
       });
@@ -106,7 +106,7 @@ export class MediaService {
     const ext = MIME_TO_EXT[normalizedMime];
     if (!ext || !this.matchesImageMagicBytes(params.buffer, ext)) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.MEDIA_INVALID_TYPE,
+        code: YEMATA_ERROR_CODES.MEDIA_INVALID_TYPE,
         message: 'Chỉ hỗ trợ tải lên file ảnh JPG, PNG hoặc WebP hợp lệ.',
         detail: `Invalid MIME (${params.mimeType}) or magic-bytes mismatch.`,
       });
@@ -176,7 +176,7 @@ export class MediaService {
     // SSRF guard: strictly enforce https Supabase origin from server env
     if (!rawUrl.startsWith('https://')) {
       throw new ServiceUnavailableException({
-        code: ZOMATE_ERROR_CODES.SERVICE_UNAVAILABLE,
+        code: YEMATA_ERROR_CODES.SERVICE_UNAVAILABLE,
         message: 'Cấu hình lưu trữ ảnh Supabase Storage không hợp lệ.',
         detail: 'SUPABASE_URL must be a valid https:// URL.',
       });
@@ -218,7 +218,7 @@ export class MediaService {
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       throw new ServiceUnavailableException({
-        code: ZOMATE_ERROR_CODES.SERVICE_UNAVAILABLE,
+        code: YEMATA_ERROR_CODES.SERVICE_UNAVAILABLE,
         message: 'Không thể lưu ảnh lên hệ thống lưu trữ đám mây.',
         detail: `Supabase Storage upload failed (${res.status}): ${errText.slice(0, 200)}`,
       });
@@ -253,7 +253,7 @@ export class MediaService {
     const targetDir = path.resolve(this.uploadRoot, params.purpose);
     if (!targetDir.startsWith(this.uploadRoot)) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.VALIDATION_FAILED,
+        code: YEMATA_ERROR_CODES.VALIDATION_FAILED,
         message: 'Thư mục lưu trữ không hợp lệ.',
       });
     }
@@ -263,7 +263,7 @@ export class MediaService {
     const targetPath = path.resolve(targetDir, params.filename);
     if (!targetPath.startsWith(targetDir + path.sep)) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.VALIDATION_FAILED,
+        code: YEMATA_ERROR_CODES.VALIDATION_FAILED,
         message: 'Đường dẫn tệp không hợp lệ.',
       });
     }

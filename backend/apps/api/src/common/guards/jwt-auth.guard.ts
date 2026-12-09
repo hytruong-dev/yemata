@@ -9,7 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { FastifyRequest } from 'fastify';
-import { ZOMATE_ERROR_CODES } from '@zomate/shared';
+import { YEMATA_ERROR_CODES } from '@yemata/shared';
 import { REDIS_KEYS } from '../constants/redis-keys';
 import { AuthUserPayload } from '../decorators/current-user.decorator';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
@@ -43,7 +43,7 @@ export class JwtAuthGuard implements CanActivate {
     const token = this.extractToken(request);
     if (!token) {
       throw new UnauthorizedException({
-        code: ZOMATE_ERROR_CODES.AUTH_TOKEN_MISSING,
+        code: YEMATA_ERROR_CODES.AUTH_TOKEN_MISSING,
         message: 'Yêu cầu đăng nhập để tiếp tục.',
         detail: 'Missing Authorization Bearer token or access_token cookie.',
       });
@@ -55,7 +55,7 @@ export class JwtAuthGuard implements CanActivate {
       payload = await this.jwtService.verifyAsync<AuthUserPayload>(token, { secret });
     } catch (err) {
       throw new UnauthorizedException({
-        code: ZOMATE_ERROR_CODES.AUTH_TOKEN_INVALID,
+        code: YEMATA_ERROR_CODES.AUTH_TOKEN_INVALID,
         message: 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ.',
         detail: (err as Error).message,
       });
@@ -66,7 +66,7 @@ export class JwtAuthGuard implements CanActivate {
     );
     if (isBannedOrDeleted) {
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.AUTH_ACCOUNT_BANNED,
+        code: YEMATA_ERROR_CODES.AUTH_ACCOUNT_BANNED,
         message: 'Tài khoản không khả dụng hoặc đã bị khóa vĩnh viễn.',
         detail: `User ${payload.sub} session revoked due to ban or deletion.`,
       });

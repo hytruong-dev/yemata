@@ -84,7 +84,7 @@ export function DrinkerProfileCard({
   }
 
   return (
-    <Card className="zomate-glass rounded-2xl border-0">
+    <Card className="yemata-glass rounded-2xl border-0">
       <CardContent className="flex flex-col gap-4 p-5">
         <div className="flex items-start gap-3">
           <Martini className="mt-0.5 size-6 shrink-0 text-[#38BDF8]" />
@@ -93,7 +93,7 @@ export function DrinkerProfileCard({
               Hồ sơ Thần Cồn
             </h2>
             <p className="text-xs text-[#94A3B8]">
-              Cho ZÔMATE biết bạn là một tay nâng ly thế nào nhé!
+              Cho YÊMATA biết bạn là một tay nâng ly thế nào nhé!
             </p>
           </div>
         </div>

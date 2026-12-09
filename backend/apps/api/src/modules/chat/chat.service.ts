@@ -12,9 +12,9 @@ import {
   ConfirmVenueDto,
   roundUpToNearestThousand,
   SendMessageDto,
-  ZOMATE_CONSTANTS,
-  ZOMATE_ERROR_CODES,
-} from '@zomate/shared';
+  YEMATA_CONSTANTS,
+  YEMATA_ERROR_CODES,
+} from '@yemata/shared';
 import { Queue } from 'bullmq';
 import { JOB_NAMES, QUEUE_NAMES } from '../../common/constants/queues';
 import { DatabaseService } from '../../infrastructure/database/database.service';
@@ -146,21 +146,21 @@ export class ChatService {
     const match = matchRes.rows[0];
     if (!match) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.MATCH_NOT_FOUND,
+        code: YEMATA_ERROR_CODES.MATCH_NOT_FOUND,
         message: 'Không tìm thấy kèo Match.',
         detail: `Match ${matchId} does not exist.`,
       });
     }
     if (match.user_a_id !== userId && match.user_b_id !== userId) {
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.MATCH_FORBIDDEN,
+        code: YEMATA_ERROR_CODES.MATCH_FORBIDDEN,
         message: 'Bạn không thuộc kèo Match này.',
         detail: `User ${userId} is neither user_a nor user_b of match ${matchId}.`,
       });
     }
     if (['cancelled', 'expired', 'completed', 'reviewed'].includes(match.meetup_status)) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.MATCH_INVALID_STATE,
+        code: YEMATA_ERROR_CODES.MATCH_INVALID_STATE,
         message: `Không thể chốt quán ở trạng thái ${match.meetup_status}.`,
         detail: `Match ${matchId} is already in terminal state=${match.meetup_status}.`,
       });
@@ -169,14 +169,14 @@ export class ChatService {
     const venue = await this.venueService.getVenueById(dto.venueId);
     if (!venue) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.VENUE_NOT_FOUND,
+        code: YEMATA_ERROR_CODES.VENUE_NOT_FOUND,
         message: 'Quán nhậu không tồn tại trong hệ thống.',
         detail: `Venue ${dto.venueId} not found.`,
       });
     }
     if (venue.is_blacklisted) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.VENUE_BLACKLISTED,
+        code: YEMATA_ERROR_CODES.VENUE_BLACKLISTED,
         message:
           '⚠️ CẢNH BÁO AN TOÀN: Quán này nằm trong danh sách đen (nghi vấn chặt chém/Booking Bar) và đã bị chặn.',
         detail: `Venue ${dto.venueId} is blacklisted.`,
@@ -233,10 +233,10 @@ export class ChatService {
       const scheduledMs = new Date(dto.scheduledTime).getTime();
       const nowMs = Date.now();
       const remindDelay =
-        scheduledMs - nowMs - ZOMATE_CONSTANTS.MEETUP_REMINDER_BEFORE_MINUTES * 60 * 1000;
+        scheduledMs - nowMs - YEMATA_CONSTANTS.MEETUP_REMINDER_BEFORE_MINUTES * 60 * 1000;
       const reviewDelay =
         Math.max(0, scheduledMs - nowMs) +
-        ZOMATE_CONSTANTS.REVIEW_PROMPT_DELAY_HOURS * 60 * 60 * 1000;
+        YEMATA_CONSTANTS.REVIEW_PROMPT_DELAY_HOURS * 60 * 60 * 1000;
 
       if (remindDelay > 5_000) {
         await this.meetupLifecycleQueue.add(
@@ -260,7 +260,7 @@ export class ChatService {
       venue: { id: venue.id, name: venue.name, address: venue.address },
       scheduledTime: dto.scheduledTime,
       message: msg,
-      legalWarning: ZOMATE_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
+      legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
     };
   }
 
@@ -276,7 +276,7 @@ export class ChatService {
       );
       if (res.rows.length === 0) {
         throw new ForbiddenException({
-          code: ZOMATE_ERROR_CODES.CHAT_ROOM_FORBIDDEN,
+          code: YEMATA_ERROR_CODES.CHAT_ROOM_FORBIDDEN,
           message: 'Bạn không có quyền truy cập phòng chat này.',
           detail: `User ${userId} is not a participant of match ${roomId}.`,
         });
@@ -294,7 +294,7 @@ export class ChatService {
     );
     if (!res.rows[0]?.allowed) {
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.CHAT_ROOM_FORBIDDEN,
+        code: YEMATA_ERROR_CODES.CHAT_ROOM_FORBIDDEN,
         message: 'Chỉ chủ bàn và thành viên đã duyệt mới được vào Group Chat.',
         detail: `User ${userId} is not approved for group table ${roomId}.`,
       });
@@ -339,7 +339,7 @@ export class ChatService {
     return {
       roomId,
       roomType,
-      quickReplies: ZOMATE_CONSTANTS.QUICK_REPLIES,
+      quickReplies: YEMATA_CONSTANTS.QUICK_REPLIES,
       messages,
     };
   }
@@ -490,7 +490,7 @@ export class ChatService {
       description: dto.description,
       vietQrUrl: equalSplit.vietQrUrl,
       customShares: customBreakdown ?? null,
-      disclaimer: 'Chuyển khoản trực tiếp qua VietQR — ZÔMATE không giữ tiền hộ.',
+      disclaimer: 'Chuyển khoản trực tiếp qua VietQR — YÊMATA không giữ tiền hộ.',
     };
 
     const content = `💸 Chia bill Campuchia: Tổng ${dto.totalAmountVnd.toLocaleString('vi-VN')}đ / ${dto.participantCount} người = ${equalSplit.perPersonVnd.toLocaleString('vi-VN')}đ/người.`;

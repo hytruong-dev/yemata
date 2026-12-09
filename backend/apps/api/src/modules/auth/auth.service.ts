@@ -16,9 +16,9 @@ import {
   OtpRequestDto,
   OtpVerifyDto,
   VerifyAgeKycDto,
-  ZOMATE_CONSTANTS,
-  ZOMATE_ERROR_CODES,
-} from '@zomate/shared';
+  YEMATA_CONSTANTS,
+  YEMATA_ERROR_CODES,
+} from '@yemata/shared';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
 import { AuthUserPayload } from '../../common/decorators/current-user.decorator';
 import { DatabaseService } from '../../infrastructure/database/database.service';
@@ -55,8 +55,8 @@ export class AuthService {
     );
     if (blocked) {
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.AUTH_UNDERAGE_BLOCKED,
-        message: ZOMATE_CONSTANTS.LEGAL_WARNINGS.UNDER_18,
+        code: YEMATA_ERROR_CODES.AUTH_UNDERAGE_BLOCKED,
+        message: YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18,
         detail: `Phone ${normalizedPhone} is blocked for 24h after failing the 18+ age gate.`,
       });
     }
@@ -78,7 +78,7 @@ export class AuthService {
 
     if (!storedCode || storedCode !== dto.code) {
       throw new UnauthorizedException({
-        code: ZOMATE_ERROR_CODES.AUTH_OTP_INVALID,
+        code: YEMATA_ERROR_CODES.AUTH_OTP_INVALID,
         message: 'Mã OTP không chính xác hoặc đã hết hạn.',
         detail: storedCode ? 'OTP mismatch.' : 'OTP expired or never requested.',
       });
@@ -96,14 +96,14 @@ export class AuthService {
         `INSERT INTO users (phone, display_name, birth_date, drinking_capacity, trust_score)
          VALUES ($1, $2, '2099-01-01', 'moderate', $3)
          RETURNING id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text`,
-        [normalizedPhone, `ZoMate_${normalizedPhone.slice(-4)}`, ZOMATE_CONSTANTS.DEFAULT_TRUST_SCORE],
+        [normalizedPhone, `Yemata_${normalizedPhone.slice(-4)}`, YEMATA_CONSTANTS.DEFAULT_TRUST_SCORE],
       );
       user = inserted.rows[0];
     }
 
     if (user.account_status === 'banned') {
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.AUTH_ACCOUNT_BANNED,
+        code: YEMATA_ERROR_CODES.AUTH_ACCOUNT_BANNED,
         message: 'Tài khoản đã bị khóa vĩnh viễn.',
         detail: `User ${user.id} account_status is banned.`,
       });
@@ -115,7 +115,7 @@ export class AuthService {
       isNewUser,
       requiresAgeVerification: !this.hasVerifiedAdultBirthDate(user.birth_date),
       user: this.sanitizeUser(user),
-      legalWarning: ZOMATE_CONSTANTS.LEGAL_WARNINGS.UNDER_18,
+      legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18,
     };
   }
 
@@ -137,14 +137,14 @@ export class AuthService {
         `INSERT INTO users (google_id, email, display_name, birth_date, drinking_capacity, trust_score)
          VALUES ($1, $2, $3, '2099-01-01', 'moderate', $4)
          RETURNING id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text`,
-        [googleSub, email, displayName, ZOMATE_CONSTANTS.DEFAULT_TRUST_SCORE],
+        [googleSub, email, displayName, YEMATA_CONSTANTS.DEFAULT_TRUST_SCORE],
       );
       user = result.rows[0];
     }
 
     if (user.account_status === 'banned') {
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.AUTH_ACCOUNT_BANNED,
+        code: YEMATA_ERROR_CODES.AUTH_ACCOUNT_BANNED,
         message: 'Tài khoản đã bị khóa vĩnh viễn.',
         detail: `User ${user.id} account_status is banned.`,
       });
@@ -156,14 +156,14 @@ export class AuthService {
       isNewUser,
       requiresAgeVerification: !this.hasVerifiedAdultBirthDate(user.birth_date),
       user: this.sanitizeUser(user),
-      legalWarning: ZOMATE_CONSTANTS.LEGAL_WARNINGS.UNDER_18,
+      legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18,
     };
   }
 
   async verifyAgeAndKyc(userId: string, dto: VerifyAgeKycDto) {
     if (!dto.gpsConsent) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.AUTH_GPS_CONSENT_REQUIRED,
+        code: YEMATA_ERROR_CODES.AUTH_GPS_CONSENT_REQUIRED,
         message:
           'Theo Nghị định 13/2023/NĐ-CP, bạn cần đồng ý quyền truy cập vị trí để sử dụng tính năng tìm bạn nhậu gần đây.',
         detail: 'gpsConsent must be true.',
@@ -178,7 +178,7 @@ export class AuthService {
     const existing = existingRes.rows[0];
     if (!existing) {
       throw new UnauthorizedException({
-        code: ZOMATE_ERROR_CODES.AUTH_USER_NOT_FOUND,
+        code: YEMATA_ERROR_CODES.AUTH_USER_NOT_FOUND,
         message: 'Không tìm thấy tài khoản.',
         detail: `User ${userId} does not exist.`,
       });
@@ -194,17 +194,17 @@ export class AuthService {
         86400,
       );
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.AUTH_UNDERAGE_BLOCKED,
-        message: `Hệ thống từ chối đăng ký vì bạn chưa đủ 18 tuổi. ${ZOMATE_CONSTANTS.LEGAL_WARNINGS.UNDER_18}`,
+        code: YEMATA_ERROR_CODES.AUTH_UNDERAGE_BLOCKED,
+        message: `Hệ thống từ chối đăng ký vì bạn chưa đủ 18 tuổi. ${YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18}`,
         detail: `Provided birthDate ${dto.birthDate} is under 18 years old.`,
       });
     }
 
     const willVerifyKyc = Boolean(dto.kycSelfieUrl && dto.kycConsent);
     const kycBonus =
-      willVerifyKyc && !existing.is_kyc_verified ? ZOMATE_CONSTANTS.KYC_TRUST_BONUS : 0;
+      willVerifyKyc && !existing.is_kyc_verified ? YEMATA_CONSTANTS.KYC_TRUST_BONUS : 0;
     const nextTrustScore = Math.min(
-      ZOMATE_CONSTANTS.MAX_TRUST_SCORE,
+      YEMATA_CONSTANTS.MAX_TRUST_SCORE,
       existing.trust_score + kycBonus,
     );
 
@@ -247,12 +247,12 @@ export class AuthService {
   }
 
   getKycChallenge() {
-    const gestures = ZOMATE_CONSTANTS.KYC_GESTURES;
+    const gestures = YEMATA_CONSTANTS.KYC_GESTURES;
     const gesture = gestures[randomInt(0, gestures.length)];
     return {
       gesture,
       instruction: this.gestureInstruction(gesture),
-      trustBonus: ZOMATE_CONSTANTS.KYC_TRUST_BONUS,
+      trustBonus: YEMATA_CONSTANTS.KYC_TRUST_BONUS,
     };
   }
 
@@ -297,7 +297,7 @@ export class AuthService {
     const raw = await this.redis.client.get(REDIS_KEYS.kycHandoff(handoffToken));
     if (!raw) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        code: YEMATA_ERROR_CODES.KYC_HANDOFF_EXPIRED,
         message: 'Phiên QR xác thực KYC không tồn tại hoặc đã hết hạn 10 phút.',
         detail: `KYC handoff token ${handoffToken} not found or expired.`,
       });
@@ -320,7 +320,7 @@ export class AuthService {
 
     if (record.userId !== userId) {
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.AUTH_TOKEN_INVALID,
+        code: YEMATA_ERROR_CODES.AUTH_TOKEN_INVALID,
         message: 'Bạn không có quyền truy cập phiên QR KYC này.',
         detail: `Handoff token ${handoffToken} belongs to a different user.`,
       });
@@ -344,7 +344,7 @@ export class AuthService {
     const raw = await this.redis.client.get(REDIS_KEYS.kycHandoff(handoffToken));
     if (!raw) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        code: YEMATA_ERROR_CODES.KYC_HANDOFF_EXPIRED,
         message: 'Phiên QR xác thực KYC không tồn tại hoặc đã hết hạn 10 phút.',
         detail: `KYC handoff token ${handoffToken} not found or expired.`,
       });
@@ -371,7 +371,7 @@ export class AuthService {
     const raw = await this.redis.client.get(key);
     if (!raw) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        code: YEMATA_ERROR_CODES.KYC_HANDOFF_EXPIRED,
         message: 'Liên kết QR KYC không tồn tại hoặc đã hết hạn.',
         detail: `KYC handoff token ${handoffToken} not found or expired.`,
       });
@@ -387,7 +387,7 @@ export class AuthService {
 
     if (record.status === 'completed') {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.KYC_HANDOFF_EXPIRED,
+        code: YEMATA_ERROR_CODES.KYC_HANDOFF_EXPIRED,
         message: 'Phiên QR KYC này đã được hoàn tất trước đó.',
         detail: `Handoff token ${handoffToken} already completed.`,
       });
@@ -401,7 +401,7 @@ export class AuthService {
     const existing = existingRes.rows[0];
     if (!existing) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.AUTH_USER_NOT_FOUND,
+        code: YEMATA_ERROR_CODES.AUTH_USER_NOT_FOUND,
         message: 'Không tìm thấy tài khoản.',
         detail: `User ${record.userId} does not exist.`,
       });
@@ -419,8 +419,8 @@ export class AuthService {
         );
       }
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.AUTH_UNDERAGE_BLOCKED,
-        message: `Hệ thống từ chối vì tài khoản chưa xác minh đủ 18 tuổi. ${ZOMATE_CONSTANTS.LEGAL_WARNINGS.UNDER_18}`,
+        code: YEMATA_ERROR_CODES.AUTH_UNDERAGE_BLOCKED,
+        message: `Hệ thống từ chối vì tài khoản chưa xác minh đủ 18 tuổi. ${YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18}`,
         detail: 'Valid 18+ birthDate is required before completing KYC handoff.',
       });
     }
@@ -482,7 +482,7 @@ export class AuthService {
     const record = rowRes.rows[0];
     if (!record || record.revoked_at || new Date(record.expires_at) <= new Date()) {
       throw new UnauthorizedException({
-        code: ZOMATE_ERROR_CODES.AUTH_REFRESH_TOKEN_INVALID,
+        code: YEMATA_ERROR_CODES.AUTH_REFRESH_TOKEN_INVALID,
         message: 'Refresh token không hợp lệ hoặc đã hết hạn.',
         detail: !record
           ? 'Refresh token not found.'
@@ -505,7 +505,7 @@ export class AuthService {
     const user = userRes.rows[0];
     if (!user || user.account_status === 'banned') {
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.AUTH_ACCOUNT_BANNED,
+        code: YEMATA_ERROR_CODES.AUTH_ACCOUNT_BANNED,
         message: 'Tài khoản không khả dụng.',
         detail: !user ? 'User deleted.' : 'User is banned.',
       });
@@ -536,7 +536,7 @@ export class AuthService {
     if (!googleClientId) {
       if (isProd) {
         throw new ServiceUnavailableException({
-          code: ZOMATE_ERROR_CODES.SERVICE_UNAVAILABLE,
+          code: YEMATA_ERROR_CODES.SERVICE_UNAVAILABLE,
           message: 'Đăng nhập Google chưa được cấu hình trên máy chủ (thiếu GOOGLE_CLIENT_ID).',
           detail: 'GOOGLE_CLIENT_ID env var must be configured in production.',
         });
@@ -544,8 +544,8 @@ export class AuthService {
       const googleSub = createHash('sha256').update(dto.idToken).digest('hex').slice(0, 32);
       return {
         googleSub,
-        email: dto.email?.toLowerCase() ?? `google_${googleSub.slice(0, 10)}@zomate.local`,
-        displayName: dto.displayName?.trim() || 'ZoMate Member',
+        email: dto.email?.toLowerCase() ?? `google_${googleSub.slice(0, 10)}@yemata.local`,
+        displayName: dto.displayName?.trim() || 'Yemata Member',
       };
     }
 
@@ -557,7 +557,7 @@ export class AuthService {
 
     if (!verifyRes.ok) {
       throw new UnauthorizedException({
-        code: ZOMATE_ERROR_CODES.AUTH_GOOGLE_INVALID,
+        code: YEMATA_ERROR_CODES.AUTH_GOOGLE_INVALID,
         message: 'Google ID Token không hợp lệ hoặc đã hết hạn.',
         detail: `Google tokeninfo returned HTTP ${verifyRes.status}.`,
       });
@@ -584,7 +584,7 @@ export class AuthService {
       isExpired
     ) {
       throw new UnauthorizedException({
-        code: ZOMATE_ERROR_CODES.AUTH_GOOGLE_INVALID,
+        code: YEMATA_ERROR_CODES.AUTH_GOOGLE_INVALID,
         message: 'Xác thực Google thất bại (token sai audience hoặc email chưa xác minh).',
         detail: 'Google ID token claims verification failed.',
       });
@@ -593,7 +593,7 @@ export class AuthService {
     return {
       googleSub: tokenInfo.sub,
       email: tokenInfo.email.toLowerCase(),
-      displayName: tokenInfo.name?.trim() || dto.displayName?.trim() || 'ZoMate Member',
+      displayName: tokenInfo.name?.trim() || dto.displayName?.trim() || 'Yemata Member',
     };
   }
 

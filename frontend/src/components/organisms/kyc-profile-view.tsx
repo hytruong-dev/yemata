@@ -11,7 +11,7 @@ import { Progress } from "@/components/ui/progress";
 import {
   KycBadge,
   PrimaryGradientButton,
-  ZomateLogo,
+  YemataLogo,
 } from "@/components/atoms";
 import {
   DrinkerProfileCard,
@@ -186,7 +186,7 @@ export function KycProfileView() {
               <ArrowLeft className="size-5" />
             </Button>
             <div className="hidden lg:block">
-              <ZomateLogo size="sm" showIcon />
+              <YemataLogo size="sm" showIcon />
             </div>
           </div>
           <div className="text-base font-extrabold text-[#F8FAFC]">
@@ -196,10 +196,10 @@ export function KycProfileView() {
         </div>
 
         {requiresAgeVerification ? (
-          <div className="zomate-glass rounded-2xl px-4 py-3 text-xs leading-relaxed text-[#CBD5E1]">
+          <div className="yemata-glass rounded-2xl px-4 py-3 text-xs leading-relaxed text-[#CBD5E1]">
             Tài khoản đã đăng nhập nhưng chưa xác minh tuổi trên server. Nhập{" "}
             <span className="font-bold text-[#F8FAFC]">ngày sinh thật</span> rồi
-            lưu hồ sơ để mở toàn bộ tính năng ZÔMATE.
+            lưu hồ sơ để mở toàn bộ tính năng YÊMATA.
           </div>
         ) : null}
 
@@ -217,7 +217,7 @@ export function KycProfileView() {
           <KycQrHandoffCard onVerified={() => setKycVerified(true)} />
         </div>
 
-        <Card className="zomate-glass rounded-2xl border-0 lg:hidden">
+        <Card className="yemata-glass rounded-2xl border-0 lg:hidden">
           <CardContent className="flex items-center gap-4 p-4">
             <button
               type="button"
@@ -319,7 +319,7 @@ export function KycProfileView() {
             type="button"
             disabled={saving}
             onClick={() => void handleSave()}
-            className="zomate-cta h-12 w-full rounded-full text-sm font-bold lg:w-auto lg:px-10"
+            className="yemata-cta h-12 w-full rounded-full text-sm font-bold lg:w-auto lg:px-10"
           >
             <span className="flex size-5 items-center justify-center rounded-full bg-white text-[#2563EB]">
               <Check className="size-3.5 stroke-[3]" />

@@ -23,7 +23,7 @@ export function VietQrPaymentCard({
   return (
     <div className="flex flex-col gap-4">
       {/* Total Bill Card matching 06-mobile-vietqr-split.png */}
-      <Card className="zomate-neon-card rounded-2xl border-0">
+      <Card className="yemata-neon-card rounded-2xl border-0">
         <CardContent className="flex items-center gap-4 p-4">
           <div className="flex size-13 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white shadow-[0_0_18px_rgba(56,189,248,0.45)]">
             <Wallet className="size-7" />
@@ -43,7 +43,7 @@ export function VietQrPaymentCard({
       </Card>
 
       {/* VietQR Card */}
-      <Card className="zomate-neon-card rounded-2xl border-0">
+      <Card className="yemata-neon-card rounded-2xl border-0">
         <CardContent className="flex flex-col items-center gap-3.5 p-5">
           <div className="text-base font-black tracking-widest text-[#F8FAFC]">
             <span className="text-red-500">V</span>IETQR
@@ -71,7 +71,7 @@ export function VietQrPaymentCard({
             type="button"
             disabled={creating}
             onClick={onCreateBill}
-            className="zomate-cta h-11 w-full rounded-full text-sm font-bold text-[#F8FAFC]"
+            className="yemata-cta h-11 w-full rounded-full text-sm font-bold text-[#F8FAFC]"
           >
             <Copy className="size-4" />
             <span>

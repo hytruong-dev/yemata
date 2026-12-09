@@ -1,5 +1,5 @@
 -- =============================================================================
--- ZÔMATE Initial Schema — PostgreSQL 16 + PostGIS
+-- YÊMATA Initial Schema — PostgreSQL 16 + PostGIS
 -- Compliant with PRD & BA Specification v1.3 (Section 6.2 & ERD)
 -- =============================================================================
 

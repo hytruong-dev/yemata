@@ -7,7 +7,7 @@ import { Check, Home, MapPin, ShieldCheck } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ZomateLogo } from "@/components/atoms";
+import { KycBadge, YemataLogo } from "@/components/atoms";
 import { DEMO_MEDIA } from "@/lib/demo-media";
 import { ApiError, safetyApi } from "@/lib/api";
 
@@ -23,18 +23,42 @@ export default function PublicSharePage() {
   });
 
   const data = shareQuery.data;
+  const ownerName =
+    (typeof data?.ownerName === "string" && data.ownerName) || null;
   const companionName =
     (typeof data?.companionName === "string" && data.companionName) ||
+    (typeof data?.companion?.partnerName === "string" &&
+      data.companion.partnerName) ||
     (typeof data?.displayName === "string" && data.displayName) ||
     "Bạn nhậu";
   const venueName =
-    (typeof data?.venueName === "string" && data.venueName) || "Quán đang cập nhật";
+    (typeof data?.venueName === "string" && data.venueName) ||
+    "Quán đang cập nhật";
   const venueAddress =
     (typeof data?.venueAddress === "string" && data.venueAddress) || "";
   const avatarUrl =
-    (typeof data?.companionAvatarUrl === "string" && data.companionAvatarUrl) ||
+    (typeof data?.companionAvatarUrl === "string" &&
+      data.companionAvatarUrl) ||
+    (typeof data?.companion?.partnerAvatar === "string" &&
+      data.companion.partnerAvatar) ||
     DEMO_MEDIA.avatars.minhAnh;
-  const checkedIn = Boolean(data?.checkedIn);
+  const kycVerified = Boolean(
+    data?.companionKycVerified ?? data?.companion?.partnerKycVerified,
+  );
+  const trustScore =
+    typeof data?.companionTrustScore === "number"
+      ? data.companionTrustScore
+      : typeof data?.companion?.partnerTrustScore === "number"
+        ? data.companion.partnerTrustScore
+        : null;
+  const checkedIn =
+    Boolean(data?.checkedIn) || data?.status === "checked_in";
+  const checkInAt =
+    (typeof data?.checkInAt === "string" && data.checkInAt) ||
+    (typeof data?.checkedInAt === "string" && data.checkedInAt) ||
+    null;
+  const scheduledTime =
+    typeof data?.scheduledTime === "string" ? data.scheduledTime : null;
   const expiresAt =
     typeof data?.expiresAt === "string" ? data.expiresAt : null;
   const legalWarning =
@@ -45,20 +69,22 @@ export default function PublicSharePage() {
     <div className="min-h-dvh bg-[#050D1E] px-4 py-8 text-[#F8FAFC]">
       <div className="mx-auto flex w-full max-w-md flex-col gap-5">
         <div className="flex items-center justify-between">
-          <ZomateLogo size="sm" showIcon />
-          <Badge className="zomate-glass rounded-full px-3 py-1 text-xs font-bold">
+          <YemataLogo size="sm" showIcon />
+          <Badge className="yemata-glass rounded-full px-3 py-1 text-xs font-bold">
             <ShieldCheck className="size-3.5 text-[#38BDF8]" />
             An toàn
           </Badge>
         </div>
 
-        <Card className="zomate-glass rounded-2xl border-0">
+        <Card className="yemata-glass rounded-2xl border-0">
           <CardHeader className="pb-2">
             <CardTitle className="text-lg font-extrabold text-[#F8FAFC]">
               Hành trình đang chia sẻ
             </CardTitle>
             <p className="text-xs text-[#94A3B8]">
-              Người thân có thể theo dõi trạng thái về nhà an toàn.
+              {ownerName
+                ? `${ownerName} đang chia sẻ trạng thái về nhà an toàn.`
+                : "Người thân có thể theo dõi trạng thái về nhà an toàn."}
             </p>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
@@ -87,10 +113,16 @@ export default function PublicSharePage() {
                       {companionName.slice(0, 2).toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-bold">{companionName}</span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold">{companionName}</span>
+                      {kycVerified ? <KycBadge label="KYC ✓" /> : null}
+                    </div>
                     <span className="text-xs text-[#94A3B8]">
-                      {checkedIn ? "Đã check-in về nhà" : "Đang trên đường / tại quán"}
+                      {checkedIn
+                        ? "Đã check-in về nhà"
+                        : "Đang trên đường / tại quán"}
+                      {trustScore !== null ? ` · Trust ${trustScore}` : ""}
                     </span>
                   </div>
                 </div>
@@ -102,6 +134,12 @@ export default function PublicSharePage() {
                   </span>
                   {venueAddress ? (
                     <span className="text-xs text-[#94A3B8]">{venueAddress}</span>
+                  ) : null}
+                  {scheduledTime ? (
+                    <span className="text-[11px] text-[#64748B]">
+                      Giờ hẹn:{" "}
+                      {new Date(scheduledTime).toLocaleString("vi-VN")}
+                    </span>
                   ) : null}
                 </div>
 
@@ -119,6 +157,12 @@ export default function PublicSharePage() {
                   )}
                   {checkedIn ? "Đã về nhà an toàn" : "Chưa check-in về nhà"}
                 </div>
+
+                {checkedIn && checkInAt ? (
+                  <p className="text-[11px] text-[#64748B]">
+                    Check-in: {new Date(checkInAt).toLocaleString("vi-VN")}
+                  </p>
+                ) : null}
 
                 {expiresAt ? (
                   <p className="text-[11px] text-[#64748B]">

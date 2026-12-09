@@ -308,6 +308,7 @@ export interface MediaUploadResponse {
   purpose: MediaUploadPurpose;
   mimeType: string;
   sizeBytes: number;
+  storageProvider?: "local" | "supabase";
 }
 
 export interface KycHandoffCreateResponse {
@@ -319,7 +320,16 @@ export interface KycHandoffCreateResponse {
   expiresAt: string;
 }
 
+export interface KycHandoffPublicInfo {
+  handoffToken: string;
+  status: "pending" | "completed";
+  gesture: string;
+  instruction: string;
+  expiresAt: string;
+}
+
 export interface KycHandoffStatusResponse {
+  handoffToken?: string;
   status: "pending" | "completed";
   accessToken?: string;
   refreshToken?: string;
@@ -370,15 +380,29 @@ export interface IncomingInvitesResponse {
   invites: IncomingInvite[];
 }
 
+export interface PublicSafetyShareCompanion {
+  type?: string;
+  partnerName?: string | null;
+  partnerAvatar?: string | null;
+  partnerKycVerified?: boolean;
+  partnerTrustScore?: number | null;
+}
+
 export interface PublicSafetyShare {
+  ownerName?: string | null;
   venueName?: string | null;
   venueAddress?: string | null;
+  scheduledTime?: string | null;
+  companion?: PublicSafetyShareCompanion | null;
   companionName?: string | null;
   companionAvatarUrl?: string | null;
+  companionKycVerified?: boolean;
+  companionTrustScore?: number | null;
   checkedIn?: boolean;
+  checkedInAt?: string | null;
   checkInAt?: string | null;
   expiresAt?: string | null;
-  status?: string | null;
+  status?: "active" | "checked_in" | string | null;
   legalWarning?: string | null;
   [key: string]: unknown;
 }

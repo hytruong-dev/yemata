@@ -16,7 +16,7 @@ import {
   MidpointQueryDto,
   MidpointQuerySchema,
   VIBE_CATEGORIES,
-} from '@zomate/shared';
+} from '@yemata/shared';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   ApiErrorResponseDto,
@@ -40,7 +40,7 @@ export class VenueController {
   @ApiQuery({ name: 'lng', required: true, type: Number, example: 106.7009, description: 'Kinh độ tâm tìm kiếm' })
   @ApiQuery({ name: 'radius', required: false, type: Number, example: 3000, description: 'Bán kính tìm kiếm (500 - 15000m)' })
   @ApiQuery({ name: 'vibe', required: false, enum: ['all', ...VIBE_CATEGORIES], example: 'all', description: 'Lọc theo gu quán' })
-  @ApiOkResponse({ type: [VenueItemDto], description: 'Danh sách quán nhậu uy tín (ưu tiên đối tác ZÔMATE)' })
+  @ApiOkResponse({ type: [VenueItemDto], description: 'Danh sách quán nhậu uy tín (ưu tiên đối tác YÊMATA)' })
   @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'Thiếu hoặc sai định dạng lat/lng' })
   findNearby(@Query(new ZodValidationPipe(GeoQuerySchema)) query: GeoQueryDto) {
     return this.venueService.findNearbyVenues({

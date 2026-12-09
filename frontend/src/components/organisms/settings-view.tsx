@@ -45,7 +45,7 @@ export function SettingsView() {
         Cài đặt
       </h1>
 
-      <Card className="zomate-glass rounded-2xl border-0">
+      <Card className="yemata-glass rounded-2xl border-0">
         <CardHeader>
           <CardTitle className="text-base font-bold text-[#F8FAFC]">
             Tài khoản

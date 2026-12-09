@@ -1,9 +1,9 @@
 ---
 name: shadcn-reuse-first
-description: Enforce strict reuse of installed shadcn/ui components in frontend/src/components/ui/ and auto-install missing components via shadcn CLI before writing any custom UI code. Use on EVERY frontend UI task in ZÔMATE.
+description: Enforce strict reuse of installed shadcn/ui components in frontend/src/components/ui/ and auto-install missing components via shadcn CLI before writing any custom UI code. Use on EVERY frontend UI task in YÊMATA.
 ---
 
-# ZÔMATE — shadcn/ui Reuse-First Skill
+# YÊMATA — shadcn/ui Reuse-First Skill
 
 Mục tiêu: **Không bao giờ tự viết lại các UI primitives mà `shadcn/ui` đã có sẵn.** Mọi giao diện mới đều phải tận dụng tối đa thư viện trong `src/components/ui/`.
 

@@ -1,19 +1,19 @@
 {
-  "name": "zomate-monorepo",
+  "name": "yemata-monorepo",
   "version": "1.0.0",
   "private": true,
   "packageManager": "pnpm@9.15.0",
   "scripts": {
     "dev": "turbo run dev",
-    "dev:api": "pnpm --filter @zomate/api dev",
+    "dev:api": "pnpm --filter @yemata/api dev",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
-    "db:migrate": "pnpm --filter @zomate/api db:migrate",
-    "db:seed": "pnpm --filter @zomate/api db:seed"
+    "db:migrate": "pnpm --filter @yemata/api db:migrate",
+    "db:seed": "pnpm --filter @yemata/api db:seed"
   },
   "devDependencies": {
     "turbo": "^2.5.0",

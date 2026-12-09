@@ -1,7 +1,7 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
-import { ZOMATE_CONSTANTS } from '@zomate/shared';
+import { YEMATA_CONSTANTS } from '@yemata/shared';
 import { Public } from './common/decorators/public.decorator';
 import { LivenessResponseDto, ReadinessResponseDto } from './common/swagger';
 import { DatabaseService } from './infrastructure/database/database.service';
@@ -23,7 +23,7 @@ export class HealthController {
   liveness() {
     return {
       status: 'ok',
-      service: 'zomate-api',
+      service: 'yemata-api',
       adapter: 'fastify',
       timestamp: new Date().toISOString(),
     };
@@ -45,13 +45,13 @@ export class HealthController {
 
     const payload = {
       status: postgresOk && redisOk ? 'ready' : 'degraded',
-      service: 'zomate-api',
+      service: 'yemata-api',
       adapter: 'fastify',
       dependencies: {
         postgresPostgis: postgresOk ? 'up' : 'down',
         redis: redisOk ? 'up' : 'down',
       },
-      legalWarnings: ZOMATE_CONSTANTS.LEGAL_WARNINGS,
+      legalWarnings: YEMATA_CONSTANTS.LEGAL_WARNINGS,
       timestamp: new Date().toISOString(),
     };
 

@@ -1,5 +1,5 @@
-const ACCESS_KEY = "zomate.accessToken";
-const REFRESH_KEY = "zomate.refreshToken";
+const ACCESS_KEY = "yemata.accessToken";
+const REFRESH_KEY = "yemata.refreshToken";
 
 let memoryAccess: string | null = null;
 let memoryRefresh: string | null = null;

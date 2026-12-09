@@ -5,7 +5,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ZOMATE_CONSTANTS, ZOMATE_ERROR_CODES } from '@zomate/shared';
+import { YEMATA_CONSTANTS, YEMATA_ERROR_CODES } from '@yemata/shared';
 import { AuthUserPayload } from '../decorators/current-user.decorator';
 import { IS_PUBLIC_KEY, SKIP_AGE_CHECK_KEY } from '../decorators/public.decorator';
 
@@ -34,9 +34,9 @@ export class Adult18Guard implements CanActivate {
 
     if (user.accountStatus === 'banned') {
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.AUTH_ACCOUNT_BANNED,
+        code: YEMATA_ERROR_CODES.AUTH_ACCOUNT_BANNED,
         message:
-          'Tài khoản của bạn đã bị khóa vĩnh viễn do vi phạm tiêu chuẩn an toàn cộng đồng ZÔMATE.',
+          'Tài khoản của bạn đã bị khóa vĩnh viễn do vi phạm tiêu chuẩn an toàn cộng đồng YÊMATA.',
         detail: `User ${user.sub} has accountStatus=banned.`,
       });
     }
@@ -51,8 +51,8 @@ export class Adult18Guard implements CanActivate {
 
     if (!user.isAdultVerified) {
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.AUTH_AGE_VERIFICATION_REQUIRED,
-        message: `Bạn cần xác nhận đủ 18 tuổi trước khi sử dụng tính năng này. ${ZOMATE_CONSTANTS.LEGAL_WARNINGS.UNDER_18}`,
+        code: YEMATA_ERROR_CODES.AUTH_AGE_VERIFICATION_REQUIRED,
+        message: `Bạn cần xác nhận đủ 18 tuổi trước khi sử dụng tính năng này. ${YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18}`,
         detail: 'Caller must complete POST /api/auth/verify-age-kyc first.',
       });
     }

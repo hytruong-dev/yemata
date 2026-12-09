@@ -69,7 +69,7 @@ export function useLiveSession() {
         timeSlot: partial?.timeSlot ?? "now",
         vibeCategory: partial?.vibeCategory ?? "craft_beer",
         billPolicy: partial?.billPolicy ?? "campuchia",
-        statusQuote: partial?.statusQuote ?? "Đang Lên Đèn trên ZÔMATE",
+        statusQuote: partial?.statusQuote ?? "Đang Lên Đèn trên YÊMATA",
         lat: partial?.lat ?? geo.lat,
         lng: partial?.lng ?? geo.lng,
         districtName: partial?.districtName ?? "TP.HCM",

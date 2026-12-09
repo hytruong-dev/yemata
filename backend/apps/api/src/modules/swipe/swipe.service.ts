@@ -10,9 +10,9 @@ import {
   calculateAge,
   checkContentModeration,
   CreateSwipeDto,
-  ZOMATE_CONSTANTS,
-  ZOMATE_ERROR_CODES,
-} from '@zomate/shared';
+  YEMATA_CONSTANTS,
+  YEMATA_ERROR_CODES,
+} from '@yemata/shared';
 import { Queue } from 'bullmq';
 import { JOB_NAMES, QUEUE_NAMES } from '../../common/constants/queues';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
@@ -46,7 +46,7 @@ export class SwipeService {
   async swipe(swiperId: string, subscriptionTier: string, dto: CreateSwipeDto) {
     if (swiperId === dto.targetId) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.SWIPE_SELF_FORBIDDEN,
+        code: YEMATA_ERROR_CODES.SWIPE_SELF_FORBIDDEN,
         message: 'Không thể tự quẹt chính mình.',
         detail: `swiperId and targetId are identical (${swiperId}).`,
       });
@@ -56,7 +56,7 @@ export class SwipeService {
       const moderation = checkContentModeration(dto.inviteNote);
       if (!moderation.safe) {
         throw new BadRequestException({
-          code: ZOMATE_ERROR_CODES.CONTENT_MODERATION_BLOCKED,
+          code: YEMATA_ERROR_CODES.CONTENT_MODERATION_BLOCKED,
           message: moderation.reason,
           detail: 'Field inviteNote failed content moderation check.',
         });
@@ -175,7 +175,7 @@ export class SwipeService {
     const raw = await this.redis.client.get(REDIS_KEYS.userLastPass(swiperId));
     if (!raw) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.SWIPE_REWIND_EMPTY,
+        code: YEMATA_ERROR_CODES.SWIPE_REWIND_EMPTY,
         message: 'Không có thẻ quẹt trái nào gần đây để hoàn tác.',
         detail: 'No recent PASS swipe cached in Redis for rewind.',
       });
@@ -251,7 +251,7 @@ export class SwipeService {
         { matchId },
         {
           jobId: `expire-match-${matchId}`,
-          delay: ZOMATE_CONSTANTS.MEETUP_PROPOSAL_TTL_HOURS * 60 * 60 * 1000,
+          delay: YEMATA_CONSTANTS.MEETUP_PROPOSAL_TTL_HOURS * 60 * 60 * 1000,
           removeOnComplete: true,
         },
       );
@@ -324,12 +324,12 @@ export class SwipeService {
       const hourCount = await this.redis.client.incr(hourKey);
       if (hourCount === 1) await this.redis.client.expire(hourKey, 3600);
 
-      if (hourCount > ZOMATE_CONSTANTS.FREE_SWIPES_PER_HOUR) {
+      if (hourCount > YEMATA_CONSTANTS.FREE_SWIPES_PER_HOUR) {
         throw new HttpException(
           {
-            code: ZOMATE_ERROR_CODES.RATE_LIMIT_SWIPE_HOURLY,
+            code: YEMATA_ERROR_CODES.RATE_LIMIT_SWIPE_HOURLY,
             message: 'Bạn đã vượt quá giới hạn 50 lượt quẹt/giờ. Vui lòng nghỉ tay một chút nhé!',
-            detail: `Hourly swipe limit (${ZOMATE_CONSTANTS.FREE_SWIPES_PER_HOUR}/h) reached.`,
+            detail: `Hourly swipe limit (${YEMATA_CONSTANTS.FREE_SWIPES_PER_HOUR}/h) reached.`,
           },
           HttpStatus.TOO_MANY_REQUESTS,
         );
@@ -339,13 +339,13 @@ export class SwipeService {
       const dayCount = await this.redis.client.incr(dayKey);
       if (dayCount === 1) await this.redis.client.expire(dayKey, 86_400);
 
-      if (dayCount > ZOMATE_CONSTANTS.FREE_SWIPES_PER_DAY) {
+      if (dayCount > YEMATA_CONSTANTS.FREE_SWIPES_PER_DAY) {
         throw new HttpException(
           {
-            code: ZOMATE_ERROR_CODES.RATE_LIMIT_SWIPE_DAILY,
+            code: YEMATA_ERROR_CODES.RATE_LIMIT_SWIPE_DAILY,
             message:
-              'Tài khoản Free giới hạn 30 lượt quẹt/ngày. Nâng cấp ZÔMATE Plus để quẹt không giới hạn!',
-            detail: `Daily Free swipe limit (${ZOMATE_CONSTANTS.FREE_SWIPES_PER_DAY}/day) reached.`,
+              'Tài khoản Free giới hạn 30 lượt quẹt/ngày. Nâng cấp YÊMATA Plus để quẹt không giới hạn!',
+            detail: `Daily Free swipe limit (${YEMATA_CONSTANTS.FREE_SWIPES_PER_DAY}/day) reached.`,
           },
           HttpStatus.TOO_MANY_REQUESTS,
         );
@@ -356,8 +356,8 @@ export class SwipeService {
       const isPlus = subscriptionTier === 'plus';
       const bucket = isPlus ? this.getIsoWeekBucket(now) : dayBucket;
       const limit = isPlus
-        ? ZOMATE_CONSTANTS.PLUS_SUPER_INVITES_PER_WEEK
-        : ZOMATE_CONSTANTS.FREE_SUPER_INVITES_PER_DAY;
+        ? YEMATA_CONSTANTS.PLUS_SUPER_INVITES_PER_WEEK
+        : YEMATA_CONSTANTS.FREE_SUPER_INVITES_PER_DAY;
       const ttl = isPlus ? 7 * 86_400 : 86_400;
 
       const superKey = REDIS_KEYS.superInviteQuota(userId, bucket);
@@ -367,7 +367,7 @@ export class SwipeService {
       if (count > limit) {
         throw new HttpException(
           {
-            code: ZOMATE_ERROR_CODES.QUOTA_SUPER_INVITE_EXCEEDED,
+            code: YEMATA_ERROR_CODES.QUOTA_SUPER_INVITE_EXCEEDED,
             message: isPlus
               ? 'Bạn đã dùng hết 5 lượt Mời 1 Ly trong tuần này.'
               : 'Tài khoản Free chỉ có 1 lượt Mời 1 Ly mỗi ngày.',

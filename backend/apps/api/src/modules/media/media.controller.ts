@@ -15,7 +15,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import '@fastify/multipart';
-import { ZOMATE_ERROR_CODES } from '@zomate/shared';
+import { YEMATA_ERROR_CODES } from '@yemata/shared';
 import { FastifyRequest } from 'fastify';
 import { Public, SkipAgeCheck } from '../../common/decorators/public.decorator';
 import {
@@ -84,7 +84,7 @@ export class MediaController {
   private async handleMultipartUpload(req: FastifyRequest, purpose?: string) {
     if (typeof req.file !== 'function') {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.MEDIA_UPLOAD_REQUIRED,
+        code: YEMATA_ERROR_CODES.MEDIA_UPLOAD_REQUIRED,
         message: 'Yêu cầu gửi dữ liệu dạng multipart/form-data.',
         detail: 'Fastify multipart plugin is not attached to request.',
       });
@@ -93,7 +93,7 @@ export class MediaController {
     const part = await req.file();
     if (!part) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.MEDIA_UPLOAD_REQUIRED,
+        code: YEMATA_ERROR_CODES.MEDIA_UPLOAD_REQUIRED,
         message: 'Vui lòng chọn file ảnh để tải lên.',
         detail: 'Missing multipart file field.',
       });

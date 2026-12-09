@@ -4,9 +4,9 @@ import {
   checkContentModeration,
   isAdult,
   roundUpToNearestThousand,
-} from '@zomate/shared';
+} from '@yemata/shared';
 
-describe('ZÔMATE Shared Domain Rules (18+, Moderation, VietQR)', () => {
+describe('YÊMATA Shared Domain Rules (18+, Moderation, VietQR)', () => {
   it('enforces Vietnam Law 44/2019/QH14 >= 18 years old gate', () => {
     const today = new Date('2026-11-27T10:00:00Z');
     expect(isAdult('2008-11-27', today)).toBe(true); // Exact 18th birthday
@@ -32,7 +32,7 @@ describe('ZÔMATE Shared Domain Rules (18+, Moderation, VietQR)', () => {
       bankId: 'VCB',
       accountNumber: '0071001234567',
       accountName: 'NGUYEN MINH KHOA',
-      description: 'Chia bill ZoMate',
+      description: 'Chia bill Yemata',
     });
 
     expect(split.perPersonVnd).toBe(167000);

@@ -39,7 +39,7 @@ export function GroupTableCard({
       onClick={onSelect}
       className={cn(
         "cursor-pointer overflow-hidden rounded-2xl border-0 transition-all",
-        selected ? "zomate-neon-card" : "zomate-glass",
+        selected ? "yemata-neon-card" : "yemata-glass",
       )}
     >
       {/* Real Venue Banner matching 04-mobile-group-tables.png */}
@@ -124,7 +124,7 @@ export function GroupTableCard({
                 e.stopPropagation();
                 onJoin?.();
               }}
-              className="zomate-cta h-10 rounded-full px-5 text-xs font-bold text-[#F8FAFC]"
+              className="yemata-cta h-10 rounded-full px-5 text-xs font-bold text-[#F8FAFC]"
             >
               <Users className="size-4" />
               <span>Xin nhập bàn</span>
@@ -134,7 +134,7 @@ export function GroupTableCard({
               type="button"
               size="sm"
               variant="outline"
-              className="zomate-glass h-10 rounded-full px-5 text-xs font-semibold text-[#CBD5E1]"
+              className="yemata-glass h-10 rounded-full px-5 text-xs font-semibold text-[#CBD5E1]"
             >
               <Clock className="size-4 text-[#38BDF8]" />
               <span>Chờ duyệt</span>

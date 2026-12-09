@@ -23,7 +23,7 @@ export function LenDenHeroCard({
   onActiveChange?: (next: boolean) => void;
 }) {
   return (
-    <Card className="zomate-neon-card relative overflow-hidden rounded-2xl border-0 text-[#F8FAFC]">
+    <Card className="yemata-neon-card relative overflow-hidden rounded-2xl border-0 text-[#F8FAFC]">
       <SaigonSkylineSvg className="absolute inset-x-0 bottom-0 h-16 w-full opacity-60" />
       <CardContent className="relative z-10 flex items-center gap-3.5 p-4">
         <RadarTowerSvg className="size-20" />

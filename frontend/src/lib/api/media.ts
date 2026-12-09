@@ -13,4 +13,18 @@ export const mediaApi = {
       },
     );
   },
+
+  /** Public KYC selfie upload via handoffToken (no JWT). */
+  uploadKycHandoff(token: string, file: File) {
+    const form = new FormData();
+    form.append("file", file);
+    return apiFetch<MediaUploadResponse>(
+      `/media/kyc-handoff/${encodeURIComponent(token)}/upload`,
+      {
+        method: "POST",
+        auth: false,
+        body: form,
+      },
+    );
+  },
 };

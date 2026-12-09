@@ -23,7 +23,7 @@ import {
   CreateReviewSchema,
   CreateSafetyLinkDto,
   CreateSafetyLinkSchema,
-} from '@zomate/shared';
+} from '@yemata/shared';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';

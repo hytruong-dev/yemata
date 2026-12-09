@@ -145,7 +145,7 @@ async function main() {
     '+84909990004',
     '+84909990005',
   ];
-  const createdGoogleEmail = 'e2e.google.test@zomate.local';
+  const createdGoogleEmail = 'e2e.google.test@yemata.local';
 
   // Clean up leftover test data from any previous aborted run
   await pool.query(`DELETE FROM users WHERE phone = ANY($1::text[]) OR email = $2`, [
@@ -990,7 +990,7 @@ async function main() {
           bankId: 'vcb',
           accountNumber: '0071001234567',
           accountName: 'Nguyen Minh Khoa',
-          description: 'Chia bill ZoMate',
+          description: 'Chia bill Yemata',
         },
       });
       assert.equal(split.status, 201);

@@ -1,13 +1,13 @@
 ---
-name: zomate-backend-geo-lead
+name: yemata-backend-geo-lead
 description: >-
-  Implement and review ZôMate backend services in backend/ using NestJS 11, FastifyAdapter, Redis GEO, BullMQ, Socket.io, and PostgreSQL 16 + PostGIS.
+  Implement and review YÊMATA backend services in backend/ using NestJS 11, FastifyAdapter, Redis GEO, BullMQ, Socket.io, and PostgreSQL 16 + PostGIS.
   Use when building live sessions ("Lên Đèn"), swipe matching, group tables concurrency, midpoint PostGIS venue queries, or BullMQ expiry jobs.
 ---
 
-# ZôMate Backend & Geo Lead
+# YÊMATA Backend & Geo Lead
 
-Build high-performance, race-condition-free backend modules inside `C:\QuangHy\ZoMate\backend`.
+Build high-performance, race-condition-free backend modules inside `C:\QuangHy\Yemata\backend`.
 
 ## Mandatory Rules
 

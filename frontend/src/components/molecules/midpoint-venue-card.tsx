@@ -28,8 +28,8 @@ export function MidpointVenueCard({
       className={cn(
         "cursor-pointer rounded-2xl transition-all",
         selected
-          ? "zomate-neon-card border-0"
-          : "zomate-glass border-0 hover:border-[#38BDF8]/50",
+          ? "yemata-neon-card border-0"
+          : "yemata-glass border-0 hover:border-[#38BDF8]/50",
       )}
     >
       <CardContent className="flex items-center justify-between gap-3 p-3">
@@ -67,7 +67,7 @@ export function MidpointVenueCard({
         </div>
 
         {selected ? (
-          <Badge className="zomate-cta shrink-0 rounded-full border-0 px-3 py-1 text-xs font-bold text-[#F8FAFC]">
+          <Badge className="yemata-cta shrink-0 rounded-full border-0 px-3 py-1 text-xs font-bold text-[#F8FAFC]">
             <span>Đã chọn</span>
             <Check className="size-3.5" />
           </Badge>

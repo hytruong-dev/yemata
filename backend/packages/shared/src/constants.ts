@@ -1,4 +1,4 @@
-export const ZOMATE_CONSTANTS = {
+export const YEMATA_CONSTANTS = {
   MIN_AGE: 18,
 
   // Trust Score Engine (FR-09 BR-09.3)

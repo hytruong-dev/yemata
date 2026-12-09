@@ -30,9 +30,9 @@ async function runMigrations() {
     for (const file of files) {
       const sqlPath = resolve(drizzleDir, file);
       const sql = readFileSync(sqlPath, 'utf-8');
-      console.log(`[ZÔMATE DB] Applying migration: ${file}`);
+      console.log(`[YÊMATA DB] Applying migration: ${file}`);
       await pool.query(sql);
-      console.log(`[ZÔMATE DB] Migration ${file} applied successfully.`);
+      console.log(`[YÊMATA DB] Migration ${file} applied successfully.`);
     }
   } finally {
     await pool.end();
@@ -40,6 +40,6 @@ async function runMigrations() {
 }
 
 runMigrations().catch((err) => {
-  console.error('[ZÔMATE DB] Migration failed:', err);
+  console.error('[YÊMATA DB] Migration failed:', err);
   process.exit(1);
 });

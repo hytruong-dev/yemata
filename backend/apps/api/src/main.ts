@@ -43,7 +43,7 @@ class RedisIoAdapter extends IoAdapter {
 }
 
 async function bootstrap() {
-  const logger = new Logger('ZoMateBootstrap');
+  const logger = new Logger('YemataBootstrap');
   const isProd = process.env.NODE_ENV === 'production';
 
   const app = await NestFactory.create<NestFastifyApplication>(
@@ -110,7 +110,7 @@ async function bootstrap() {
 
   // OpenAPI / Swagger Documentation at /api/docs
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('ZÔMATE Backend API')
+    .setTitle('YÊMATA Backend API')
     .setDescription(
       [
         'Real-time Location-based Social Drinking & Group Table Platform (NestJS + Fastify + Redis GEO + BullMQ + PostGIS).',
@@ -155,7 +155,7 @@ async function bootstrap() {
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document, {
-    customSiteTitle: 'ZÔMATE API Docs — OpenAPI 3.0',
+    customSiteTitle: 'YÊMATA API Docs — OpenAPI 3.0',
     swaggerOptions: {
       persistAuthorization: true,
       docExpansion: 'list',
@@ -174,12 +174,12 @@ async function bootstrap() {
   }
 
   await app.listen(port, '0.0.0.0');
-  logger.log(`🍻 ZÔMATE Fastify API running on http://localhost:${port}/api`);
+  logger.log(`🍻 YÊMATA Fastify API running on http://localhost:${port}/api`);
   logger.log(`📘 Swagger API Docs available at http://localhost:${port}/api/docs`);
   logger.log(`🩺 Health/Ready probes at /health and /ready`);
 }
 
 bootstrap().catch((err) => {
-  console.error('Failed to start ZÔMATE API:', err);
+  console.error('Failed to start YÊMATA API:', err);
   process.exit(1);
 });

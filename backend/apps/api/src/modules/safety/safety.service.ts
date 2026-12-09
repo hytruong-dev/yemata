@@ -11,9 +11,9 @@ import {
   CreateReportDto,
   CreateReviewDto,
   CreateSafetyLinkDto,
-  ZOMATE_CONSTANTS,
-  ZOMATE_ERROR_CODES,
-} from '@zomate/shared';
+  YEMATA_CONSTANTS,
+  YEMATA_ERROR_CODES,
+} from '@yemata/shared';
 import { randomBytes } from 'crypto';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import { TrustScoreService } from '../profile/trust-score.service';
@@ -34,7 +34,7 @@ export class SafetyService {
   async createShareLink(userId: string, dto: CreateSafetyLinkDto) {
     if (!dto.matchId && !dto.tableId && !dto.venueName) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.SAFETY_SHARE_MISSING_TARGET,
+        code: YEMATA_ERROR_CODES.SAFETY_SHARE_MISSING_TARGET,
         message: 'Cần cung cấp matchId, tableId hoặc tên quán.',
         detail: 'At least one of matchId, tableId, or venueName is required.',
       });
@@ -74,7 +74,7 @@ export class SafetyService {
       const match = matchRes.rows[0];
       if (!match) {
         throw new ForbiddenException({
-          code: ZOMATE_ERROR_CODES.MATCH_FORBIDDEN,
+          code: YEMATA_ERROR_CODES.MATCH_FORBIDDEN,
           message: 'Bạn không thuộc kèo Match này.',
           detail: `Match ${dto.matchId} not found or user ${userId} is not a participant.`,
         });
@@ -115,7 +115,7 @@ export class SafetyService {
       const table = tableRes.rows[0];
       if (!table) {
         throw new NotFoundException({
-          code: ZOMATE_ERROR_CODES.TABLE_NOT_FOUND,
+          code: YEMATA_ERROR_CODES.TABLE_NOT_FOUND,
           message: 'Không tìm thấy bàn ghép.',
           detail: `Group table ${dto.tableId} does not exist.`,
         });
@@ -133,7 +133,7 @@ export class SafetyService {
 
     const shareToken = randomBytes(24).toString('base64url');
     const expiresAt = new Date(
-      Date.now() + ZOMATE_CONSTANTS.SAFETY_LINK_TTL_HOURS * 60 * 60 * 1000,
+      Date.now() + YEMATA_CONSTANTS.SAFETY_LINK_TTL_HOURS * 60 * 60 * 1000,
     );
 
     const inserted = await this.db.query<{ id: string; share_token: string; expires_at: string }>(
@@ -165,7 +165,7 @@ export class SafetyService {
       shareUrl: `${baseUrl}/s/${inserted.rows[0].share_token}`,
       expiresAt: inserted.rows[0].expires_at,
       rideHailingLinks: buildRideHailingDeepLinks(),
-      legalWarning: ZOMATE_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
+      legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
     };
   }
 
@@ -191,7 +191,7 @@ export class SafetyService {
     const row = res.rows[0];
     if (!row) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.SAFETY_SHARE_LINK_EXPIRED,
+        code: YEMATA_ERROR_CODES.SAFETY_SHARE_LINK_EXPIRED,
         message: 'Link chia sẻ an toàn không tồn tại hoặc đã hết hạn 12 giờ.',
         detail: `Share token ${shareToken} not found or expired.`,
       });
@@ -230,7 +230,7 @@ export class SafetyService {
       checkInAt: row.checked_in_at,
       status: checkedIn ? 'checked_in' : 'active',
       expiresAt: row.expires_at,
-      legalWarning: ZOMATE_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
+      legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
     };
   }
 
@@ -252,14 +252,14 @@ export class SafetyService {
     const match = matchRes.rows[0];
     if (!match) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.MATCH_NOT_FOUND,
+        code: YEMATA_ERROR_CODES.MATCH_NOT_FOUND,
         message: 'Không tìm thấy kèo Match.',
         detail: `Match ${matchId} does not exist.`,
       });
     }
     if (match.user_a_id !== reviewerId && match.user_b_id !== reviewerId) {
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.MATCH_FORBIDDEN,
+        code: YEMATA_ERROR_CODES.MATCH_FORBIDDEN,
         message: 'Bạn không thuộc kèo Match này.',
         detail: `User ${reviewerId} is not a participant of match ${matchId}.`,
       });
@@ -283,7 +283,7 @@ export class SafetyService {
     } catch (error) {
       if ((error as { code?: string }).code === '23505') {
         throw new ConflictException({
-          code: ZOMATE_ERROR_CODES.REVIEW_ALREADY_SUBMITTED,
+          code: YEMATA_ERROR_CODES.REVIEW_ALREADY_SUBMITTED,
           message: 'Bạn đã gửi đánh giá cho kèo nhậu này rồi.',
           detail: `Duplicate review by ${reviewerId} on match ${matchId}.`,
         });
@@ -295,7 +295,7 @@ export class SafetyService {
     if (dto.didMeet && !dto.negativeFlag) {
       trustUpdate = await this.trustScoreService.applyDelta(
         revieweeId,
-        ZOMATE_CONSTANTS.GOOD_REVIEW_BONUS,
+        YEMATA_CONSTANTS.GOOD_REVIEW_BONUS,
       );
       if (dto.positiveBadges.length > 0) {
         await this.trustScoreService.awardBadges(revieweeId, dto.positiveBadges);
@@ -307,7 +307,7 @@ export class SafetyService {
     } else {
       trustUpdate = await this.trustScoreService.applyDelta(
         revieweeId,
-        -ZOMATE_CONSTANTS.NO_SHOW_PENALTY,
+        -YEMATA_CONSTANTS.NO_SHOW_PENALTY,
       );
       await this.db.query(
         `UPDATE matches SET meetup_status = 'penalized', updated_at = NOW() WHERE id = $1`,
@@ -319,7 +319,7 @@ export class SafetyService {
     let permanentlyBanned = false;
     if (
       dto.negativeFlag &&
-      (ZOMATE_CONSTANTS.SEVERE_REPORT_REASONS as readonly string[]).includes(dto.negativeFlag)
+      (YEMATA_CONSTANTS.SEVERE_REPORT_REASONS as readonly string[]).includes(dto.negativeFlag)
     ) {
       await this.db.query(
         `INSERT INTO reports (reporter_id, reported_user_id, match_id, venue_id, reason, details)
@@ -337,7 +337,7 @@ export class SafetyService {
       matchId,
       trustUpdate,
       permanentlyBanned,
-      message: 'Cảm ơn bạn đã đóng góp đánh giá văn minh cho cộng đồng ZÔMATE!',
+      message: 'Cảm ơn bạn đã đóng góp đánh giá văn minh cho cộng đồng YÊMATA!',
     };
   }
 
@@ -347,7 +347,7 @@ export class SafetyService {
   async createReport(reporterId: string, dto: CreateReportDto) {
     if (reporterId === dto.reportedUserId) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.REPORT_SELF_FORBIDDEN,
+        code: YEMATA_ERROR_CODES.REPORT_SELF_FORBIDDEN,
         message: 'Không thể tự báo cáo chính mình.',
         detail: `reporterId and reportedUserId are identical (${reporterId}).`,
       });
@@ -384,7 +384,7 @@ export class SafetyService {
     if (dto.reason === 'no_show') {
       await this.trustScoreService.applyDelta(
         dto.reportedUserId,
-        -ZOMATE_CONSTANTS.NO_SHOW_PENALTY,
+        -YEMATA_CONSTANTS.NO_SHOW_PENALTY,
       );
     }
 
@@ -403,7 +403,7 @@ export class SafetyService {
       permanentlyBanned,
       venueBlacklisted,
       message:
-        'Báo cáo của bạn đã được ghi nhận và bảo vệ an toàn ngay lập tức. Cảm ơn bạn đã giúp cộng đồng ZÔMATE văn minh hơn!',
+        'Báo cáo của bạn đã được ghi nhận và bảo vệ an toàn ngay lập tức. Cảm ơn bạn đã giúp cộng đồng YÊMATA văn minh hơn!',
     };
   }
 
@@ -414,7 +414,7 @@ export class SafetyService {
        WHERE venue_id = $1 AND reason = 'booking_bar_scam'`,
       [venueId],
     );
-    if (Number(res.rows[0]?.cnt ?? 0) >= ZOMATE_CONSTANTS.SEVERE_REPORT_BAN_COUNT) {
+    if (Number(res.rows[0]?.cnt ?? 0) >= YEMATA_CONSTANTS.SEVERE_REPORT_BAN_COUNT) {
       await this.venueService.blacklistVenue(venueId);
       return true;
     }

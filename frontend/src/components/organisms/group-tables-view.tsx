@@ -19,7 +19,7 @@ import {
   KycBadge,
   PrimaryGradientButton,
   SaigonSkylineSvg,
-  ZomateLogo,
+  YemataLogo,
 } from "@/components/atoms";
 import {
   GroupTableCard,
@@ -144,7 +144,7 @@ export function GroupTablesView() {
       const geo = await getCurrentPosition();
       const selectedVenue = nearbyVenues.find((v) => v.id === createVenueId);
       return tablesApi.create({
-        title: `Bàn của ${user?.displayName || "ZoMate"}`,
+        title: `Bàn của ${user?.displayName || "Yemata"}`,
         venueId: selectedVenue?.id,
         venueNameCustom: selectedVenue?.name || "Quán gần đây",
         lat: geo.lat,
@@ -251,7 +251,7 @@ export function GroupTablesView() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-5 lg:px-8">
       <div className="flex items-center justify-between lg:hidden">
-        <ZomateLogo size="sm" showIcon />
+        <YemataLogo size="sm" showIcon />
         <Button
           type="button"
           size="icon"
@@ -312,7 +312,7 @@ export function GroupTablesView() {
             type="button"
             disabled={createMutation.isPending}
             onClick={() => createMutation.mutate()}
-            className="zomate-cta h-10 rounded-full px-5 text-xs font-bold"
+            className="yemata-cta h-10 rounded-full px-5 text-xs font-bold"
           >
             <Plus className="size-4" />
             <span>{createMutation.isPending ? "Đang tạo..." : "Tạo bàn"}</span>
@@ -331,8 +331,8 @@ export function GroupTablesView() {
             className={cn(
               "shrink-0 rounded-full px-3.5 text-xs font-semibold",
               filter === item.label
-                ? "zomate-cta border-0 text-[#F8FAFC]"
-                : "zomate-glass text-[#CBD5E1]",
+                ? "yemata-cta border-0 text-[#F8FAFC]"
+                : "yemata-glass text-[#CBD5E1]",
             )}
           >
             <span>{item.icon}</span>
@@ -365,7 +365,7 @@ export function GroupTablesView() {
 
         {selected ? (
           <div className="hidden lg:col-span-5 lg:block">
-            <Card className="zomate-glass rounded-2xl border-0">
+            <Card className="yemata-glass rounded-2xl border-0">
               <CardHeader>
                 <CardTitle className="text-base font-bold text-[#F8FAFC]">
                   Chi tiết bàn: {selected.venueName}
@@ -406,7 +406,7 @@ export function GroupTablesView() {
                   type="button"
                   onClick={() => handleJoin(selected.id)}
                   disabled={joinMutation.isPending}
-                  className="zomate-cta w-full rounded-full"
+                  className="yemata-cta w-full rounded-full"
                 >
                   {selected.status === "open"
                     ? "Xin nhập bàn"

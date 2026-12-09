@@ -13,9 +13,9 @@ import {
   CreateGroupTableDto,
   CreateTableRequestDto,
   DecideTableRequestDto,
-  ZOMATE_CONSTANTS,
-  ZOMATE_ERROR_CODES,
-} from '@zomate/shared';
+  YEMATA_CONSTANTS,
+  YEMATA_ERROR_CODES,
+} from '@yemata/shared';
 import { Queue } from 'bullmq';
 import { randomUUID } from 'crypto';
 import { JOB_NAMES, QUEUE_NAMES } from '../../common/constants/queues';
@@ -146,7 +146,7 @@ export class GroupTableService {
     const titleMod = checkContentModeration(dto.title);
     if (!titleMod.safe) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.CONTENT_MODERATION_BLOCKED,
+        code: YEMATA_ERROR_CODES.CONTENT_MODERATION_BLOCKED,
         message: titleMod.reason,
         detail: 'Field title failed content moderation check.',
       });
@@ -154,7 +154,7 @@ export class GroupTableService {
     const descMod = checkContentModeration(dto.description ?? '');
     if (!descMod.safe) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.CONTENT_MODERATION_BLOCKED,
+        code: YEMATA_ERROR_CODES.CONTENT_MODERATION_BLOCKED,
         message: descMod.reason,
         detail: 'Field description failed content moderation check.',
       });
@@ -167,12 +167,12 @@ export class GroupTableService {
          WHERE host_id = $1 AND created_at > NOW() - INTERVAL '24 hours'`,
         [hostId],
       );
-      if (Number(countRes.rows[0]?.cnt ?? 0) >= ZOMATE_CONSTANTS.FREE_GROUP_TABLES_PER_DAY) {
+      if (Number(countRes.rows[0]?.cnt ?? 0) >= YEMATA_CONSTANTS.FREE_GROUP_TABLES_PER_DAY) {
         throw new HttpException(
           {
-            code: ZOMATE_ERROR_CODES.QUOTA_GROUP_TABLE_EXCEEDED,
+            code: YEMATA_ERROR_CODES.QUOTA_GROUP_TABLE_EXCEEDED,
             message: 'Tài khoản Free chỉ mở tối đa 1 bàn ghép mỗi ngày.',
-            detail: `Free tier limit (${ZOMATE_CONSTANTS.FREE_GROUP_TABLES_PER_DAY}/24h) reached.`,
+            detail: `Free tier limit (${YEMATA_CONSTANTS.FREE_GROUP_TABLES_PER_DAY}/24h) reached.`,
           },
           HttpStatus.TOO_MANY_REQUESTS,
         );
@@ -181,7 +181,7 @@ export class GroupTableService {
 
     const tableId = randomUUID();
     const fuzzed = fuzzCoordinatesForSession({ lat: dto.lat, lng: dto.lng }, tableId);
-    const ttlMs = ZOMATE_CONSTANTS.GROUP_TABLE_TTL_HOURS * 60 * 60 * 1000;
+    const ttlMs = YEMATA_CONSTANTS.GROUP_TABLE_TTL_HOURS * 60 * 60 * 1000;
     const expiresAt = new Date(Date.now() + ttlMs);
 
     const inserted = await this.db.query<{
@@ -258,7 +258,7 @@ export class GroupTableService {
     const mod = checkContentModeration(dto.note ?? '');
     if (!mod.safe) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.CONTENT_MODERATION_BLOCKED,
+        code: YEMATA_ERROR_CODES.CONTENT_MODERATION_BLOCKED,
         message: mod.reason,
         detail: 'Field note failed content moderation check.',
       });
@@ -278,21 +278,21 @@ export class GroupTableService {
     const table = tableRes.rows[0];
     if (!table) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.TABLE_NOT_FOUND,
+        code: YEMATA_ERROR_CODES.TABLE_NOT_FOUND,
         message: 'Không tìm thấy bàn ghép.',
         detail: `Group table ${tableId} does not exist.`,
       });
     }
     if (table.host_id === applicantId) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.TABLE_HOST_SELF_JOIN,
+        code: YEMATA_ERROR_CODES.TABLE_HOST_SELF_JOIN,
         message: 'Bạn là chủ bàn này rồi.',
         detail: 'Host cannot submit a join request to their own table.',
       });
     }
     if (table.status !== 'open' || new Date(table.expires_at) <= new Date()) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.TABLE_CLOSED_OR_FULL,
+        code: YEMATA_ERROR_CODES.TABLE_CLOSED_OR_FULL,
         message: 'Bàn này đã đủ chỗ hoặc đã đóng.',
         detail: `Table ${tableId} status=${table.status}, expiresAt=${table.expires_at}.`,
       });
@@ -333,7 +333,7 @@ export class GroupTableService {
     } catch (error) {
       if ((error as { code?: string }).code === '23505') {
         throw new ConflictException({
-          code: ZOMATE_ERROR_CODES.TABLE_REQUEST_ALREADY_EXISTS,
+          code: YEMATA_ERROR_CODES.TABLE_REQUEST_ALREADY_EXISTS,
           message: 'Bạn đã gửi yêu cầu xin ghép bàn này rồi.',
           detail: `Duplicate join request by user ${applicantId} for table ${tableId}.`,
         });
@@ -349,14 +349,14 @@ export class GroupTableService {
     );
     if (!table.rows[0]) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.TABLE_NOT_FOUND,
+        code: YEMATA_ERROR_CODES.TABLE_NOT_FOUND,
         message: 'Không tìm thấy bàn ghép.',
         detail: `Group table ${tableId} does not exist.`,
       });
     }
     if (table.rows[0].host_id !== hostId) {
       throw new ForbiddenException({
-        code: ZOMATE_ERROR_CODES.TABLE_HOST_ONLY,
+        code: YEMATA_ERROR_CODES.TABLE_HOST_ONLY,
         message: 'Chỉ chủ bàn mới được xem danh sách yêu cầu.',
         detail: `User ${hostId} is not the host of table ${tableId}.`,
       });
@@ -441,14 +441,14 @@ export class GroupTableService {
           const table = tableRes.rows[0];
           if (!table) {
             throw new NotFoundException({
-              code: ZOMATE_ERROR_CODES.TABLE_NOT_FOUND,
+              code: YEMATA_ERROR_CODES.TABLE_NOT_FOUND,
               message: 'Không tìm thấy bàn ghép.',
               detail: `Group table ${tableId} does not exist.`,
             });
           }
           if (table.host_id !== hostId) {
             throw new ForbiddenException({
-              code: ZOMATE_ERROR_CODES.TABLE_HOST_ONLY,
+              code: YEMATA_ERROR_CODES.TABLE_HOST_ONLY,
               message: 'Chỉ chủ bàn mới có quyền duyệt thành viên.',
               detail: `User ${hostId} is not the host of table ${tableId}.`,
             });
@@ -467,14 +467,14 @@ export class GroupTableService {
           const req = reqRes.rows[0];
           if (!req) {
             throw new NotFoundException({
-              code: ZOMATE_ERROR_CODES.TABLE_REQUEST_NOT_FOUND,
+              code: YEMATA_ERROR_CODES.TABLE_REQUEST_NOT_FOUND,
               message: 'Không tìm thấy yêu cầu xin ghép bàn.',
               detail: `Request ${requestId} not found for table ${tableId}.`,
             });
           }
           if (req.status !== 'pending') {
             throw new ConflictException({
-              code: ZOMATE_ERROR_CODES.TABLE_REQUEST_ALREADY_DECIDED,
+              code: YEMATA_ERROR_CODES.TABLE_REQUEST_ALREADY_DECIDED,
               message: `Yêu cầu này đã được xử lý (${req.status}).`,
               detail: `Request ${requestId} already has status=${req.status}.`,
             });
@@ -498,7 +498,7 @@ export class GroupTableService {
           // Approving: verify slot availability inside lock + transaction
           if (table.status !== 'open' || table.filled_slots >= table.max_slots) {
             throw new ConflictException({
-              code: ZOMATE_ERROR_CODES.TABLE_CLOSED_OR_FULL,
+              code: YEMATA_ERROR_CODES.TABLE_CLOSED_OR_FULL,
               message: 'Bàn đã đủ chỗ, không thể duyệt thêm thành viên.',
               detail: `Table ${tableId} filled_slots=${table.filled_slots}/${table.max_slots}, status=${table.status}.`,
             });
@@ -553,7 +553,7 @@ export class GroupTableService {
 
     if (!lockResult) {
       throw new ConflictException({
-        code: ZOMATE_ERROR_CODES.TABLE_LOCK_CONTENTION,
+        code: YEMATA_ERROR_CODES.TABLE_LOCK_CONTENTION,
         message: 'Hệ thống đang xử lý duyệt ghế khác, vui lòng thử lại ngay.',
         detail: `Could not acquire Redis distributed lock for table ${tableId}.`,
       });

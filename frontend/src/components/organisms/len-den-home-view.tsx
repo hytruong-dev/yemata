@@ -39,7 +39,7 @@ export function LenDenHomeView() {
   const live = useLiveSession();
   const [selectedMood, setSelectedMood] = React.useState("buddy");
   const [fuzzLocation, setFuzzLocation] = React.useState(true);
-  const displayName = profile?.displayName || user?.displayName || "ZoMate";
+  const displayName = profile?.displayName || user?.displayName || "Yemata";
 
   const incomingQuery = useQuery({
     queryKey: ["swipes", "incoming"],
@@ -113,7 +113,7 @@ export function LenDenHomeView() {
           variant="outline"
           disabled={live.extend.isPending}
           onClick={() => void live.extend.mutateAsync()}
-          className="zomate-glass h-10 rounded-full text-xs font-semibold text-[#F8FAFC]"
+          className="yemata-glass h-10 rounded-full text-xs font-semibold text-[#F8FAFC]"
         >
           Gia hạn thêm +2 giờ
         </Button>
@@ -143,8 +143,8 @@ export function LenDenHomeView() {
                 className={cn(
                   "relative flex h-28 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-xs font-bold transition-all",
                   active
-                    ? "zomate-neon-card text-[#F8FAFC]"
-                    : "zomate-glass text-[#CBD5E1] hover:border-[#38BDF8]/40",
+                    ? "yemata-neon-card text-[#F8FAFC]"
+                    : "yemata-glass text-[#CBD5E1] hover:border-[#38BDF8]/40",
                 )}
               >
                 {active && (
@@ -167,7 +167,7 @@ export function LenDenHomeView() {
       </div>
 
       {/* Location Fuzzing Card */}
-      <Card className="zomate-glass rounded-2xl border-0">
+      <Card className="yemata-glass rounded-2xl border-0">
         <CardContent className="flex items-center justify-between gap-3 p-4">
           <div className="flex items-center gap-3">
             <div className="flex size-10 items-center justify-center rounded-xl bg-[#2563EB]/25 text-[#38BDF8]">
@@ -210,7 +210,7 @@ export function LenDenHomeView() {
           </p>
         ) : null}
         {invites.map((invite) => (
-          <Card key={invite.swipeId} className="zomate-glass rounded-2xl border-0">
+          <Card key={invite.swipeId} className="yemata-glass rounded-2xl border-0">
             <CardContent className="flex items-center justify-between gap-3 p-3.5">
               <div className="flex items-center gap-3">
                 <Avatar className="size-12 border border-[#38BDF8]/50">
@@ -239,7 +239,7 @@ export function LenDenHomeView() {
               </div>
               <Link
                 href="/discover"
-                className="zomate-cta inline-flex h-9 items-center rounded-full px-5 text-xs font-bold text-[#F8FAFC]"
+                className="yemata-cta inline-flex h-9 items-center rounded-full px-5 text-xs font-bold text-[#F8FAFC]"
               >
                 Xem
               </Link>

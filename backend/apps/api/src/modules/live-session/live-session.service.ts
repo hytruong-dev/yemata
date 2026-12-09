@@ -3,9 +3,9 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import {
   checkContentModeration,
   UpsertLiveSessionDto,
-  ZOMATE_CONSTANTS,
-  ZOMATE_ERROR_CODES,
-} from '@zomate/shared';
+  YEMATA_CONSTANTS,
+  YEMATA_ERROR_CODES,
+} from '@yemata/shared';
 import { Queue } from 'bullmq';
 import { randomUUID } from 'crypto';
 import { JOB_NAMES, QUEUE_NAMES } from '../../common/constants/queues';
@@ -42,7 +42,7 @@ export class LiveSessionService {
     const moderation = checkContentModeration(dto.statusQuote ?? '');
     if (!moderation.safe) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.CONTENT_MODERATION_BLOCKED,
+        code: YEMATA_ERROR_CODES.CONTENT_MODERATION_BLOCKED,
         message: moderation.reason,
         detail: 'Field statusQuote failed content moderation check.',
       });
@@ -50,8 +50,8 @@ export class LiveSessionService {
 
     const maxRadius =
       subscriptionTier === 'plus'
-        ? ZOMATE_CONSTANTS.PLUS_MAX_RADIUS_METERS
-        : ZOMATE_CONSTANTS.FREE_MAX_RADIUS_METERS;
+        ? YEMATA_CONSTANTS.PLUS_MAX_RADIUS_METERS
+        : YEMATA_CONSTANTS.FREE_MAX_RADIUS_METERS;
     const clampedRadius = Math.min(dto.searchRadiusMeters, maxRadius);
 
     const sessionId = randomUUID();
@@ -159,7 +159,7 @@ export class LiveSessionService {
     const current = res.rows[0];
     if (!current) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.LIVE_SESSION_NOT_ACTIVE,
+        code: YEMATA_ERROR_CODES.LIVE_SESSION_NOT_ACTIVE,
         message: 'Bạn hiện không có phiên Lên Đèn nào đang bật.',
         detail: `No active non-expired live_session found for user ${userId}.`,
       });
@@ -167,7 +167,7 @@ export class LiveSessionService {
 
     const newExpiresAt = new Date(
       new Date(current.expires_at).getTime() +
-        ZOMATE_CONSTANTS.LIVE_SESSION_EXTEND_HOURS * 60 * 60 * 1000,
+        YEMATA_CONSTANTS.LIVE_SESSION_EXTEND_HOURS * 60 * 60 * 1000,
     );
     const ttlMs = Math.max(60_000, newExpiresAt.getTime() - Date.now());
     const ttlSeconds = Math.ceil(ttlMs / 1000);
@@ -187,7 +187,7 @@ export class LiveSessionService {
 
     return {
       sessionId: current.id,
-      extendedByHours: ZOMATE_CONSTANTS.LIVE_SESSION_EXTEND_HOURS,
+      extendedByHours: YEMATA_CONSTANTS.LIVE_SESSION_EXTEND_HOURS,
       expiresAt: newExpiresAt.toISOString(),
     };
   }
@@ -216,7 +216,7 @@ export class LiveSessionService {
         { sessionId: row.id },
         {
           jobId: `purge-gps-${row.id}`,
-          delay: ZOMATE_CONSTANTS.LIVE_SESSION_GPS_PURGE_HOURS * 60 * 60 * 1000,
+          delay: YEMATA_CONSTANTS.LIVE_SESSION_GPS_PURGE_HOURS * 60 * 60 * 1000,
           removeOnComplete: true,
         },
       );
@@ -346,7 +346,7 @@ export class LiveSessionService {
    */
   computeSessionExpiry(now: Date): Date {
     const sixHoursLater = new Date(
-      now.getTime() + ZOMATE_CONSTANTS.LIVE_SESSION_TTL_HOURS * 60 * 60 * 1000,
+      now.getTime() + YEMATA_CONSTANTS.LIVE_SESSION_TTL_HOURS * 60 * 60 * 1000,
     );
 
     // Vietnam timezone is fixed UTC+7 (no DST)
@@ -354,11 +354,11 @@ export class LiveSessionService {
     const vnNow = new Date(now.getTime() + vnOffsetMs);
     const vnCutoff = new Date(vnNow);
 
-    if (vnNow.getUTCHours() >= ZOMATE_CONSTANTS.LIVE_SESSION_CUTOFF_HOUR_LOCAL) {
+    if (vnNow.getUTCHours() >= YEMATA_CONSTANTS.LIVE_SESSION_CUTOFF_HOUR_LOCAL) {
       // Cutoff is 03:00 AM tomorrow (Vietnam time)
       vnCutoff.setUTCDate(vnCutoff.getUTCDate() + 1);
     }
-    vnCutoff.setUTCHours(ZOMATE_CONSTANTS.LIVE_SESSION_CUTOFF_HOUR_LOCAL, 0, 0, 0);
+    vnCutoff.setUTCHours(YEMATA_CONSTANTS.LIVE_SESSION_CUTOFF_HOUR_LOCAL, 0, 0, 0);
     const cutoffUtc = new Date(vnCutoff.getTime() - vnOffsetMs);
 
     return sixHoursLater.getTime() <= cutoffUtc.getTime() ? sixHoursLater : cutoffUtc;
@@ -370,7 +370,7 @@ export class LiveSessionService {
     ttlMs: number,
   ) {
     const reminderOffsetMs =
-      ZOMATE_CONSTANTS.LIVE_SESSION_EXPIRY_REMINDER_MINUTES * 60 * 1000;
+      YEMATA_CONSTANTS.LIVE_SESSION_EXPIRY_REMINDER_MINUTES * 60 * 1000;
     const reminderDelayMs = ttlMs - reminderOffsetMs;
 
     const remindJobId = `remind-exp-${sessionId}`;
@@ -411,7 +411,7 @@ export class LiveSessionService {
       { sessionId },
       {
         jobId: purgeJobId,
-        delay: ttlMs + ZOMATE_CONSTANTS.LIVE_SESSION_GPS_PURGE_HOURS * 60 * 60 * 1000,
+        delay: ttlMs + YEMATA_CONSTANTS.LIVE_SESSION_GPS_PURGE_HOURS * 60 * 60 * 1000,
         removeOnComplete: true,
       },
     );

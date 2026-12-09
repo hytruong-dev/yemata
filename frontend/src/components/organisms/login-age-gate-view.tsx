@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import {
   LegalComplianceBanner,
-  ZomateMascot,
+  YemataMascot,
 } from "@/components/atoms";
 import { PhoneOtpForm } from "@/components/molecules";
 
@@ -17,10 +17,10 @@ export function LoginAgeGateView() {
 
       <div className="relative z-10 grid w-full max-w-5xl grid-cols-1 items-center gap-6 lg:grid-cols-2 lg:gap-12">
         <div className="flex flex-col items-center gap-2 text-center lg:items-start lg:text-left">
-          <ZomateMascot />
+          <YemataMascot />
           <div className="flex flex-col items-center lg:items-start">
             <h1 className="bg-gradient-to-b from-[#FFFFFF] via-[#7DD3FC] to-[#2563EB] bg-clip-text text-5xl font-black italic tracking-tight text-transparent drop-shadow-[0_0_24px_rgba(56,189,248,0.55)]">
-              ZÔMATE
+              YÊMATA
             </h1>
             <div className="mt-1 h-1 w-40 rounded-full bg-gradient-to-r from-transparent via-[#38BDF8] to-transparent" />
           </div>

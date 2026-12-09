@@ -54,6 +54,12 @@ export function PhoneOtpForm({
   const [sending, setSending] = React.useState(false);
   const [verifying, setVerifying] = React.useState(false);
   const [gisReady, setGisReady] = React.useState(false);
+  // Keep SSR + first client paint identical; only reveal "(dev)" after mount.
+  const [hydrated, setHydrated] = React.useState(false);
+
+  React.useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   React.useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -178,7 +184,7 @@ export function PhoneOtpForm({
   return (
     <Card className="border-0 bg-transparent shadow-none">
       <CardContent className="flex flex-col gap-3.5 p-0">
-        <div className="zomate-glass flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5">
+        <div className="yemata-glass flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5">
           <div className="flex items-center gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#38BDF8]/60 bg-[#071633] text-xs font-black text-[#38BDF8] shadow-[0_0_14px_rgba(56,189,248,0.3)]">
               18+
@@ -199,7 +205,7 @@ export function PhoneOtpForm({
           />
         </div>
 
-        <div className="zomate-glass relative flex items-center gap-3 overflow-hidden rounded-2xl px-4 py-3">
+        <div className="yemata-glass relative flex items-center gap-3 overflow-hidden rounded-2xl px-4 py-3">
           <NoDrinkDriveSvg className="size-9" />
           <div className="relative z-10 h-6 w-px bg-[#1E3A6E]" />
           <div className="relative z-10 text-xs font-semibold text-[#F8FAFC]">
@@ -209,7 +215,7 @@ export function PhoneOtpForm({
           <SaigonSkylineSvg className="absolute bottom-0 right-0 h-11 w-32 opacity-75" />
         </div>
 
-        <div className="zomate-glass flex items-center gap-2 rounded-2xl p-1.5 pl-3.5">
+        <div className="yemata-glass flex items-center gap-2 rounded-2xl p-1.5 pl-3.5">
           <Phone className="size-4 shrink-0 text-[#CBD5E1]" />
           <span className="shrink-0 whitespace-nowrap border-r border-[#1E3A6E] pr-2.5 text-xs font-bold text-[#F8FAFC]">
             +84 ▾
@@ -225,7 +231,7 @@ export function PhoneOtpForm({
             size="sm"
             disabled={sending || !phone.trim() || secondsLeft > 0}
             onClick={() => void handleSendOtp()}
-            className="zomate-cta h-9 shrink-0 rounded-full px-4 text-xs font-bold text-[#F8FAFC]"
+            className="yemata-cta h-9 shrink-0 rounded-full px-4 text-xs font-bold text-[#F8FAFC]"
           >
             {sending ? "Đang gửi..." : otpSent ? "Gửi lại" : "Gửi OTP"}
           </Button>
@@ -238,7 +244,7 @@ export function PhoneOtpForm({
                 <InputOTPSlot
                   key={index}
                   index={index}
-                  className="zomate-glass size-12 rounded-xl text-lg font-bold text-[#F8FAFC] data-[active=true]:border-[#38BDF8] data-[active=true]:shadow-[0_0_16px_rgba(56,189,248,0.45)]"
+                  className="yemata-glass size-12 rounded-xl text-lg font-bold text-[#F8FAFC] data-[active=true]:border-[#38BDF8] data-[active=true]:shadow-[0_0_16px_rgba(56,189,248,0.45)]"
                 />
               ))}
             </InputOTPGroup>
@@ -254,7 +260,7 @@ export function PhoneOtpForm({
           type="button"
           disabled={!adultConfirmed || otp.length < 6 || verifying}
           onClick={() => void handleVerify()}
-          className="zomate-cta h-12 w-full rounded-full text-sm font-bold"
+          className="yemata-cta h-12 w-full rounded-full text-sm font-bold"
         >
           <span className="flex-1 text-center">
             {verifying ? "Đang xác nhận..." : "Xác nhận & Đăng nhập"}
@@ -268,17 +274,17 @@ export function PhoneOtpForm({
           disabled={
             !adultConfirmed ||
             verifying ||
-            Boolean(googleClientId && !gisReady)
+            (hydrated && Boolean(googleClientId) && !gisReady)
           }
           onClick={() => void handleGoogleLogin()}
-          className="zomate-glass h-12 w-full rounded-full text-sm font-semibold text-[#F8FAFC] hover:bg-[#13284D]"
+          className="yemata-glass h-12 w-full rounded-full text-sm font-semibold text-[#F8FAFC] hover:bg-[#13284D]"
         >
           <span className="mr-2 font-black text-[#38BDF8]">G</span>
           <span className="text-[#1E3A6E]">|</span>
           <span className="ml-2">
-            {googleClientId
-              ? "Đăng nhập bằng Google"
-              : "Đăng nhập Google (dev)"}
+            {hydrated && !googleClientId
+              ? "Đăng nhập Google (dev)"
+              : "Đăng nhập bằng Google"}
           </span>
         </Button>
       </CardContent>

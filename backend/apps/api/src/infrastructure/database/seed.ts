@@ -33,7 +33,7 @@ const HCMC_VENUES: SeedVenue[] = [
     openHour: 11,
     closeHour: 0,
     isPartner: true,
-    partnerPerk: 'Tặng 2 ly Passion Fruit Wheat IPA nhỏ cho cặp đôi ZÔMATE',
+    partnerPerk: 'Tặng 2 ly Passion Fruit Wheat IPA nhỏ cho cặp đôi YÊMATA',
   },
   {
     name: 'Heart of Darkness Craft Brewery',
@@ -47,7 +47,7 @@ const HCMC_VENUES: SeedVenue[] = [
     openHour: 11,
     closeHour: 0,
     isPartner: true,
-    partnerPerk: 'Giảm 10% tổng hóa đơn khi check-in ZÔMATE',
+    partnerPerk: 'Giảm 10% tổng hóa đơn khi check-in YÊMATA',
   },
   {
     name: 'East West Brewing Co.',
@@ -147,7 +147,7 @@ const HCMC_VENUES: SeedVenue[] = [
     openHour: 16,
     closeHour: 1,
     isPartner: true,
-    partnerPerk: 'Tặng 1 đĩa nghêu hấp sả cho bàn ZÔMATE từ 3 người',
+    partnerPerk: 'Tặng 1 đĩa nghêu hấp sả cho bàn YÊMATA từ 3 người',
   },
   {
     name: 'Ốc Vũ — Phan Xích Long',
@@ -175,7 +175,7 @@ const HCMC_VENUES: SeedVenue[] = [
     openHour: 16,
     closeHour: 2,
     isPartner: true,
-    partnerPerk: 'Giảm 10% bia sệt cho bàn ghép ZÔMATE',
+    partnerPerk: 'Giảm 10% bia sệt cho bàn ghép YÊMATA',
   },
   {
     name: 'Ốc Oanh Bờ Kè Quận 3',
@@ -205,7 +205,7 @@ const HCMC_VENUES: SeedVenue[] = [
     openHour: 17,
     closeHour: 1,
     isPartner: true,
-    partnerPerk: 'Tặng 2 welcome mocktail/cocktail nhẹ cho cặp đôi ZÔMATE',
+    partnerPerk: 'Tặng 2 welcome mocktail/cocktail nhẹ cho cặp đôi YÊMATA',
   },
   {
     name: 'The Alley Cocktail Bar & Kitchen',
@@ -247,7 +247,7 @@ const HCMC_VENUES: SeedVenue[] = [
     openHour: 16,
     closeHour: 1,
     isPartner: true,
-    partnerPerk: 'Happy Hour kéo dài tới 21h cho user ZÔMATE',
+    partnerPerk: 'Happy Hour kéo dài tới 21h cho user YÊMATA',
   },
   {
     name: 'PK Maltroom',
@@ -305,7 +305,7 @@ const HCMC_VENUES: SeedVenue[] = [
     openHour: 11,
     closeHour: 23,
     isPartner: true,
-    partnerPerk: 'Tặng 1 chai Soju khi đặt bàn nhóm ZÔMATE ≥ 4 người',
+    partnerPerk: 'Tặng 1 chai Soju khi đặt bàn nhóm YÊMATA ≥ 4 người',
   },
   {
     name: 'Matchandeul Korean BBQ',
@@ -377,7 +377,7 @@ const HCMC_VENUES: SeedVenue[] = [
     openHour: 10,
     closeHour: 22,
     isPartner: true,
-    partnerPerk: 'Tặng 1 bình rượu mơ mát lạnh cho bàn ghép ZÔMATE',
+    partnerPerk: 'Tặng 1 bình rượu mơ mát lạnh cho bàn ghép YÊMATA',
   },
   {
     name: 'Lẩu Dê Trương Định',
@@ -492,7 +492,7 @@ async function seedVenues() {
       inserted += 1;
     }
     console.log(
-      `[ZÔMATE Seed] Done! Inserted ${inserted} new HCMC venues (total catalog: ${HCMC_VENUES.length}).`,
+      `[YÊMATA Seed] Done! Inserted ${inserted} new HCMC venues (total catalog: ${HCMC_VENUES.length}).`,
     );
   } finally {
     await pool.end();
@@ -500,7 +500,7 @@ async function seedVenues() {
 }
 
 seedVenues().catch((err) => {
-  console.error('[ZÔMATE Seed] Failed:', err);
+  console.error('[YÊMATA Seed] Failed:', err);
   process.exit(1);
 });
 

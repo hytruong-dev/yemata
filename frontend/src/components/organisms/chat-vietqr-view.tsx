@@ -216,7 +216,7 @@ export function ChatVietQrView() {
         onCreateBill={() => billMutation.mutate()}
         creating={billMutation.isPending}
       />
-      <div className="zomate-glass flex flex-col gap-2 rounded-2xl p-4">
+      <div className="yemata-glass flex flex-col gap-2 rounded-2xl p-4">
         <span className="text-sm font-extrabold text-[#F8FAFC]">
           👥 Trạng thái ({myPaid ? "2/2" : "1/2"})
         </span>
@@ -272,7 +272,7 @@ export function ChatVietQrView() {
   );
 
   const chatPanel = (
-    <div className="zomate-glass flex h-[calc(100vh-11rem)] flex-col rounded-2xl lg:h-[calc(100vh-4rem)]">
+    <div className="yemata-glass flex h-[calc(100vh-11rem)] flex-col rounded-2xl lg:h-[calc(100vh-4rem)]">
       <div className="flex items-center justify-between border-b border-[#1E3A6E] px-3 py-3">
         <div className="flex items-center gap-2.5">
           <Link
@@ -362,7 +362,7 @@ export function ChatVietQrView() {
                     className={cn(
                       "max-w-[80%] rounded-2xl px-4 py-2.5 text-xs font-medium leading-relaxed",
                       mine
-                        ? "zomate-cta text-[#F8FAFC]"
+                        ? "yemata-cta text-[#F8FAFC]"
                         : "border border-[#1E3A6E] bg-[#0C1A36] text-[#F8FAFC]",
                     )}
                   >
@@ -407,7 +407,7 @@ export function ChatVietQrView() {
               variant="outline"
               disabled={!activeMatch}
               onClick={() => sendMessage(qr)}
-              className="zomate-glass h-8 rounded-full px-3 text-[11px] font-medium text-[#E2E8F0] hover:border-[#38BDF8]"
+              className="yemata-glass h-8 rounded-full px-3 text-[11px] font-medium text-[#E2E8F0] hover:border-[#38BDF8]"
             >
               {qr}
             </Button>
@@ -426,7 +426,7 @@ export function ChatVietQrView() {
             variant="outline"
             aria-label="Tạo VietQR"
             onClick={() => billMutation.mutate()}
-            className="zomate-glass shrink-0 rounded-full text-[#F8FAFC]"
+            className="yemata-glass shrink-0 rounded-full text-[#F8FAFC]"
           >
             <Plus className="size-4" />
           </Button>
@@ -445,7 +445,7 @@ export function ChatVietQrView() {
             size="icon"
             aria-label="Gửi tin nhắn"
             disabled={!activeMatch || sendMutation.isPending}
-            className="zomate-cta shrink-0 rounded-full text-[#F8FAFC]"
+            className="yemata-cta shrink-0 rounded-full text-[#F8FAFC]"
           >
             <Send className="size-4" />
           </Button>
@@ -466,7 +466,7 @@ export function ChatVietQrView() {
       </Tabs>
 
       <div className="hidden lg:grid lg:grid-cols-12 lg:gap-5">
-        <div className="zomate-glass flex flex-col gap-3 rounded-2xl p-4 lg:col-span-3">
+        <div className="yemata-glass flex flex-col gap-3 rounded-2xl p-4 lg:col-span-3">
           <Input
             placeholder="Tìm cuộc trò chuyện..."
             className="h-9 border-[#1E3A6E] bg-[#071124] text-xs"

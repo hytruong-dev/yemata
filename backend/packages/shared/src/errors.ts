@@ -1,4 +1,4 @@
-export const ZOMATE_ERROR_CODES = {
+export const YEMATA_ERROR_CODES = {
   // Auth & Guards
   AUTH_TOKEN_MISSING: 'AUTH_TOKEN_MISSING',
   AUTH_TOKEN_INVALID: 'AUTH_TOKEN_INVALID',
@@ -74,8 +74,8 @@ export const ZOMATE_ERROR_CODES = {
   INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
 } as const;
 
-export type ZoMateErrorCode =
-  (typeof ZOMATE_ERROR_CODES)[keyof typeof ZOMATE_ERROR_CODES];
+export type YemataErrorCode =
+  (typeof YEMATA_ERROR_CODES)[keyof typeof YEMATA_ERROR_CODES];
 
 export interface ApiFieldError {
   path: string;

@@ -158,7 +158,7 @@ export const BillSplitSchema = z.object({
   bankId: z.string().trim().min(2).max(20),
   accountNumber: z.string().trim().regex(/^[0-9A-Za-z]{4,30}$/),
   accountName: z.string().trim().min(2).max(100),
-  description: z.string().trim().max(50).default('Chia bill ZoMate'),
+  description: z.string().trim().max(50).default('Chia bill Yemata'),
 });
 export type BillSplitDto = z.infer<typeof BillSplitSchema>;
 
