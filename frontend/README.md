@@ -1,6 +1,6 @@
-# ZÔMATE Frontend (`@zomate/web`)
+# YÊMATA Frontend (`@yemata/web`)
 
-Frontend Web App / PWA cho dự án **ZÔMATE**, xây dựng với **Next.js (App Router) + TypeScript + Tailwind CSS + Framer Motion + TanStack Query + Socket.io-client** theo đúng bảng màu Blue Theme (`#071124`, `#0F1D36`, `#2563EB`, `#38BDF8`) và bộ thiết kế tại [../design-ux-ui/](../design-ux-ui).
+Frontend Web App / PWA cho dự án **YÊMATA**, xây dựng với **Next.js (App Router) + TypeScript + Tailwind CSS + Framer Motion + TanStack Query + Socket.io-client** theo đúng bảng màu Blue Theme (`#071124`, `#0F1D36`, `#2563EB`, `#38BDF8`) và bộ thiết kế tại [../design-ux-ui/](../design-ux-ui).
 
 ## AI Agent Skills chuyên làm UI đã cài đặt trong `.agents/skills/`
 

@@ -7,7 +7,7 @@ import { Check, Home, MapPin, ShieldCheck } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { KycBadge, ZomateLogo } from "@/components/atoms";
+import { KycBadge, YemataLogo } from "@/components/atoms";
 import { DEMO_MEDIA } from "@/lib/demo-media";
 import { ApiError, safetyApi } from "@/lib/api";
 
@@ -69,14 +69,14 @@ export default function PublicSharePage() {
     <div className="min-h-dvh bg-[#050D1E] px-4 py-8 text-[#F8FAFC]">
       <div className="mx-auto flex w-full max-w-md flex-col gap-5">
         <div className="flex items-center justify-between">
-          <ZomateLogo size="sm" showIcon />
-          <Badge className="zomate-glass rounded-full px-3 py-1 text-xs font-bold">
+          <YemataLogo size="sm" showIcon />
+          <Badge className="yemata-glass rounded-full px-3 py-1 text-xs font-bold">
             <ShieldCheck className="size-3.5 text-[#38BDF8]" />
             An toàn
           </Badge>
         </div>
 
-        <Card className="zomate-glass rounded-2xl border-0">
+        <Card className="yemata-glass rounded-2xl border-0">
           <CardHeader className="pb-2">
             <CardTitle className="text-lg font-extrabold text-[#F8FAFC]">
               Hành trình đang chia sẻ

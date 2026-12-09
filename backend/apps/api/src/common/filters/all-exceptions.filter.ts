@@ -6,7 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
-import { ApiErrorResponse, ZOMATE_ERROR_CODES } from '@zomate/shared';
+import { ApiErrorResponse, YEMATA_ERROR_CODES } from '@yemata/shared';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthUserPayload } from '../decorators/current-user.decorator';
 
@@ -158,7 +158,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (isConnError) {
         return {
           statusCode: HttpStatus.SERVICE_UNAVAILABLE,
-          code: ZOMATE_ERROR_CODES.SERVICE_UNAVAILABLE,
+          code: YEMATA_ERROR_CODES.SERVICE_UNAVAILABLE,
           error: 'Service Unavailable',
           message: `Không thể kết nối dịch vụ hạ tầng (${errCode}): ${exception.message}`,
           detail: `Infrastructure network failure (${errCode})`,
@@ -169,7 +169,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const isProd = process.env.NODE_ENV === 'production';
       return {
         statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
-        code: ZOMATE_ERROR_CODES.INTERNAL_SERVER_ERROR,
+        code: YEMATA_ERROR_CODES.INTERNAL_SERVER_ERROR,
         error: 'Internal Server Error',
         message: isProd
           ? `Lỗi xử lý máy chủ (${exception.name}). Vui lòng gửi mã requestId cho bộ phận kỹ thuật.`
@@ -181,7 +181,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     return {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
-      code: ZOMATE_ERROR_CODES.INTERNAL_SERVER_ERROR,
+      code: YEMATA_ERROR_CODES.INTERNAL_SERVER_ERROR,
       error: 'Internal Server Error',
       message: `Lỗi không xác định: ${String(exception)}`,
     };
@@ -192,7 +192,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       case '23505':
         return {
           statusCode: HttpStatus.CONFLICT,
-          code: ZOMATE_ERROR_CODES.DB_UNIQUE_VIOLATION,
+          code: YEMATA_ERROR_CODES.DB_UNIQUE_VIOLATION,
           error: 'Conflict',
           message: `Dữ liệu bị trùng lặp (vi phạm ràng buộc ${pgErr.constraint ?? 'unique'}).`,
           detail: pgErr.detail ?? pgErr.message,
@@ -201,7 +201,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       case '23503':
         return {
           statusCode: HttpStatus.BAD_REQUEST,
-          code: ZOMATE_ERROR_CODES.DB_FOREIGN_KEY_VIOLATION,
+          code: YEMATA_ERROR_CODES.DB_FOREIGN_KEY_VIOLATION,
           error: 'Bad Request',
           message: `Tham chiếu dữ liệu không tồn tại (${pgErr.constraint ?? 'foreign_key'}).`,
           detail: pgErr.detail ?? pgErr.message,
@@ -210,7 +210,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       case '23514':
         return {
           statusCode: HttpStatus.BAD_REQUEST,
-          code: ZOMATE_ERROR_CODES.DB_CHECK_VIOLATION,
+          code: YEMATA_ERROR_CODES.DB_CHECK_VIOLATION,
           error: 'Bad Request',
           message: `Giá trị vi phạm điều kiện kiểm tra (${pgErr.constraint ?? 'check'}).`,
           detail: pgErr.detail ?? pgErr.message,
@@ -219,7 +219,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       case '23502':
         return {
           statusCode: HttpStatus.BAD_REQUEST,
-          code: ZOMATE_ERROR_CODES.DB_NOT_NULL_VIOLATION,
+          code: YEMATA_ERROR_CODES.DB_NOT_NULL_VIOLATION,
           error: 'Bad Request',
           message: `Thiếu giá trị bắt buộc cho cột "${pgErr.column ?? 'unknown'}".`,
           detail: pgErr.detail ?? pgErr.message,
@@ -228,7 +228,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       case '22P02':
         return {
           statusCode: HttpStatus.BAD_REQUEST,
-          code: ZOMATE_ERROR_CODES.DB_INVALID_INPUT_SYNTAX,
+          code: YEMATA_ERROR_CODES.DB_INVALID_INPUT_SYNTAX,
           error: 'Bad Request',
           message: 'Định dạng dữ liệu hoặc UUID truyền lên không hợp lệ.',
           detail: pgErr.message,
@@ -239,7 +239,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       case '08001':
         return {
           statusCode: HttpStatus.SERVICE_UNAVAILABLE,
-          code: ZOMATE_ERROR_CODES.SERVICE_UNAVAILABLE,
+          code: YEMATA_ERROR_CODES.SERVICE_UNAVAILABLE,
           error: 'Service Unavailable',
           message: `Kết nối cơ sở dữ liệu tạm thời gián đoạn (${pgErr.code}).`,
           detail: pgErr.message,
@@ -252,13 +252,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
   private inferCodeFromHttpStatus(statusCode: number, message: string): string {
     if (statusCode === HttpStatus.TOO_MANY_REQUESTS) {
-      return ZOMATE_ERROR_CODES.THROTTLE_RATE_LIMITED;
+      return YEMATA_ERROR_CODES.THROTTLE_RATE_LIMITED;
     }
     if (
       statusCode === HttpStatus.BAD_REQUEST &&
       message.toLowerCase().includes('uuid')
     ) {
-      return ZOMATE_ERROR_CODES.INVALID_UUID_PARAM;
+      return YEMATA_ERROR_CODES.INVALID_UUID_PARAM;
     }
     if (statusCode === HttpStatus.NOT_FOUND) {
       return 'RESOURCE_NOT_FOUND';

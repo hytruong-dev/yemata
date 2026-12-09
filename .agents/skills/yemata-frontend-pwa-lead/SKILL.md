@@ -1,13 +1,13 @@
 ---
-name: zomate-frontend-pwa-lead
+name: yemata-frontend-pwa-lead
 description: >-
-  Build ZôMate Next.js App Router PWA screens in frontend/ using Tailwind CSS, shadcn/ui, and the 11 reference designs in design-ux-ui/.
+  Build YÊMATA Next.js App Router PWA screens in frontend/ using Tailwind CSS, shadcn/ui, and the 11 reference designs in design-ux-ui/.
   Use when implementing UI flows, radar map, swipe deck, group tables, real-time chat, or VietQR bill splitting.
 ---
 
-# ZôMate Frontend PWA & UI Lead
+# YÊMATA Frontend PWA & UI Lead
 
-Implement responsive, accessible PWA views in `C:\QuangHy\ZoMate\frontend` matching `design-ux-ui/`.
+Implement responsive, accessible PWA views in `C:\QuangHy\Yemata\frontend` matching `design-ux-ui/`.
 
 ## Mandatory Rules
 

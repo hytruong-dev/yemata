@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ZOMATE_CONSTANTS } from '@zomate/shared';
+import { YEMATA_CONSTANTS } from '@yemata/shared';
 import { Coordinates, computeMidpoint } from '../../common/utils/geo-fuzzing.util';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 
@@ -84,8 +84,8 @@ export class VenueService {
         locA.lat,
         locB.lng,
         locB.lat,
-        ZOMATE_CONSTANTS.MIDPOINT_VENUE_MIN_RATING,
-        ZOMATE_CONSTANTS.MIDPOINT_VENUE_RADIUS_METERS,
+        YEMATA_CONSTANTS.MIDPOINT_VENUE_MIN_RATING,
+        YEMATA_CONSTANTS.MIDPOINT_VENUE_RADIUS_METERS,
         preferredVibe ?? null,
       ],
     );
@@ -111,7 +111,7 @@ export class VenueService {
     // Prioritize venues currently open, falling back to remaining verified venues if < 3 open
     const openVenues = mapped.filter((v) => v.isOpenNow);
     const closedVenues = mapped.filter((v) => !v.isOpenNow);
-    const top3 = [...openVenues, ...closedVenues].slice(0, ZOMATE_CONSTANTS.MIDPOINT_VENUE_LIMIT);
+    const top3 = [...openVenues, ...closedVenues].slice(0, YEMATA_CONSTANTS.MIDPOINT_VENUE_LIMIT);
 
     return { midpoint, venues: top3 };
   }

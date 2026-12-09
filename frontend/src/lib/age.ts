@@ -1,4 +1,4 @@
-/** Matches backend `@zomate/shared` age gate (Law 44/2019/QH14). */
+/** Matches backend `@yemata/shared` age gate (Law 44/2019/QH14). */
 export const MIN_ADULT_AGE = 18;
 
 export const UNDER_18_WARNING =

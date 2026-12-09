@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { GENDERS } from '@zomate/shared';
+import { GENDERS } from '@yemata/shared';
 import { AuthUserSummaryDto } from './common-swagger.dto';
 
 export class OtpRequestSwaggerDto {
@@ -92,7 +92,7 @@ export class VerifyAgeKycSwaggerDto {
   @ApiPropertyOptional({ example: 'thumbs_up', maxLength: 50 })
   kycGesture?: string;
 
-  @ApiPropertyOptional({ example: 'https://cdn.zomate.vn/kyc/selfie-123.jpg', format: 'uri' })
+  @ApiPropertyOptional({ example: 'https://cdn.yemata.vn/kyc/selfie-123.jpg', format: 'uri' })
   kycSelfieUrl?: string;
 }
 
@@ -117,7 +117,7 @@ export class AuthTokensResponseDto {
 
   @ApiProperty({
     example:
-      'Người dưới 18 tuổi không được sử dụng đồ uống có cồn. ZÔMATE chỉ dành cho người từ đủ 18 tuổi trở lên.',
+      'Người dưới 18 tuổi không được sử dụng đồ uống có cồn. YÊMATA chỉ dành cho người từ đủ 18 tuổi trở lên.',
   })
   legalWarning!: string;
 }

@@ -26,7 +26,7 @@ import {
   RefreshTokenSchema,
   VerifyAgeKycDto,
   VerifyAgeKycSchema,
-} from '@zomate/shared';
+} from '@yemata/shared';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public, SkipAgeCheck } from '../../common/decorators/public.decorator';

@@ -10,7 +10,7 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import { SendMessageSchema, ZOMATE_ERROR_CODES } from '@zomate/shared';
+import { SendMessageSchema, YEMATA_ERROR_CODES } from '@yemata/shared';
 import Redis from 'ioredis';
 import { Server, Socket } from 'socket.io';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
@@ -117,7 +117,7 @@ export class ChatGateway
     if (!user) {
       return {
         ok: false,
-        code: ZOMATE_ERROR_CODES.AUTH_TOKEN_MISSING,
+        code: YEMATA_ERROR_CODES.AUTH_TOKEN_MISSING,
         message: 'Phiên kết nối WebSocket chưa được xác thực.',
       };
     }
@@ -129,7 +129,7 @@ export class ChatGateway
       return { ok: true, room: roomKey };
     } catch (error: any) {
       const res = typeof error?.getResponse === 'function' ? error.getResponse() : {};
-      const code = res?.code ?? ZOMATE_ERROR_CODES.CHAT_ROOM_FORBIDDEN;
+      const code = res?.code ?? YEMATA_ERROR_CODES.CHAT_ROOM_FORBIDDEN;
       const message = res?.message ?? error?.message ?? 'Không thể tham gia phòng chat.';
       this.logger.warn(
         JSON.stringify({ wsEvent: 'room:join', userId: user.sub, roomId: payload.roomId, code, message }),
@@ -154,7 +154,7 @@ export class ChatGateway
     if (!user) {
       return {
         ok: false,
-        code: ZOMATE_ERROR_CODES.AUTH_TOKEN_MISSING,
+        code: YEMATA_ERROR_CODES.AUTH_TOKEN_MISSING,
         message: 'Phiên kết nối WebSocket chưa được xác thực.',
       };
     }
@@ -173,7 +173,7 @@ export class ChatGateway
       }));
       return {
         ok: false,
-        code: ZOMATE_ERROR_CODES.VALIDATION_FAILED,
+        code: YEMATA_ERROR_CODES.VALIDATION_FAILED,
         message: `Tin nhắn không hợp lệ (${errors.map((e) => `${e.path}: ${e.message}`).join('; ')})`,
         errors,
       };
@@ -184,7 +184,7 @@ export class ChatGateway
       return { ok: true, message: saved };
     } catch (error: any) {
       const res = typeof error?.getResponse === 'function' ? error.getResponse() : {};
-      const code = res?.code ?? ZOMATE_ERROR_CODES.INTERNAL_SERVER_ERROR;
+      const code = res?.code ?? YEMATA_ERROR_CODES.INTERNAL_SERVER_ERROR;
       const message = res?.message ?? error?.message ?? 'Gửi tin nhắn thất bại.';
       this.logger.error(
         JSON.stringify({ wsEvent: 'chat:send', userId: user.sub, roomId: payload.roomId, code, message }),

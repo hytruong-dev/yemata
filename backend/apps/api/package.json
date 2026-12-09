@@ -1,5 +1,5 @@
 {
-  "name": "@zomate/api",
+  "name": "@yemata/api",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -29,7 +29,7 @@
     "@nestjs/throttler": "^6.4.0",
     "@nestjs/websockets": "^11.0.16",
     "@socket.io/redis-adapter": "^8.3.0",
-    "@zomate/shared": "workspace:*",
+    "@yemata/shared": "workspace:*",
     "bullmq": "^5.45.2",
     "drizzle-orm": "^0.41.0",
     "fastify": "^5.2.2",

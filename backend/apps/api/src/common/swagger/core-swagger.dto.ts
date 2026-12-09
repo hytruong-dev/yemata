@@ -13,7 +13,7 @@ import {
   SWIPE_ACTIONS,
   TIME_SLOTS,
   VIBE_CATEGORIES,
-} from '@zomate/shared';
+} from '@yemata/shared';
 import { CoordinatesDto, LegalWarningsDto } from './common-swagger.dto';
 
 // ============================================================================
@@ -30,12 +30,12 @@ export class UpdateProfileSwaggerDto {
   @ApiPropertyOptional({ example: 'Senior Product Designer', maxLength: 100 })
   jobTitle?: string;
 
-  @ApiPropertyOptional({ example: 'https://cdn.zomate.vn/avatars/tuan.jpg', format: 'uri' })
+  @ApiPropertyOptional({ example: 'https://cdn.yemata.vn/avatars/tuan.jpg', format: 'uri' })
   avatarUrl?: string;
 
   @ApiPropertyOptional({
     type: [String],
-    example: ['https://cdn.zomate.vn/photos/1.jpg', 'https://cdn.zomate.vn/photos/2.jpg'],
+    example: ['https://cdn.yemata.vn/photos/1.jpg', 'https://cdn.yemata.vn/photos/2.jpg'],
     minItems: 1,
     maxItems: 4,
   })
@@ -76,7 +76,7 @@ export class UserProfileResponseDto {
   @ApiPropertyOptional({ nullable: true, example: '+84909123456' })
   phone!: string | null;
 
-  @ApiPropertyOptional({ nullable: true, example: 'tuan@zomate.vn' })
+  @ApiPropertyOptional({ nullable: true, example: 'tuan@yemata.vn' })
   email!: string | null;
 
   @ApiProperty({ example: 'Minh Tuấn' })
@@ -94,10 +94,10 @@ export class UserProfileResponseDto {
   @ApiPropertyOptional({ nullable: true, example: 'Product Designer' })
   jobTitle!: string | null;
 
-  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.zomate.vn/avatars/tuan.jpg' })
+  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.yemata.vn/avatars/tuan.jpg' })
   avatarUrl!: string | null;
 
-  @ApiProperty({ type: [String], example: ['https://cdn.zomate.vn/photos/1.jpg'] })
+  @ApiProperty({ type: [String], example: ['https://cdn.yemata.vn/photos/1.jpg'] })
   photos!: string[];
 
   @ApiProperty({ enum: DRINKING_CAPACITIES, example: 'moderate' })
@@ -273,7 +273,7 @@ export class VenueRecommendationDto {
   @ApiProperty({ example: true })
   isPartner!: boolean;
 
-  @ApiPropertyOptional({ nullable: true, example: 'Giảm 10% bill khi check-in qua ZÔMATE' })
+  @ApiPropertyOptional({ nullable: true, example: 'Giảm 10% bill khi check-in qua YÊMATA' })
   partnerPerk!: string | null;
 
   @ApiProperty({ example: true })
@@ -317,7 +317,7 @@ export class DiscoveryCandidateDto {
   @ApiPropertyOptional({ nullable: true, example: 'Marketing Lead' })
   jobTitle!: string | null;
 
-  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.zomate.vn/avatars/thao.jpg' })
+  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.yemata.vn/avatars/thao.jpg' })
   avatarUrl!: string | null;
 
   @ApiProperty({ type: [String] })
@@ -811,7 +811,7 @@ export class BillSplitSwaggerDto {
   @ApiProperty({ example: 'NGUYEN MINH TUAN', minLength: 2, maxLength: 100 })
   accountName!: string;
 
-  @ApiPropertyOptional({ example: 'Chia bill ZoMate', maxLength: 50, default: 'Chia bill ZoMate' })
+  @ApiPropertyOptional({ example: 'Chia bill Yemata', maxLength: 50, default: 'Chia bill Yemata' })
   description?: string;
 }
 
@@ -954,7 +954,7 @@ export class BillSplitResponseDto {
   perPersonVnd!: number;
 
   @ApiProperty({
-    example: 'https://img.vietqr.io/image/VCB-0071001234567-compact2.png?amount=214000&addInfo=Chia%20bill%20ZoMate&accountName=NGUYEN%20MINH%20TUAN',
+    example: 'https://img.vietqr.io/image/VCB-0071001234567-compact2.png?amount=214000&addInfo=Chia%20bill%20Yemata&accountName=NGUYEN%20MINH%20TUAN',
   })
   vietQrUrl!: string;
 
@@ -1052,7 +1052,7 @@ export class PublicSafetyShareResponseDto {
   @ApiPropertyOptional({ nullable: true, example: 'Thanh Thảo' })
   companionName!: string | null;
 
-  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.zomate.vn/avatars/thao.jpg' })
+  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.yemata.vn/avatars/thao.jpg' })
   companionAvatarUrl!: string | null;
 
   @ApiProperty({ example: true })
@@ -1118,7 +1118,7 @@ export class CreateReviewResponseDto {
   @ApiProperty({ example: false })
   permanentlyBanned!: boolean;
 
-  @ApiProperty({ example: 'Cảm ơn bạn đã đóng góp đánh giá văn minh cho cộng đồng ZÔMATE!' })
+  @ApiProperty({ example: 'Cảm ơn bạn đã đóng góp đánh giá văn minh cho cộng đồng YÊMATA!' })
   message!: string;
 }
 
@@ -1157,7 +1157,7 @@ export class CreateReportResponseDto {
 
   @ApiProperty({
     example:
-      'Báo cáo của bạn đã được ghi nhận và bảo vệ an toàn ngay lập tức. Cảm ơn bạn đã giúp cộng đồng ZÔMATE văn minh hơn!',
+      'Báo cáo của bạn đã được ghi nhận và bảo vệ an toàn ngay lập tức. Cảm ơn bạn đã giúp cộng đồng YÊMATA văn minh hơn!',
   })
   message!: string;
 }

@@ -1,13 +1,13 @@
 ---
-name: zomate-trust-safety-compliance
+name: yemata-trust-safety-compliance
 description: >-
-  Enforce ZôMate location fuzzing, Vietnam Law 44/2019/QH14 (18+ alcohol safety), Decree 13/2023/ND-CP data privacy, Trust Score rules, and content filtering.
+  Enforce YÊMATA location fuzzing, Vietnam Law 44/2019/QH14 (18+ alcohol safety), Decree 13/2023/ND-CP data privacy, Trust Score rules, and content filtering.
   Use when designing or auditing location APIs, KYC/age gates, reporting/banning flows, user profile deletion, or user-generated text fields.
 ---
 
-# ZôMate Trust, Safety & Legal Compliance Specialist
+# YÊMATA Trust, Safety & Legal Compliance Specialist
 
-Guard user physical safety, geo-privacy, and Vietnamese legal compliance across all ZôMate features.
+Guard user physical safety, geo-privacy, and Vietnamese legal compliance across all YÊMATA features.
 
 ## Non-Negotiable Checklist
 

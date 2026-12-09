@@ -1,4 +1,4 @@
-import { ZOMATE_CONSTANTS } from './constants';
+import { YEMATA_CONSTANTS } from './constants';
 
 /**
  * Checks whether a given YYYY-MM-DD birth date satisfies Vietnam Law 44/2019/QH14 (>= 18 years old).
@@ -17,7 +17,7 @@ export function calculateAge(birthDate: Date | string, now: Date = new Date()): 
 }
 
 export function isAdult(birthDate: Date | string, now: Date = new Date()): boolean {
-  return calculateAge(birthDate, now) >= ZOMATE_CONSTANTS.MIN_AGE;
+  return calculateAge(birthDate, now) >= YEMATA_CONSTANTS.MIN_AGE;
 }
 
 /**
@@ -49,7 +49,7 @@ export function buildVietQrUrl(params: {
   const acc = encodeURIComponent(params.accountNumber.trim());
   const query = new URLSearchParams({
     amount: String(Math.max(0, Math.round(params.amountVnd))),
-    addInfo: (params.description ?? 'Chia bill ZoMate').slice(0, 50),
+    addInfo: (params.description ?? 'Chia bill Yemata').slice(0, 50),
     accountName: params.accountName.trim().toUpperCase(),
   });
   return `https://img.vietqr.io/image/${bank}-${acc}-compact2.png?${query.toString()}`;
@@ -115,7 +115,7 @@ export function checkContentModeration(text: string): {
     if (pattern.test(text)) {
       return {
         safe: false,
-        reason: 'Nội dung vi phạm tiêu chuẩn cộng đồng văn minh của ZÔMATE.',
+        reason: 'Nội dung vi phạm tiêu chuẩn cộng đồng văn minh của YÊMATA.',
       };
     }
   }
@@ -148,8 +148,8 @@ export function buildRideHailingDeepLinks(params?: {
     xanhSm: xanhUrl,
     xanhsm: xanhUrl,
     be: `beapp://booking${query}`,
-    warningMessage: ZOMATE_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
-    legalWarning: ZOMATE_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
+    warningMessage: YEMATA_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
+    legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
   };
 }
 

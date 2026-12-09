@@ -3,9 +3,9 @@ import {
   calculateAge,
   isAdult,
   UpdateProfileDto,
-  ZOMATE_CONSTANTS,
-  ZOMATE_ERROR_CODES,
-} from '@zomate/shared';
+  YEMATA_CONSTANTS,
+  YEMATA_ERROR_CODES,
+} from '@yemata/shared';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
@@ -51,7 +51,7 @@ export class ProfileService {
     const row = res.rows[0];
     if (!row) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.PROFILE_NOT_FOUND,
+        code: YEMATA_ERROR_CODES.PROFILE_NOT_FOUND,
         message: 'Không tìm thấy hồ sơ người dùng.',
         detail: `User ${userId} not found in users table.`,
       });
@@ -59,7 +59,7 @@ export class ProfileService {
 
     return {
       ...this.mapProfile(row),
-      legalWarnings: ZOMATE_CONSTANTS.LEGAL_WARNINGS,
+      legalWarnings: YEMATA_CONSTANTS.LEGAL_WARNINGS,
     };
   }
 
@@ -97,7 +97,7 @@ export class ProfileService {
 
     if (!res.rows[0]) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.PROFILE_NOT_FOUND,
+        code: YEMATA_ERROR_CODES.PROFILE_NOT_FOUND,
         message: 'Không tìm thấy hồ sơ người dùng.',
         detail: `User ${userId} not found in users table.`,
       });
@@ -124,7 +124,7 @@ export class ProfileService {
     const deleted = await this.db.query(`DELETE FROM users WHERE id = $1 RETURNING id`, [userId]);
     if (deleted.rows.length === 0) {
       throw new NotFoundException({
-        code: ZOMATE_ERROR_CODES.PROFILE_NOT_FOUND,
+        code: YEMATA_ERROR_CODES.PROFILE_NOT_FOUND,
         message: 'Tài khoản không tồn tại.',
         detail: `User ${userId} already deleted or not found.`,
       });

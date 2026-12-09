@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { ZOMATE_CONSTANTS } from '@zomate/shared';
+import { YEMATA_CONSTANTS } from '@yemata/shared';
 
 export interface Coordinates {
   lat: number;
@@ -25,8 +25,8 @@ export function fuzzCoordinatesForSession(
 
   const bearingRad = angleNorm * 2 * Math.PI;
   const distanceMeters =
-    ZOMATE_CONSTANTS.FUZZ_MIN_METERS +
-    distNorm * (ZOMATE_CONSTANTS.FUZZ_MAX_METERS - ZOMATE_CONSTANTS.FUZZ_MIN_METERS);
+    YEMATA_CONSTANTS.FUZZ_MIN_METERS +
+    distNorm * (YEMATA_CONSTANTS.FUZZ_MAX_METERS - YEMATA_CONSTANTS.FUZZ_MIN_METERS);
 
   const deltaLat = (distanceMeters * Math.cos(bearingRad)) / EARTH_RADIUS_METERS;
   const latRad = (exact.lat * Math.PI) / 180;
@@ -68,9 +68,9 @@ export function formatPublicDistance(distanceMeters: number): {
 } {
   const rawKm = distanceMeters / 1000;
   const roundedKm = Math.round(rawKm * 10) / 10;
-  if (rawKm < ZOMATE_CONSTANTS.NEARBY_DISPLAY_MIN_KM) {
+  if (rawKm < YEMATA_CONSTANTS.NEARBY_DISPLAY_MIN_KM) {
     return {
-      distanceKm: ZOMATE_CONSTANTS.NEARBY_DISPLAY_MIN_KM,
+      distanceKm: YEMATA_CONSTANTS.NEARBY_DISPLAY_MIN_KM,
       distanceLabel: '< 500m',
     };
   }

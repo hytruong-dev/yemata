@@ -1,5 +1,5 @@
 -- =============================================================================
--- ZÔMATE Migration 0002 — Conversation Read Cursors (Unread Chat Count)
+-- YÊMATA Migration 0002 — Conversation Read Cursors (Unread Chat Count)
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS conversation_reads (

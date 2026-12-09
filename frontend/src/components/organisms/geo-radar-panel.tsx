@@ -54,7 +54,7 @@ export function GeoRadarPanel({
           <div className="flex items-center gap-2">
             <Badge
               variant="outline"
-              className="zomate-glass rounded-full px-3 py-1.5 text-xs font-semibold text-[#F8FAFC]"
+              className="yemata-glass rounded-full px-3 py-1.5 text-xs font-semibold text-[#F8FAFC]"
             >
               3 km ▾
             </Badge>
@@ -63,7 +63,7 @@ export function GeoRadarPanel({
               size="icon"
               variant="outline"
               aria-label="Định vị GPS"
-              className="zomate-glass size-9 rounded-full text-[#38BDF8]"
+              className="yemata-glass size-9 rounded-full text-[#38BDF8]"
             >
               <Crosshair className="size-4" />
             </Button>
@@ -83,8 +83,8 @@ export function GeoRadarPanel({
               className={cn(
                 "shrink-0 rounded-full px-3.5 text-xs font-semibold",
                 filter === item.label
-                  ? "zomate-cta border-0 text-[#F8FAFC]"
-                  : "zomate-glass text-[#CBD5E1]",
+                  ? "yemata-cta border-0 text-[#F8FAFC]"
+                  : "yemata-glass text-[#CBD5E1]",
               )}
             >
               <span>{item.icon}</span>
@@ -190,7 +190,7 @@ export function GeoRadarPanel({
         </div>
 
         {tablePin ? (
-          <div className="zomate-neon-card absolute right-10 bottom-28 z-10 flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-[#F8FAFC]">
+          <div className="yemata-neon-card absolute right-10 bottom-28 z-10 flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-[#F8FAFC]">
             <span>🍸</span>
             <span>
               {tablePin.title.slice(0, 18)}
@@ -200,7 +200,7 @@ export function GeoRadarPanel({
             </span>
           </div>
         ) : (
-          <div className="zomate-neon-card absolute right-10 bottom-28 z-10 flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-[#F8FAFC]">
+          <div className="yemata-neon-card absolute right-10 bottom-28 z-10 flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-[#F8FAFC]">
             <span>🍸</span>
             <span>Bàn gần đây</span>
           </div>
@@ -213,7 +213,7 @@ export function GeoRadarPanel({
             size="icon"
             variant="outline"
             aria-label="Về vị trí hiện tại"
-            className="zomate-glass size-9 rounded-full text-[#F8FAFC]"
+            className="yemata-glass size-9 rounded-full text-[#F8FAFC]"
           >
             <Crosshair className="size-4" />
           </Button>
@@ -222,7 +222,7 @@ export function GeoRadarPanel({
             size="icon"
             variant="outline"
             aria-label="Lớp bản đồ"
-            className="zomate-glass size-9 rounded-full text-[#F8FAFC]"
+            className="yemata-glass size-9 rounded-full text-[#F8FAFC]"
           >
             <Layers className="size-4" />
           </Button>
@@ -231,7 +231,7 @@ export function GeoRadarPanel({
 
       {/* Bottom Sheet Pin Preview matching 03-mobile-geo-radar.png */}
       {!compact && (
-        <Card className="zomate-glass rounded-2xl border-0">
+        <Card className="yemata-glass rounded-2xl border-0">
           <CardContent className="flex flex-col gap-3 p-4">
             <div className="mx-auto h-1 w-10 rounded-full bg-[#38BDF8]/40" />
             <div className="flex items-center justify-between gap-3">
@@ -277,7 +277,7 @@ export function GeoRadarPanel({
             </div>
             <PrimaryGradientButton
               type="button"
-              className="zomate-cta h-11 w-full rounded-full text-sm font-bold"
+              className="yemata-cta h-11 w-full rounded-full text-sm font-bold"
             >
               <Send className="size-4" />
               <span>Gửi lời mời</span>

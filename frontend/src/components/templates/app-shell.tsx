@@ -15,7 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
-import { ZomateLogo } from "@/components/atoms";
+import { YemataLogo } from "@/components/atoms";
 import { cn } from "@/lib/utils";
 import { chatApi } from "@/lib/api";
 import { bindSocketEvents } from "@/lib/socket";
@@ -69,7 +69,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-[#1E3A5F] lg:bg-[#071124] lg:p-5">
         <div className="flex flex-col gap-6">
           <Link href="/discover" className="px-2">
-            <ZomateLogo size="md" showIcon />
+            <YemataLogo size="md" showIcon />
           </Link>
 
           <nav className="flex flex-col gap-1.5">

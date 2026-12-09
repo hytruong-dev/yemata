@@ -9,7 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   PrimaryGradientButton,
-  ZomateLogo,
+  YemataLogo,
 } from "@/components/atoms";
 import {
   MidpointVenueCard,
@@ -118,7 +118,7 @@ export function MatchMidpointView() {
   return (
     <div className="mx-auto flex w-full max-w-md flex-col items-center gap-5 px-4 py-5 lg:max-w-lg">
       <div className="flex w-full items-center justify-between lg:hidden">
-        <ZomateLogo size="sm" showIcon />
+        <YemataLogo size="sm" showIcon />
         <Button
           type="button"
           size="icon"
@@ -154,7 +154,7 @@ export function MatchMidpointView() {
                 {partnerName.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            <span className="zomate-glass rounded-full px-4 py-0.5 text-xs font-bold text-[#F8FAFC]">
+            <span className="yemata-glass rounded-full px-4 py-0.5 text-xs font-bold text-[#F8FAFC]">
               {partnerName.split(",")[0]}
             </span>
           </div>
@@ -174,14 +174,14 @@ export function MatchMidpointView() {
                 {(user?.displayName || "Bạn").slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            <span className="zomate-glass rounded-full px-5 py-0.5 text-xs font-bold text-[#F8FAFC]">
+            <span className="yemata-glass rounded-full px-5 py-0.5 text-xs font-bold text-[#F8FAFC]">
               Bạn
             </span>
           </div>
         </div>
       </div>
 
-      <div className="zomate-glass flex w-full flex-col gap-3 rounded-2xl p-4">
+      <div className="yemata-glass flex w-full flex-col gap-3 rounded-2xl p-4">
         <div className="flex flex-col gap-0.5">
           <h2 className="text-sm font-extrabold text-[#F8FAFC]">
             📍 Top 3 Quán Trung Tâm
@@ -205,7 +205,7 @@ export function MatchMidpointView() {
           type="button"
           disabled={confirming}
           onClick={() => void handleConfirm()}
-          className="zomate-cta h-12 w-full rounded-full text-sm font-bold"
+          className="yemata-cta h-12 w-full rounded-full text-sm font-bold"
         >
           <MessageCircle className="size-4" />
           <span>

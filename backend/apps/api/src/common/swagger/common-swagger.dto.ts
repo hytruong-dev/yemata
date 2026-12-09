@@ -17,7 +17,7 @@ export class ApiErrorResponseDto {
 
   @ApiProperty({
     example: 'VALIDATION_FAILED',
-    description: 'Mã lỗi nghiệp vụ chuẩn ZÔMATE (dùng cho Frontend i18n/handling)',
+    description: 'Mã lỗi nghiệp vụ chuẩn YÊMATA (dùng cho Frontend i18n/handling)',
   })
   code!: string;
 
@@ -53,7 +53,7 @@ export class CoordinatesDto {
 
 export class LegalWarningsDto {
   @ApiProperty({
-    example: 'Người dưới 18 tuổi không được sử dụng đồ uống có cồn. ZÔMATE chỉ dành cho người từ đủ 18 tuổi trở lên.',
+    example: 'Người dưới 18 tuổi không được sử dụng đồ uống có cồn. YÊMATA chỉ dành cho người từ đủ 18 tuổi trở lên.',
   })
   UNDER_18!: string;
 
@@ -70,7 +70,7 @@ export class AuthUserSummaryDto {
   @ApiPropertyOptional({ nullable: true, example: '+84909123456' })
   phone!: string | null;
 
-  @ApiPropertyOptional({ nullable: true, example: 'tuan@zomate.vn' })
+  @ApiPropertyOptional({ nullable: true, example: 'tuan@yemata.vn' })
   email!: string | null;
 
   @ApiProperty({ example: 'Minh Tuấn' })
@@ -96,7 +96,7 @@ export class LivenessResponseDto {
   @ApiProperty({ example: 'ok', description: 'Trạng thái tiến trình API' })
   status!: string;
 
-  @ApiProperty({ example: 'zomate-api' })
+  @ApiProperty({ example: 'yemata-api' })
   service!: string;
 
   @ApiProperty({ example: 'fastify' })
@@ -118,7 +118,7 @@ export class ReadinessResponseDto {
   @ApiProperty({ enum: ['ready', 'degraded'], example: 'ready' })
   status!: 'ready' | 'degraded';
 
-  @ApiProperty({ example: 'zomate-api' })
+  @ApiProperty({ example: 'yemata-api' })
   service!: string;
 
   @ApiProperty({ example: 'fastify' })

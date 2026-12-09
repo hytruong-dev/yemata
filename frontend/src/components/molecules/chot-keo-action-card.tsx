@@ -15,7 +15,7 @@ export function ChotKeoActionCard({
   onConfirm?: () => void;
 }) {
   return (
-    <Card className="zomate-neon-card relative overflow-hidden rounded-3xl border-0">
+    <Card className="yemata-neon-card relative overflow-hidden rounded-3xl border-0">
       <img
         src={DEMO_MEDIA.venues.rooftopNight}
         alt="Nightlife"
@@ -37,7 +37,7 @@ export function ChotKeoActionCard({
         <PrimaryGradientButton
           type="button"
           onClick={onConfirm}
-          className="zomate-cta mt-1 h-11 w-full rounded-full text-sm font-bold"
+          className="yemata-cta mt-1 h-11 w-full rounded-full text-sm font-bold"
         >
           <CheckCircle2 className="size-4" />
           <span>{confirmed ? "Đã Chốt Kèo ✓" : "Xác nhận đi"}</span>

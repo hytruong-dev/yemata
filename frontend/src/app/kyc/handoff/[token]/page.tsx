@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Camera, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PrimaryGradientButton, ZomateLogo } from "@/components/atoms";
+import { PrimaryGradientButton, YemataLogo } from "@/components/atoms";
 import { ApiError, authApi, authStorage, mediaApi } from "@/lib/api";
 import { useAuth } from "@/providers/auth-provider";
 
@@ -95,8 +95,8 @@ export default function KycHandoffPage() {
   return (
     <div className="min-h-dvh bg-[#050D1E] px-4 py-8 text-[#F8FAFC]">
       <div className="mx-auto flex w-full max-w-md flex-col gap-5">
-        <ZomateLogo size="sm" showIcon />
-        <Card className="zomate-glass rounded-2xl border-0">
+        <YemataLogo size="sm" showIcon />
+        <Card className="yemata-glass rounded-2xl border-0">
           <CardHeader>
             <CardTitle className="text-lg font-extrabold">
               Selfie KYC trên điện thoại
@@ -183,7 +183,7 @@ export default function KycHandoffPage() {
                     publicQuery.isError
                   }
                   onClick={() => void handleComplete()}
-                  className="zomate-cta h-12 w-full rounded-full text-sm font-bold"
+                  className="yemata-cta h-12 w-full rounded-full text-sm font-bold"
                 >
                   <Check className="size-4" />
                   <span>

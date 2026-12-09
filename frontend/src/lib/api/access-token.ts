@@ -38,7 +38,7 @@ export function authUserFromAccessToken(token: string): AuthUser | null {
   const fallbackName =
     claims.email?.split("@")[0] ||
     claims.phone ||
-    "ZoMate Member";
+    "Yemata Member";
 
   return {
     id: claims.sub,

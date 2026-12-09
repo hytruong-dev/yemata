@@ -16,7 +16,7 @@ import {
   GENDERS,
   TIME_SLOTS,
   VIBE_CATEGORIES,
-} from '@zomate/shared';
+} from '@yemata/shared';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { ApiErrorResponseDto, DiscoveryFeedResponseDto } from '../../common/swagger';

@@ -1,6 +1,6 @@
-# ZÔMATE — Core Engineering & Domain Rules
+# YÊMATA — Core Engineering & Domain Rules
 
-These rules are mandatory for every agent and developer working on the **ZÔMATE** codebase (derived from PRD & BA Specification v1.3).
+These rules are mandatory for every agent and developer working on the **YÊMATA** codebase (derived from PRD & BA Specification v1.3).
 
 ## 1. Backend Architecture (NestJS + Fastify High-Performance Stack)
 - **FastifyAdapter Mandatory**: `apps/api` MUST boot with `@nestjs/platform-fastify` (`FastifyAdapter`), never Express.
@@ -19,7 +19,7 @@ These rules are mandatory for every agent and developer working on the **ZÔMATE
 - **Content Filter**: Reject `status_quote` (max 140 chars) or notes containing phone numbers, external URLs, or banned solicitation/booking-bar keywords.
 - **Midpoint Venues**: Always compute midpoint via PostGIS (`ST_Centroid` / average lat-lng), query within `1.5km` using GiST index, filter `is_blacklisted = FALSE` and `rating >= 4.0`.
 - **Trust Score Engine**: Initial score `85/100` (`+15` on KYC → `100`). Good review `+2`, confirmed No-Show `-15`. Score `< 50` → `shadowbanned` for 7 days. `>= 2` independent severe reports (`booking_bar_scam`, `harassment`, `forced_drinking`) → permanent `banned`.
-- **VietQR Bill Split**: Generate dynamic `img.vietqr.io` URLs rounded up to nearest 1,000 VND; ZÔMATE never holds user funds.
+- **VietQR Bill Split**: Generate dynamic `img.vietqr.io` URLs rounded up to nearest 1,000 VND; YÊMATA never holds user funds.
 
 ## 4. DevSecOps & Security Hygiene
 - NEVER hardcode API keys, JWT secrets, or DB passwords in source files.

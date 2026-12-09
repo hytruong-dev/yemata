@@ -163,7 +163,7 @@ export function SafetyReviewView() {
 
   const safetyPanel = (
     <div className="flex flex-col gap-4">
-      <div className="zomate-neon-card flex items-center gap-3.5 rounded-2xl p-4">
+      <div className="yemata-neon-card flex items-center gap-3.5 rounded-2xl p-4">
         <NoDrinkDriveSvg className="size-12" />
         <div className="flex flex-col">
           <span className="text-sm font-bold text-[#F8FAFC]">
@@ -177,7 +177,7 @@ export function SafetyReviewView() {
 
       <RideHomeCard links={rideQuery.data ?? shareMutation.data?.rideHailingLinks} />
 
-      <Card className="zomate-glass rounded-2xl border-0">
+      <Card className="yemata-glass rounded-2xl border-0">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <div className="flex flex-col">
@@ -209,7 +209,7 @@ export function SafetyReviewView() {
               />
               <circle cx="28" cy="115" r="7" fill="#071124" stroke="#38BDF8" strokeWidth="4" />
             </svg>
-            <Badge className="zomate-glass absolute left-3 top-3 rounded-full px-3 py-1 text-xs font-bold text-[#F8FAFC]">
+            <Badge className="yemata-glass absolute left-3 top-3 rounded-full px-3 py-1 text-xs font-bold text-[#F8FAFC]">
               🍸 {venueName} &gt;
             </Badge>
             <div className="absolute left-1/2 top-[58%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#38BDF8] bg-[#0C1A36] p-1.5 text-[#F8FAFC] shadow-[0_0_14px_rgba(56,189,248,0.8)]">
@@ -234,7 +234,7 @@ export function SafetyReviewView() {
                 setCopied(true);
                 setTimeout(() => setCopied(false), 2000);
               }}
-              className="zomate-cta h-8 rounded-xl px-3 text-xs font-bold text-[#F8FAFC]"
+              className="yemata-cta h-8 rounded-xl px-3 text-xs font-bold text-[#F8FAFC]"
             >
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               <span>{copied ? "Đã chép" : "Sao chép"}</span>
@@ -247,7 +247,7 @@ export function SafetyReviewView() {
         type="button"
         disabled={shareMutation.isPending || !latestMatch}
         onClick={() => shareMutation.mutate(true)}
-        className="zomate-cta h-12 w-full rounded-full text-sm font-bold"
+        className="yemata-cta h-12 w-full rounded-full text-sm font-bold"
       >
         <ShieldCheck className="size-4" />
         <span>
@@ -273,7 +273,7 @@ export function SafetyReviewView() {
   );
 
   const reviewPanel = (
-    <Card className="zomate-glass rounded-2xl border-0">
+    <Card className="yemata-glass rounded-2xl border-0">
       <CardHeader className="pb-3">
         <CardTitle className="text-base font-extrabold text-[#F8FAFC]">
           Đánh giá sau kèo
@@ -390,7 +390,7 @@ export function SafetyReviewView() {
           type="button"
           disabled={reviewMutation.isPending || !latestMatch || reviewSubmitted}
           onClick={() => reviewMutation.mutate()}
-          className="zomate-cta h-12 w-full rounded-full text-sm font-bold"
+          className="yemata-cta h-12 w-full rounded-full text-sm font-bold"
         >
           <Send className="size-4" />
           <span>

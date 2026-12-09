@@ -4,7 +4,7 @@ import {
   Injectable,
   PipeTransform,
 } from '@nestjs/common';
-import { ZOMATE_ERROR_CODES } from '@zomate/shared';
+import { YEMATA_ERROR_CODES } from '@yemata/shared';
 import { ZodSchema } from 'zod';
 
 @Injectable()
@@ -22,7 +22,7 @@ export class ZodValidationPipe<T = unknown> implements PipeTransform<unknown, T>
       const summary = errors.map((e) => `${e.path}: ${e.message}`).join('; ');
 
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.VALIDATION_FAILED,
+        code: YEMATA_ERROR_CODES.VALIDATION_FAILED,
         message: `Dữ liệu đầu vào không hợp lệ (${summary})`,
         detail: `Validation failed at ${metadata.type} (${errors.length} issue(s))`,
         errors,

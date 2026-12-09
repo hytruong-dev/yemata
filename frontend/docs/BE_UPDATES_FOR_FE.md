@@ -1,4 +1,4 @@
-# ZÔMATE — Nhật Ký Cập Nhật Backend Cho Frontend
+# YÊMATA — Nhật Ký Cập Nhật Backend Cho Frontend
 
 > **Cập nhật:** 2026-12-07 *(Đã hoàn thành 100% backlog Section E: BE-1 → BE-6 trong `API_UI_GAP.md`)*  
 > **Swagger UI:** `http://localhost:4000/api/docs`  

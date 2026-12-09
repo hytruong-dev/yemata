@@ -1,4 +1,4 @@
-/** API response `code` values — must match backend `@zomate/shared` ZOMATE_ERROR_CODES values. */
+/** API response `code` values — must match backend `@yemata/shared` YEMATA_ERROR_CODES values. */
 export const API_ERROR_CODES = {
   AUTH_TOKEN_MISSING: "AUTH_TOKEN_MISSING",
   AUTH_TOKEN_INVALID: "AUTH_TOKEN_INVALID",

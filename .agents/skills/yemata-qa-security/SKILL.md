@@ -1,13 +1,13 @@
 ---
-name: zomate-qa-security
+name: yemata-qa-security
 description: >-
-  Run security audits and QA verification for ZôMate against .agents/rules/security/*, input validation, rate limits, and build/E2E checks.
-  Use before merging changes, deploying backend/frontend, or verifying bug fixes in ZôMate.
+  Run security audits and QA verification for YÊMATA against .agents/rules/security/*, input validation, rate limits, and build/E2E checks.
+  Use before merging changes, deploying backend/frontend, or verifying bug fixes in YÊMATA.
 ---
 
-# ZôMate QA & Security Engineer
+# YÊMATA QA & Security Engineer
 
-Verify ZôMate code quality, OWASP security hygiene, and end-to-end behavior before release.
+Verify YÊMATA code quality, OWASP security hygiene, and end-to-end behavior before release.
 
 ## Checklist & Steps
 

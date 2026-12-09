@@ -2,9 +2,9 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   calculateAge,
   DiscoveryQueryDto,
-  ZOMATE_CONSTANTS,
-  ZOMATE_ERROR_CODES,
-} from '@zomate/shared';
+  YEMATA_CONSTANTS,
+  YEMATA_ERROR_CODES,
+} from '@yemata/shared';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
 import {
   formatPublicDistance,
@@ -30,7 +30,7 @@ export interface DiscoveryScoreInput {
  * Score = (0.35 * S_distance) + (0.30 * S_vibe) + (0.20 * S_time) + (0.15 * S_trust)
  */
 export function computeDiscoveryScore(input: DiscoveryScoreInput): number {
-  const { distance, vibe, time, trust } = ZOMATE_CONSTANTS.DISCOVERY_WEIGHTS;
+  const { distance, vibe, time, trust } = YEMATA_CONSTANTS.DISCOVERY_WEIGHTS;
   const sDistance = Math.max(
     0,
     Math.min(100, (1 - input.distanceMeters / Math.max(1, input.radiusMeters)) * 100),
@@ -102,7 +102,7 @@ export class DiscoveryService {
     const mySession = await this.liveSessionService.getExactLocationInternal(userId);
     if (!mySession) {
       throw new BadRequestException({
-        code: ZOMATE_ERROR_CODES.LIVE_SESSION_REQUIRED_FOR_DISCOVERY,
+        code: YEMATA_ERROR_CODES.LIVE_SESSION_REQUIRED_FOR_DISCOVERY,
         message: 'Bạn cần bật chế độ "Lên Đèn" trước khi khám phá bạn nhậu quanh đây.',
         detail: 'Call POST /api/sessions/live before requesting discovery feed.',
       });
@@ -110,8 +110,8 @@ export class DiscoveryService {
 
     const maxRadius =
       subscriptionTier === 'plus'
-        ? ZOMATE_CONSTANTS.PLUS_MAX_RADIUS_METERS
-        : ZOMATE_CONSTANTS.FREE_MAX_RADIUS_METERS;
+        ? YEMATA_CONSTANTS.PLUS_MAX_RADIUS_METERS
+        : YEMATA_CONSTANTS.FREE_MAX_RADIUS_METERS;
     const radiusMeters = Math.min(query.radius, maxRadius);
 
     // 1. Hot Path: Redis GEOSEARCH (< 3ms)

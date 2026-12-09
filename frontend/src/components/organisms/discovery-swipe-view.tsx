@@ -12,7 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   KycBadge,
   TrustScoreBadge,
-  ZomateLogo,
+  YemataLogo,
 } from "@/components/atoms";
 import { SwipeActionControls } from "@/components/molecules";
 import { DEMO_MEDIA } from "@/lib/demo-media";
@@ -28,7 +28,7 @@ import {
 import { useLiveSession } from "@/hooks/use-live-session";
 import { GeoRadarPanel } from "./geo-radar-panel";
 
-const MATCH_STORAGE_KEY = "zomate.lastMatch";
+const MATCH_STORAGE_KEY = "yemata.lastMatch";
 
 export function persistMatchResult(payload: {
   matchId: string;
@@ -169,7 +169,7 @@ export function DiscoverySwipeView() {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 lg:px-8">
       <div className="flex items-center justify-between gap-3">
         <div className="lg:hidden">
-          <ZomateLogo size="sm" showIcon />
+          <YemataLogo size="sm" showIcon />
         </div>
         <h1 className="hidden text-2xl font-bold text-[#F8FAFC] lg:block">
           Khám phá
@@ -177,7 +177,7 @@ export function DiscoverySwipeView() {
         <div className="flex items-center gap-2">
           <Badge
             variant="outline"
-            className="zomate-glass rounded-full px-3.5 py-1.5 text-xs font-semibold text-[#F8FAFC]"
+            className="yemata-glass rounded-full px-3.5 py-1.5 text-xs font-semibold text-[#F8FAFC]"
           >
             <MapPin className="size-3.5 text-[#38BDF8]" />
             <span>
@@ -199,7 +199,7 @@ export function DiscoverySwipeView() {
       </div>
 
       {!liveReady || (live.isActive && feedQuery.isLoading) ? (
-        <Card className="zomate-glass mx-auto w-full max-w-sm rounded-2xl border-0">
+        <Card className="yemata-glass mx-auto w-full max-w-sm rounded-2xl border-0">
           <CardContent className="p-6 text-sm text-[#94A3B8]">
             Đang tải feed khám phá...
           </CardContent>
@@ -207,12 +207,12 @@ export function DiscoverySwipeView() {
       ) : null}
 
       {needsLenDen ? (
-        <Card className="zomate-glass mx-auto w-full max-w-sm rounded-2xl border-0">
+        <Card className="yemata-glass mx-auto w-full max-w-sm rounded-2xl border-0">
           <CardContent className="flex flex-col gap-3 p-6 text-sm text-[#CBD5E1]">
             <p>Bạn cần bật Lên Đèn để xuất hiện trên Radar và xem người gần đây.</p>
             <Link
               href="/lenden"
-              className="zomate-cta inline-flex h-10 items-center justify-center rounded-full px-4 text-sm font-bold text-[#F8FAFC]"
+              className="yemata-cta inline-flex h-10 items-center justify-center rounded-full px-4 text-sm font-bold text-[#F8FAFC]"
             >
               Đến Lên Đèn
             </Link>
@@ -224,7 +224,7 @@ export function DiscoverySwipeView() {
       !feedQuery.isLoading &&
       !feedQuery.error &&
       candidates.length === 0 ? (
-        <Card className="zomate-glass mx-auto w-full max-w-sm rounded-2xl border-0">
+        <Card className="yemata-glass mx-auto w-full max-w-sm rounded-2xl border-0">
           <CardContent className="p-6 text-sm text-[#94A3B8]">
             Chưa có ai Lên Đèn gần bạn. Thử mở rộng bán kính hoặc quay lại sau.
           </CardContent>

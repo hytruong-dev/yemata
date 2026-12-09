@@ -1,9 +1,9 @@
-# ZÔMATE — Real-time Location-based Social Drinking & Group Table Platform
+# YÊMATA — Real-time Location-based Social Drinking & Group Table Platform
 
 Dự án được tổ chức tách biệt thành 2 thư mục độc lập:
 
 ```text
-ZoMate/
+Yemata/
 ├── .agents/                  # Agent Skills & Rules dùng chung toàn dự án
 ├── backend/                  # NestJS 11 + Fastify + Supabase (PostgreSQL 16 + PostGIS) + Redis + BullMQ + Socket.io
 └── frontend/                 # (Sắp triển khai) Next.js App Router + Tailwind + shadcn/ui + PWA

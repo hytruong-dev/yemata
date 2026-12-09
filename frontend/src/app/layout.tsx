@@ -12,7 +12,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "ZÔMATE — Kết nối bàn nhậu văn minh",
+  title: "YÊMATA — Kết nối bàn nhậu văn minh",
   description:
     "Nền tảng kết nối bạn nhậu, ghép bàn, chia tiền Campuchia VietQR và An Toàn Về Nhà.",
 };

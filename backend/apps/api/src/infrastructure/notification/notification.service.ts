@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { NotificationEventCode } from '@zomate/shared';
+import { NotificationEventCode } from '@yemata/shared';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
 import { RedisService } from '../redis/redis.service';
 

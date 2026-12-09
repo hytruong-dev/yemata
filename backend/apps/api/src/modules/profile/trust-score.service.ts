@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PositiveBadge, ZOMATE_CONSTANTS } from '@zomate/shared';
+import { PositiveBadge, YEMATA_CONSTANTS } from '@yemata/shared';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
@@ -27,8 +27,8 @@ export class TrustScoreService {
     }
 
     const nextScore = Math.max(
-      ZOMATE_CONSTANTS.MIN_TRUST_SCORE,
-      Math.min(ZOMATE_CONSTANTS.MAX_TRUST_SCORE, current.trust_score + delta),
+      YEMATA_CONSTANTS.MIN_TRUST_SCORE,
+      Math.min(YEMATA_CONSTANTS.MAX_TRUST_SCORE, current.trust_score + delta),
     );
 
     let nextStatus = current.account_status;
@@ -36,11 +36,11 @@ export class TrustScoreService {
 
     if (
       current.account_status !== 'banned' &&
-      nextScore < ZOMATE_CONSTANTS.SHADOWBAN_THRESHOLD
+      nextScore < YEMATA_CONSTANTS.SHADOWBAN_THRESHOLD
     ) {
       nextStatus = 'shadowbanned';
       shadowbanUntil = new Date(
-        Date.now() + ZOMATE_CONSTANTS.SHADOWBAN_DAYS * 24 * 60 * 60 * 1000,
+        Date.now() + YEMATA_CONSTANTS.SHADOWBAN_DAYS * 24 * 60 * 60 * 1000,
       ).toISOString();
     }
 
@@ -87,11 +87,11 @@ export class TrustScoreService {
        FROM reports
        WHERE reported_user_id = $1
          AND reason = ANY($2::text[])`,
-      [userId, [...ZOMATE_CONSTANTS.SEVERE_REPORT_REASONS]],
+      [userId, [...YEMATA_CONSTANTS.SEVERE_REPORT_REASONS]],
     );
 
     const count = Number(res.rows[0]?.distinct_reporters ?? 0);
-    if (count >= ZOMATE_CONSTANTS.SEVERE_REPORT_BAN_COUNT) {
+    if (count >= YEMATA_CONSTANTS.SEVERE_REPORT_BAN_COUNT) {
       await this.db.query(
         `UPDATE users SET account_status = 'banned', trust_score = 0, updated_at = NOW() WHERE id = $1`,
         [userId],

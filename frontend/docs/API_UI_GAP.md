@@ -1,4 +1,4 @@
-# Gap inventory: UI ↔ API (ZÔMATE)
+# Gap inventory: UI ↔ API (YÊMATA)
 
 Cập nhật sau backlog FE wire theo BE 2026-12-07 (Section E Done). Mục tiêu: backlog rõ ràng, không redesign trong PR gắn API.
 

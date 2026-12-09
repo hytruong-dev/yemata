@@ -2,20 +2,20 @@ import { ShieldCheck, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-export function ZomateMascot({ className }: { className?: string }) {
+export function YemataMascot({ className }: { className?: string }) {
   return (
     <div className={cn("relative flex items-center justify-center", className)}>
       <div className="absolute size-24 rounded-full bg-[#38BDF8]/30 blur-xl" />
       <img
         src="/assets/icons/mascot-zomate.png"
-        alt="ZÔMATE Mascot"
+        alt="YÊMATA Mascot"
         className="relative size-28 object-contain drop-shadow-[0_0_24px_rgba(56,189,248,0.65)]"
       />
     </div>
   );
 }
 
-export function ZomateLogo({
+export function YemataLogo({
   size = "md",
   showIcon = false,
   className,
@@ -40,12 +40,12 @@ export function ZomateLogo({
       {showIcon && (
         <img
           src="/assets/icons/logo-z.png"
-          alt="ZÔMATE"
+          alt="YÊMATA"
           className="size-8 rounded-lg object-contain drop-shadow-[0_0_14px_rgba(56,189,248,0.65)]"
         />
       )}
       <span className="bg-gradient-to-r from-[#E0F2FE] via-[#38BDF8] to-[#2563EB] bg-clip-text text-transparent drop-shadow-[0_0_20px_rgba(56,189,248,0.5)]">
-        ZÔMATE
+        YÊMATA
       </span>
     </span>
   );
