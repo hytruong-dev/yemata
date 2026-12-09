@@ -19,18 +19,49 @@ import {
 } from "@/components/atoms";
 import { ApiError, authApi } from "@/lib/api";
 import { env } from "@/lib/env";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
+
+type GoogleCredentialResponse = { credential: string };
+
+type GoogleIdConfig = {
+  client_id: string;
+  callback: (response: GoogleCredentialResponse) => void;
+  auto_select?: boolean;
+  cancel_on_tap_outside?: boolean;
+  use_fedcm_for_prompt?: boolean;
+};
+
+type GoogleButtonOptions = {
+  theme?: "outline" | "filled_blue" | "filled_black";
+  size?: "large" | "medium" | "small";
+  shape?: "rectangular" | "pill" | "circle" | "square";
+  text?: "signin_with" | "signup_with" | "continue_with" | "signin";
+  width?: number | string;
+  locale?: string;
+  logo_alignment?: "left" | "center";
+};
 
 declare global {
   interface Window {
     google?: {
       accounts: {
         id: {
-          initialize: (config: {
-            client_id: string;
-            callback: (response: { credential: string }) => void;
-          }) => void;
-          prompt: () => void;
+          initialize: (config: GoogleIdConfig) => void;
+          renderButton: (
+            parent: HTMLElement,
+            options: GoogleButtonOptions,
+          ) => void;
+          prompt: (
+            momentListener?: (notification: {
+              isNotDisplayed: () => boolean;
+              isSkippedMoment: () => boolean;
+              isDismissedMoment: () => boolean;
+              getNotDisplayedReason: () => string;
+              getSkippedReason: () => string;
+            }) => void,
+          ) => void;
+          cancel: () => void;
         };
       };
     };
@@ -54,12 +85,10 @@ export function PhoneOtpForm({
   const [sending, setSending] = React.useState(false);
   const [verifying, setVerifying] = React.useState(false);
   const [gisReady, setGisReady] = React.useState(false);
-  // Keep SSR + first client paint identical; only reveal "(dev)" after mount.
-  const [hydrated, setHydrated] = React.useState(false);
-
-  React.useEffect(() => {
-    setHydrated(true);
-  }, []);
+  const googleBtnRef = React.useRef<HTMLDivElement>(null);
+  const completeGoogleLoginRef = React.useRef<
+    (idToken: string) => Promise<void>
+  >(async () => undefined);
 
   React.useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -72,21 +101,99 @@ export function PhoneOtpForm({
 
   React.useEffect(() => {
     if (!googleClientId) return;
+
+    const markReady = () => setGisReady(true);
     const existing = document.getElementById("google-gsi");
     if (existing) {
-      setGisReady(true);
+      if (window.google?.accounts?.id) {
+        markReady();
+      } else {
+        existing.addEventListener("load", markReady);
+        return () => existing.removeEventListener("load", markReady);
+      }
       return;
     }
+
     const script = document.createElement("script");
     script.id = "google-gsi";
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
     script.defer = true;
-    script.onload = () => setGisReady(true);
+    script.onload = markReady;
     script.onerror = () =>
       toast.error("Không tải được Google Identity Services");
     document.head.appendChild(script);
   }, [googleClientId]);
+
+  async function completeGoogleLogin(idToken: string) {
+    setVerifying(true);
+    try {
+      const result = await authApi.loginGoogle({ idToken });
+      setSessionFromAuth({
+        user: result.user,
+        requiresAgeVerification: result.requiresAgeVerification,
+      });
+      onSuccess?.({
+        requiresAgeVerification: result.requiresAgeVerification,
+      });
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Đăng nhập Google thất bại.";
+      toast.error(message);
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  completeGoogleLoginRef.current = completeGoogleLogin;
+
+  // Initialize GIS once when the script + client ID are ready.
+  React.useEffect(() => {
+    if (!googleClientId || !gisReady || !window.google?.accounts?.id) return;
+
+    window.google.accounts.id.initialize({
+      client_id: googleClientId,
+      callback: (response) => {
+        void completeGoogleLoginRef.current(response.credential);
+      },
+      auto_select: false,
+      cancel_on_tap_outside: true,
+    });
+  }, [googleClientId, gisReady]);
+
+  // Official Sign-In button (popup) — avoids One Tap cooldown from prompt().
+  React.useEffect(() => {
+    if (
+      !googleClientId ||
+      !gisReady ||
+      !adultConfirmed ||
+      verifying ||
+      !googleBtnRef.current ||
+      !window.google?.accounts?.id
+    ) {
+      return;
+    }
+
+    const parent = googleBtnRef.current;
+    parent.innerHTML = "";
+
+    const width = Math.max(parent.offsetWidth || parent.clientWidth || 320, 240);
+    window.google.accounts.id.renderButton(parent, {
+      theme: "outline",
+      size: "large",
+      shape: "pill",
+      text: "signin_with",
+      width,
+      locale: "vi",
+      logo_alignment: "left",
+    });
+
+    return () => {
+      parent.innerHTML = "";
+    };
+  }, [googleClientId, gisReady, adultConfirmed, verifying]);
 
   async function handleSendOtp() {
     if (!adultConfirmed) {
@@ -138,48 +245,17 @@ export function PhoneOtpForm({
     }
   }
 
-  async function completeGoogleLogin(idToken: string) {
-    setVerifying(true);
-    try {
-      const result = await authApi.loginGoogle({ idToken });
-      setSessionFromAuth({
-        user: result.user,
-        requiresAgeVerification: result.requiresAgeVerification,
-      });
-      onSuccess?.({
-        requiresAgeVerification: result.requiresAgeVerification,
-      });
-    } catch (error) {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : "Đăng nhập Google thất bại.";
-      toast.error(message);
-    } finally {
-      setVerifying(false);
-    }
-  }
-
-  async function handleGoogleLogin() {
+  async function handleDevGoogleLogin() {
     if (!adultConfirmed) {
       toast.error("Bạn cần xác nhận đủ 18 tuổi.");
       return;
     }
-
-    if (googleClientId && gisReady && window.google?.accounts?.id) {
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: (response) => {
-          void completeGoogleLogin(response.credential);
-        },
-      });
-      window.google.accounts.id.prompt();
-      return;
-    }
-
-    // Dev fallback: BE accepts stub idToken when GOOGLE_CLIENT_ID unset
+    // Only when NEXT_PUBLIC_GOOGLE_CLIENT_ID is unset and BE also has no GOOGLE_CLIENT_ID.
     await completeGoogleLogin(`dev-google-${Date.now()}`);
   }
+
+  const showOfficialGoogleButton =
+    Boolean(googleClientId) && adultConfirmed && gisReady && !verifying;
 
   return (
     <Card className="border-0 bg-transparent shadow-none">
@@ -268,25 +344,53 @@ export function PhoneOtpForm({
           <ArrowRight className="size-4" />
         </PrimaryGradientButton>
 
-        <Button
-          type="button"
-          variant="outline"
-          disabled={
-            !adultConfirmed ||
-            verifying ||
-            (hydrated && Boolean(googleClientId) && !gisReady)
-          }
-          onClick={() => void handleGoogleLogin()}
-          className="yemata-glass h-12 w-full rounded-full text-sm font-semibold text-[#F8FAFC] hover:bg-[#13284D]"
-        >
-          <span className="mr-2 font-black text-[#38BDF8]">G</span>
-          <span className="text-[#1E3A6E]">|</span>
-          <span className="ml-2">
-            {hydrated && !googleClientId
-              ? "Đăng nhập Google (dev)"
-              : "Đăng nhập bằng Google"}
-          </span>
-        </Button>
+        {googleClientId ? (
+          <div className="relative min-h-12 w-full">
+            {!showOfficialGoogleButton ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!adultConfirmed || verifying || !gisReady}
+                onClick={() => {
+                  if (!adultConfirmed) {
+                    toast.error("Bạn cần xác nhận đủ 18 tuổi.");
+                  }
+                }}
+                className="yemata-glass h-12 w-full rounded-full text-sm font-semibold text-[#F8FAFC] hover:bg-[#13284D]"
+              >
+                <span className="mr-2 font-black text-[#38BDF8]">G</span>
+                <span className="text-[#1E3A6E]">|</span>
+                <span className="ml-2">
+                  {!gisReady
+                    ? "Đang tải Google..."
+                    : verifying
+                      ? "Đang đăng nhập..."
+                      : "Đăng nhập bằng Google"}
+                </span>
+              </Button>
+            ) : null}
+            <div
+              ref={googleBtnRef}
+              className={cn(
+                "flex h-12 w-full items-center justify-center overflow-hidden rounded-full [&_iframe]:!w-full",
+                !showOfficialGoogleButton && "pointer-events-none absolute inset-0 opacity-0",
+              )}
+              aria-hidden={!showOfficialGoogleButton}
+            />
+          </div>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!adultConfirmed || verifying}
+            onClick={() => void handleDevGoogleLogin()}
+            className="yemata-glass h-12 w-full rounded-full text-sm font-semibold text-[#F8FAFC] hover:bg-[#13284D]"
+          >
+            <span className="mr-2 font-black text-[#38BDF8]">G</span>
+            <span className="text-[#1E3A6E]">|</span>
+            <span className="ml-2">Đăng nhập Google (dev)</span>
+          </Button>
+        )}
       </CardContent>
     </Card>
   );
