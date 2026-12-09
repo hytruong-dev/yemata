@@ -18,11 +18,12 @@ export const REDIS_KEYS = {
   superInviteQuota: (userId: string, bucket: string) =>
     `zomate:rl:super:${userId}:${bucket}`,
 
-  // OTP & KYC Handoff storage
+  // OTP & KYC Handoff / Face Liveness storage
   otpCode: (phone: string) => `zomate:auth:otp:${phone}`,
   underageBlockedSession: (identifier: string) => `zomate:auth:underage:${identifier}`,
   bannedUserFlag: (userId: string) => `zomate:auth:banned:${userId}`,
   kycHandoff: (token: string) => `zomate:auth:kyc_handoff:${token}`,
+  kycLivenessSession: (sessionId: string) => `zomate:auth:kyc_liveness:${sessionId}`,
 
   // Distributed Lock for Group Table seat approval (prevent race condition on last slot)
   groupTableLock: (tableId: string) => `zomate:lock:table:${tableId}`,

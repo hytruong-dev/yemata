@@ -112,6 +112,19 @@ export class AuthTokensResponseDto {
   })
   requiresAgeVerification!: boolean;
 
+  @ApiProperty({
+    example: true,
+    description:
+      'true nếu user chưa quét khuôn mặt xác thực người thật (Hard Gate) -> Frontend bắt buộc hoàn tất bước quét mặt trên /kyc',
+  })
+  requiresFaceKyc!: boolean;
+
+  @ApiProperty({
+    example: true,
+    description: 'true nếu cần hoàn tất 18+ hoặc quét khuôn mặt KYC trước khi vào app',
+  })
+  requiresOnboarding!: boolean;
+
   @ApiProperty({ type: AuthUserSummaryDto })
   user!: AuthUserSummaryDto;
 
@@ -146,8 +159,138 @@ export class VerifyAgeKycResponseDto {
   @ApiProperty({ example: true })
   kycVerified!: boolean;
 
+  @ApiProperty({ example: false })
+  requiresAgeVerification!: boolean;
+
+  @ApiProperty({ example: false })
+  requiresFaceKyc!: boolean;
+
+  @ApiProperty({ example: false })
+  requiresOnboarding!: boolean;
+
   @ApiProperty({ example: 15, description: 'Điểm Trust Score cộng thêm sau khi KYC Selfie' })
   trustScoreBonusApplied!: number;
+}
+
+export class KycLivenessStepDto {
+  @ApiProperty({
+    example: 'turn_left_right',
+    description: 'Mã bước thử thách (turn_left_right | blink_twice | smile_natural | thumbs_up | hold_glass | peace_sign | wave_hand)',
+  })
+  code!: string;
+
+  @ApiProperty({ example: 1 })
+  order!: number;
+
+  @ApiProperty({ example: 'Đưa khuôn mặt vào khung oval, quay nhẹ sang trái rồi sang phải' })
+  instruction!: string;
+}
+
+export class KycLivenessSessionResponseDto {
+  @ApiProperty({ example: '9xK2pQ7...24-bytes-base64url' })
+  sessionId!: string;
+
+  @ApiProperty({ type: [KycLivenessStepDto] })
+  steps!: KycLivenessStepDto[];
+
+  @ApiProperty({ enum: ['thumbs_up', 'hold_glass', 'peace_sign', 'wave_hand'], example: 'thumbs_up' })
+  gesture!: string;
+
+  @ApiProperty({ example: 'Giơ ngón cái 👍 rõ khuôn mặt trước camera' })
+  instruction!: string;
+
+  @ApiProperty({ example: 3, description: 'Số khung hình chuyển động tối thiểu cần thu từ live camera' })
+  minFrames!: number;
+
+  @ApiProperty({ example: 0.15, description: 'Ngưỡng điểm chuyển động tối thiểu (0.15 - 1.0) chống ảnh tĩnh' })
+  minMotionScore!: number;
+
+  @ApiProperty({ example: 300 })
+  expiresInSeconds!: number;
+
+  @ApiProperty({ example: '2026-12-09T10:05:00.000Z' })
+  expiresAt!: string;
+
+  @ApiProperty({ example: 15 })
+  trustBonus!: number;
+}
+
+export class KycLivenessVerifySwaggerDto {
+  @ApiProperty({ example: '9xK2pQ7...24-bytes-base64url', description: 'sessionId nhận từ POST /api/auth/kyc-liveness/session' })
+  sessionId!: string;
+
+  @ApiProperty({
+    example: 'http://localhost:4000/uploads/kyc/550e8400-e29b-41d4-a716-446655440000.jpg',
+    format: 'uri',
+    description: 'URL ảnh chụp từ live Camera sau khi upload lên POST /api/media/upload?purpose=kyc',
+  })
+  selfieUrl!: string;
+
+  @ApiProperty({
+    type: [String],
+    example: ['turn_left_right', 'thumbs_up'],
+    description: 'Danh sách mã các bước thử thách đã vượt qua (phải khớp đủ với steps của phiên)',
+  })
+  completedSteps!: string[];
+
+  @ApiProperty({ example: true, description: 'Bắt buộc true — chụp trực tiếp từ Camera stream' })
+  capturedViaCamera!: boolean;
+
+  @ApiProperty({ example: true, description: 'Bắt buộc true — đã phát hiện khuôn mặt trong khung oval' })
+  faceDetected!: boolean;
+
+  @ApiProperty({ example: 12, minimum: 3, description: 'Số khung hình đã phân tích từ live camera' })
+  livenessFramesCount!: number;
+
+  @ApiProperty({ example: 0.42, minimum: 0.15, maximum: 1, description: 'Điểm chuyển động khuôn mặt (0.15 - 1.0)' })
+  motionScore!: number;
+
+  @ApiPropertyOptional({ default: true, example: true })
+  kycConsent?: boolean;
+
+  @ApiPropertyOptional({ default: true, example: true })
+  gpsConsent?: boolean;
+
+  @ApiPropertyOptional({
+    example: '1997-05-15',
+    description: 'Tùy chọn gửi kèm ngày sinh 18+ để hoàn tất cả 18+ và Face KYC trong 1 lần gọi',
+  })
+  birthDate?: string;
+
+  @ApiPropertyOptional({ example: 'Minh Tuấn' })
+  displayName?: string;
+
+  @ApiPropertyOptional({ enum: GENDERS, example: 'male' })
+  gender?: string;
+}
+
+export class KycLivenessVerifyResponseDto {
+  @ApiProperty({ example: true })
+  livenessPassed!: boolean;
+
+  @ApiProperty({ example: true })
+  kycVerified!: boolean;
+
+  @ApiProperty({ example: false })
+  requiresAgeVerification!: boolean;
+
+  @ApiProperty({ example: false })
+  requiresFaceKyc!: boolean;
+
+  @ApiProperty({ example: false })
+  requiresOnboarding!: boolean;
+
+  @ApiProperty({ example: 15 })
+  trustScoreBonusApplied!: number;
+
+  @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' })
+  accessToken!: string;
+
+  @ApiProperty({ example: 'v8xK2p...base64url-refresh-token' })
+  refreshToken!: string;
+
+  @ApiProperty({ type: AuthUserSummaryDto })
+  user!: AuthUserSummaryDto;
 }
 
 export class KycChallengeResponseDto {
@@ -180,11 +323,37 @@ export class KycHandoffCreateResponseDto {
   @ApiProperty({ example: 'Giơ ngón cái 👍 rõ khuôn mặt trước camera' })
   instruction!: string;
 
+  @ApiPropertyOptional({ type: [KycLivenessStepDto] })
+  livenessSteps?: KycLivenessStepDto[];
+
+  @ApiPropertyOptional({ example: 3 })
+  minFrames?: number;
+
+  @ApiPropertyOptional({ example: 0.15 })
+  minMotionScore?: number;
+
   @ApiProperty({ example: 600 })
   expiresInSeconds!: number;
 
   @ApiProperty({ example: '2026-12-04T10:15:00.000Z' })
   expiresAt!: string;
+}
+
+export class CompleteKycHandoffLivenessDto {
+  @ApiProperty({ type: [String], example: ['turn_left_right', 'thumbs_up'] })
+  completedSteps!: string[];
+
+  @ApiProperty({ example: true })
+  capturedViaCamera!: boolean;
+
+  @ApiProperty({ example: true })
+  faceDetected!: boolean;
+
+  @ApiProperty({ example: 10 })
+  livenessFramesCount!: number;
+
+  @ApiProperty({ example: 0.38 })
+  motionScore!: number;
 }
 
 export class CompleteKycHandoffSwaggerDto {
@@ -213,6 +382,12 @@ export class CompleteKycHandoffSwaggerDto {
       'URL ảnh Selfie KYC nhận từ POST /api/media/kyc-handoff/:token/upload (Mobile chưa login) hoặc POST /api/media/upload?purpose=kyc',
   })
   kycSelfieUrl!: string;
+
+  @ApiPropertyOptional({
+    type: CompleteKycHandoffLivenessDto,
+    description: 'Thông số xác thực người thật (Face Liveness) từ Camera Mobile',
+  })
+  liveness?: CompleteKycHandoffLivenessDto;
 }
 
 export class KycHandoffPublicInfoResponseDto {
@@ -227,6 +402,15 @@ export class KycHandoffPublicInfoResponseDto {
 
   @ApiProperty({ example: 'Giơ ngón cái 👍 rõ khuôn mặt trước camera' })
   instruction!: string;
+
+  @ApiPropertyOptional({ type: [KycLivenessStepDto] })
+  livenessSteps?: KycLivenessStepDto[];
+
+  @ApiPropertyOptional({ example: 3 })
+  minFrames?: number;
+
+  @ApiPropertyOptional({ example: 0.15 })
+  minMotionScore?: number;
 
   @ApiProperty({ example: '2026-12-04T10:15:00.000Z' })
   expiresAt!: string;

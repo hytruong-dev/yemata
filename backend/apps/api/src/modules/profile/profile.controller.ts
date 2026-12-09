@@ -13,6 +13,7 @@ import {
 } from '@nestjs/swagger';
 import { UpdateProfileDto, UpdateProfileSchema } from '@yemata/shared';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { SkipAgeCheck } from '../../common/decorators/public.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   ApiErrorResponseDto,
@@ -52,6 +53,7 @@ export class ProfileController {
     return this.profileService.updateMyProfile(user.sub, dto);
   }
 
+  @SkipAgeCheck()
   @Delete('me')
   @ApiOperation({
     summary: 'Xóa tài khoản & toàn bộ dữ liệu vĩnh viễn (Nghị định 13/2023/NĐ-CP)',

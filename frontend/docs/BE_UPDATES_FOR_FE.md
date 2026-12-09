@@ -1,9 +1,9 @@
 # YÊMATA — Nhật Ký Cập Nhật Backend Cho Frontend
 
-> **Cập nhật:** 2026-12-07 *(Đã hoàn thành 100% backlog Section E: BE-1 → BE-6 trong `API_UI_GAP.md`)*  
+> **Cập nhật:** 2026-12-09 *(Đã bổ sung **Face Liveness KYC Hard Gate**: `POST /api/auth/kyc-liveness/session` & `POST /api/auth/kyc-liveness/verify`)*  
 > **Swagger UI:** `http://localhost:4000/api/docs`  
-> **OpenAPI 3.0 JSON:** `http://localhost:4000/api/docs-json` (**38 paths**, **71 schemas**)  
-> **Kiểm thử xác minh:** Unit Tests & Full E2E Suite (`backend/apps/api/test/api-e2e.ts`) — **Passed 100%**.
+> **OpenAPI 3.0 JSON:** `http://localhost:4000/api/docs-json` (**40 paths**, **76 schemas**)  
+> **Kiểm thử xác minh:** `12/12` Unit Tests & `34/34` E2E Test Cases (`backend/apps/api/test/api-e2e.ts`) — **Passed 100%**.
 
 Tài liệu này tổng hợp toàn bộ các điểm **đồng bộ Contract FE ↔ BE** và **API mới bổ sung** theo backlog trong [API_UI_GAP.md](./API_UI_GAP.md) để đội Frontend sử dụng trực tiếp (không cần work-around ở client).
 
@@ -160,5 +160,96 @@ Toàn bộ 6 hạng mục Frontend gửi trong mục **E** của [API_UI_GAP.md]
 | **BE-4** | P1 | **Done** | Bổ sung adapter **Supabase Storage** thật trong `MediaService` (`MEDIA_STORAGE_DRIVER=auto\|local\|supabase`, `SUPABASE_STORAGE_BUCKET=zomate-media`, tự tạo public bucket nếu chưa có, kèm `storageProvider: "local" \| "supabase"` trong response). Tự động dùng Supabase Storage khi `NODE_ENV=production` có credentials, giữ `./uploads/` ở local dev. | Không cần sửa FE — tiếp tục hiển thị `url` trả về. |
 | **BE-5** | P1 | **Done** | Bổ sung `setHeaders` tường minh cho `@fastify/static` tại `/uploads/`: `Cross-Origin-Resource-Policy: cross-origin` & `Cache-Control: public, max-age=31536000, immutable` song song CORS `CORS_ORIGIN`. Đã thêm assertion kiểm tra header thực tế trong E2E. | Không cần proxy qua Next.js; `<img src="http://localhost:4000/uploads/...">` load trực tiếp từ `:3000`. |
 | **BE-6** | P2 | **Done** | Bổ sung đầy đủ các field phẳng vào `GET /api/safety/share-link/:token` & Swagger `PublicSafetyShareResponseDto`: `companionName`, `companionAvatarUrl`, `companionKycVerified`, `companionTrustScore`, `checkedIn: boolean`, `checkInAt`, `status: "active" \| "checked_in"` (giữ nguyên toàn bộ field cũ `ownerName`, `venueName`, `venueAddress`, `scheduledTime`, `companion`, `checkedInAt`, `expiresAt`, `legalWarning`). | Trang `/s/[token]` tự hiển thị đủ tên/avatar bạn nhậu, tích xanh KYC, Trust Score và trạng thái đã check-in an toàn. |
+
+---
+
+## 6. Quét Khuôn Mặt Xác Thực Người Thật — Face Liveness KYC (Hard Gate — 2026-12-09)
+
+> **Quy tắc sản phẩm (Hard Gate):** Tài khoản mới bắt buộc phải hoàn tất **cả Xác nhận 18+ VÀ Quét khuôn mặt xác thực người thật (Face Liveness KYC)** trước khi được vào các màn hình bên trong (`/lenden`, `/discover`, `/radar`, `/tables`, `/chat`, `/profile/me`).
+
+### A. Thay đổi Auth & Guard trên Backend
+1. **`POST /api/auth/otp/verify`** & **`POST /api/auth/google`** trả thêm 2 cờ ở root:
+   - `requiresFaceKyc: boolean` (`true` nếu `isKycVerified === false`)
+   - `requiresOnboarding: boolean` (`requiresAgeVerification || requiresFaceKyc`)
+2. **Global Guard (`Adult18Guard`) — Hard Gate:**
+   - Mọi API bảo vệ bên trong app giờ kiểm tra **cả 2 điều kiện**:
+     - Chưa xác nhận 18+ → `403` với `code: "AGE_VERIFICATION_REQUIRED"`
+     - Chưa quét khuôn mặt KYC → `403` với `code: "AUTH_KYC_REQUIRED"`
+   - `DELETE /api/profile/me` đã gắn `@SkipAgeCheck()` để tuân thủ Nghị định 13/2023/NĐ-CP (cho phép xóa tài khoản bất cứ lúc nào).
+3. **`POST /api/auth/verify-age-kyc` — Chặn bỏ qua KYC:**
+   - Nếu user chưa có `isKycVerified = true` mà không gửi kèm `kycSelfieUrl` + `kycConsent = true` → trả **`403 AUTH_KYC_REQUIRED`**.
+
+### B. 2 Endpoint Mới cho Luồng Quét Khuôn Mặt (Face Liveness)
+
+#### 1. Khởi tạo phiên quét khuôn mặt — `POST /api/auth/kyc-liveness/session`
+- **Auth:** Bearer JWT / Cookie (`@SkipAgeCheck()`, gọi được ngay trên `/kyc`).
+- **Response (`201`):**
+  ```json
+  {
+    "sessionId": "9xK2pQ7...24-bytes-base64url",
+    "steps": [
+      {
+        "code": "turn_left_right",
+        "order": 1,
+        "instruction": "Đưa khuôn mặt vào khung oval, quay nhẹ sang trái rồi sang phải"
+      },
+      {
+        "code": "thumbs_up",
+        "order": 2,
+        "instruction": "Giơ ngón cái 👍 rõ khuôn mặt trước camera"
+      }
+    ],
+    "gesture": "thumbs_up",
+    "instruction": "Giơ ngón cái 👍 rõ khuôn mặt trước camera",
+    "minFrames": 3,
+    "minMotionScore": 0.15,
+    "expiresInSeconds": 300,
+    "expiresAt": "2026-12-09T10:05:00.000Z",
+    "trustBonus": 15
+  }
+  ```
+- **Lưu ý bảo mật:** Mỗi `sessionId` chỉ dùng **1 lần duy nhất** (TTL 5 phút trong Redis) và gắn chặt với `userId`.
+
+#### 2. Xác thực kết quả quét khuôn mặt — `POST /api/auth/kyc-liveness/verify`
+- **Auth:** Bearer JWT / Cookie (`@SkipAgeCheck()`).
+- **Body (`application/json`):**
+  ```json
+  {
+    "sessionId": "9xK2pQ7...24-bytes-base64url",
+    "selfieUrl": "http://localhost:4000/uploads/kyc/550e8400-....jpg",
+    "completedSteps": ["turn_left_right", "thumbs_up"],
+    "capturedViaCamera": true,
+    "faceDetected": true,
+    "livenessFramesCount": 12,
+    "motionScore": 0.42,
+    "kycConsent": true,
+    "gpsConsent": true,
+    "birthDate": "1997-05-15",
+    "displayName": "Minh Tuấn",
+    "gender": "male"
+  }
+  ```
+  - `birthDate`, `displayName`, `gender` là **tùy chọn**: có thể gửi luôn để hoàn tất cả 18+ & Face KYC trong 1 request, hoặc chỉ quét mặt trước rồi nhập ngày sinh sau.
+  - **Chống ảnh giả / ảnh thư viện:** BE từ chối (`400`) nếu `capturedViaCamera !== true`, `faceDetected !== true`, `livenessFramesCount < 3`, `motionScore < 0.15`, thiếu bất kỳ mã bước nào trong `steps`, hoặc tái sử dụng `sessionId`.
+- **Response (`201`):**
+  ```json
+  {
+    "livenessPassed": true,
+    "kycVerified": true,
+    "requiresAgeVerification": false,
+    "requiresFaceKyc": false,
+    "requiresOnboarding": false,
+    "trustScoreBonusApplied": 15,
+    "accessToken": "eyJhbGciOi...",
+    "refreshToken": "v8xK2p...",
+    "user": { "id": "...", "isKycVerified": true, "isAdultVerified": true, "trustScore": 100 }
+  }
+  ```
+
+### C. Nâng Cấp QR Handoff Mobile (Hỗ Trợ Face Liveness)
+- `POST /api/auth/kyc-handoff` và `GET /api/auth/kyc-handoff/:token/public` giờ trả thêm **`livenessSteps`**, **`minFrames`**, **`minMotionScore`**.
+- `POST /api/auth/kyc-handoff/:token/complete` nhận thêm object tùy chọn **`liveness`** (`{ completedSteps, capturedViaCamera, faceDetected, livenessFramesCount, motionScore }`) — khi FE gửi kèm sẽ được BE kiểm tra chặt y như endpoint `kyc-liveness/verify`.
+- Chi tiết hướng dẫn gắn UI Camera Oval + Liveness Detection xem tại [FE_FIX_REQUESTS.md](./FE_FIX_REQUESTS.md) Mục 5.
+
 
 

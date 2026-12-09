@@ -57,6 +57,15 @@ export class Adult18Guard implements CanActivate {
       });
     }
 
+    if (!user.isKycVerified) {
+      throw new ForbiddenException({
+        code: YEMATA_ERROR_CODES.AUTH_KYC_REQUIRED,
+        message: 'Bạn cần hoàn tất quét khuôn mặt xác thực người thật (KYC) trước khi vào YÊMATA.',
+        detail:
+          'Caller must complete Face Liveness KYC via POST /api/auth/kyc-liveness/verify (or QR handoff) first.',
+      });
+    }
+
     return true;
   }
 }
