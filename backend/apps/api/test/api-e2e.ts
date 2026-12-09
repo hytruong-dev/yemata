@@ -255,7 +255,119 @@ async function main() {
       assert.equal(r.status, 400);
     });
 
-    await test('Create verified users A (KYC=100), B (KYC=100), C (No KYC=85), D (KYC=100)', async () => {
+    await test('Face Liveness KYC Hard Gate: blocks skip without selfie, rejects static/spoof liveness, passes valid 2-step camera liveness', async () => {
+      // Fresh user C verifies OTP -> Hard Gate blocks verify-age-kyc without selfie (403 AUTH_KYC_REQUIRED)
+      const otpC = await req('POST', '/auth/otp/request', { body: { phone: '0909990003' } });
+      assert.equal(otpC.status, 201);
+      const verC = await req('POST', '/auth/otp/verify', {
+        body: { phone: '0909990003', code: otpC.data.devOtp },
+      });
+      assert.equal(verC.status, 201);
+      assert.equal(verC.data.requiresFaceKyc, true);
+      assert.equal(verC.data.requiresOnboarding, true);
+      createdUserIds.push(verC.data.user.id);
+
+      const skipKyc = await req('POST', '/auth/verify-age-kyc', {
+        token: verC.data.accessToken,
+        body: {
+          birthDate: '1997-10-10',
+          displayName: 'Hoang Nam Test',
+          gender: 'male',
+          gpsConsent: true,
+          kycConsent: true,
+        },
+      });
+      assert.equal(skipKyc.status, 403);
+      assert.equal(skipKyc.data.code, 'AUTH_KYC_REQUIRED');
+
+      // Start Face Liveness session -> returns 2 randomized steps
+      const livSession = await req('POST', '/auth/kyc-liveness/session', {
+        token: verC.data.accessToken,
+      });
+      assert.equal(livSession.status, 201);
+      assert.ok(livSession.data.sessionId);
+      assert.equal(livSession.data.steps.length, 2);
+
+      // Spoof attempt #1: gallery upload (capturedViaCamera=false) -> 400
+      const spoofGallery = await req('POST', '/auth/kyc-liveness/verify', {
+        token: verC.data.accessToken,
+        body: {
+          sessionId: livSession.data.sessionId,
+          selfieUrl: 'https://cdn.example.com/selfie-c.jpg',
+          completedSteps: livSession.data.steps.map((s: any) => s.code),
+          capturedViaCamera: false,
+          faceDetected: true,
+          livenessFramesCount: 10,
+          motionScore: 0.4,
+        },
+      });
+      assert.equal(spoofGallery.status, 400);
+
+      // Spoof attempt #2: missing one of the server-issued steps -> 400 KYC_LIVENESS_FAILED
+      const spoofSteps = await req('POST', '/auth/kyc-liveness/verify', {
+        token: verC.data.accessToken,
+        body: {
+          sessionId: livSession.data.sessionId,
+          selfieUrl: 'https://cdn.example.com/selfie-c.jpg',
+          completedSteps: [livSession.data.steps[0].code, 'wrong_step_code'],
+          capturedViaCamera: true,
+          faceDetected: true,
+          livenessFramesCount: 10,
+          motionScore: 0.4,
+        },
+      });
+      assert.equal(spoofSteps.status, 400);
+      assert.equal(spoofSteps.data.code, 'KYC_LIVENESS_FAILED');
+
+      // Valid live camera Face Liveness + 18+ birthDate -> 201 & unlocks app!
+      const livOk = await req('POST', '/auth/kyc-liveness/verify', {
+        token: verC.data.accessToken,
+        body: {
+          sessionId: livSession.data.sessionId,
+          selfieUrl: 'https://cdn.example.com/selfie-c.jpg',
+          completedSteps: livSession.data.steps.map((s: any) => s.code),
+          capturedViaCamera: true,
+          faceDetected: true,
+          livenessFramesCount: 10,
+          motionScore: 0.42,
+          kycConsent: true,
+          gpsConsent: true,
+          birthDate: '1997-10-10',
+          displayName: 'Hoang Nam Test',
+          gender: 'male',
+        },
+      });
+      assert.equal(livOk.status, 201, `Liveness verify failed: ${JSON.stringify(livOk.data)}`);
+      assert.equal(livOk.data.livenessPassed, true);
+      assert.equal(livOk.data.kycVerified, true);
+      assert.equal(livOk.data.requiresFaceKyc, false);
+      assert.equal(livOk.data.requiresOnboarding, false);
+      assert.equal(livOk.data.user.trustScore, 100);
+
+      // Replay same sessionId -> 400 KYC_LIVENESS_SESSION_EXPIRED
+      const replay = await req('POST', '/auth/kyc-liveness/verify', {
+        token: livOk.data.accessToken,
+        body: {
+          sessionId: livSession.data.sessionId,
+          selfieUrl: 'https://cdn.example.com/selfie-c.jpg',
+          completedSteps: livSession.data.steps.map((s: any) => s.code),
+          capturedViaCamera: true,
+          faceDetected: true,
+          livenessFramesCount: 10,
+          motionScore: 0.42,
+        },
+      });
+      assert.equal(replay.status, 400);
+      assert.equal(replay.data.code, 'KYC_LIVENESS_SESSION_EXPIRED');
+
+      userC = {
+        userId: livOk.data.user.id,
+        accessToken: livOk.data.accessToken,
+        refreshToken: livOk.data.refreshToken,
+      };
+    });
+
+    await test('Create verified users A, B, D (all Face KYC=100 under Hard Gate)', async () => {
       userA = await createVerifiedUser({
         phone: '0909990001',
         displayName: 'Minh Khoa Test',
@@ -270,12 +382,6 @@ async function main() {
         gender: 'female',
         kycSelfieUrl: 'https://cdn.example.com/selfie-b.jpg',
       });
-      userC = await createVerifiedUser({
-        phone: '0909990003',
-        displayName: 'Hoang Nam Test',
-        birthDate: '1997-10-10',
-        gender: 'male',
-      });
       userD = await createVerifiedUser({
         phone: '0909990004',
         displayName: 'Thu Ha Test',
@@ -283,7 +389,7 @@ async function main() {
         gender: 'female',
         kycSelfieUrl: 'https://cdn.example.com/selfie-d.jpg',
       });
-      createdUserIds.push(userB.userId, userC.userId, userD.userId);
+      createdUserIds.push(userB.userId, userD.userId);
     });
 
     await test('POST /auth/refresh rotates refresh token and revokes old one (401 on reuse)', async () => {
@@ -406,6 +512,7 @@ async function main() {
       assert.equal(pubInfo.status, 200);
       assert.equal(pubInfo.data.status, 'pending');
       assert.ok(pubInfo.data.gesture);
+      assert.ok(Array.isArray(pubInfo.data.livenessSteps) && pubInfo.data.livenessSteps.length === 2);
       assert.equal(pubInfo.data.accessToken, undefined, 'Public handoff info must never leak JWT');
 
       // Cold-start mobile uploads selfie WITHOUT JWT using scoped handoff endpoint
@@ -436,6 +543,13 @@ async function main() {
             gpsConsent: true,
             kycConsent: true,
             kycSelfieUrl: handoffUpJson.url,
+            liveness: {
+              completedSteps: pubInfo.data.livenessSteps.map((s: any) => s.code),
+              capturedViaCamera: true,
+              faceDetected: true,
+              livenessFramesCount: 8,
+              motionScore: 0.36,
+            },
           },
         },
       );
@@ -780,11 +894,11 @@ async function main() {
         token: userA.accessToken,
       });
       assert.equal(feed.status, 200);
-      assert.ok(feed.data.cards.length >= 2, 'Expected B and D in KYC-only feed');
+      assert.ok(feed.data.cards.length >= 3, 'Expected B, C, and D in KYC-only feed under Hard Gate');
       assert.ok(Array.isArray(feed.data.candidates) && feed.data.candidates.length === feed.data.cards.length);
       assert.ok(Array.isArray(feed.data.nearbyGroupTables) && feed.data.nearbyGroupTables.length >= 1);
       assert.ok(feed.data.myRadarCenter?.lat && feed.data.myRadarCenter?.lng);
-      assert.ok(!feed.data.cards.some((c: any) => c.userId === userC.userId), 'Non-KYC userC should be filtered');
+      assert.ok(feed.data.cards.every((c: any) => c.isKycVerified === true), 'All kycOnly cards must be verified');
       assert.ok(!feed.data.cards.some((c: any) => c.userId === userA.userId), 'Self must be excluded');
 
       // Ensure User B's exact coordinates are NOT returned

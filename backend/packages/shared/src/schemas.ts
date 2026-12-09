@@ -221,6 +221,39 @@ export const CreateReviewSchema = z.object({
 });
 export type CreateReviewDto = z.infer<typeof CreateReviewSchema>;
 
+export const VerifyKycLivenessSchema = z.object({
+  sessionId: z.string().trim().min(16).max(128),
+  selfieUrl: z.string().url('URL ảnh quét khuôn mặt không hợp lệ'),
+  completedSteps: z
+    .array(z.string().trim().min(2).max(50))
+    .min(2, 'Cần hoàn tất đủ các bước quét khuôn mặt theo hướng dẫn')
+    .max(6),
+  capturedViaCamera: z.boolean().refine((v) => v === true, {
+    message: 'Bắt buộc quét trực tiếp từ Camera (không chấp nhận ảnh tĩnh từ thư viện).',
+  }),
+  faceDetected: z.boolean().refine((v) => v === true, {
+    message: 'Không phát hiện khuôn mặt rõ ràng trong khung hình.',
+  }),
+  livenessFramesCount: z.coerce
+    .number()
+    .int()
+    .min(3, 'Cần tối thiểu 3 khung hình chuyển động liên tiếp từ Camera.')
+    .max(300),
+  motionScore: z.coerce
+    .number()
+    .min(0.15, 'Chuyển động khuôn mặt chưa đạt ngưỡng xác thực người thật.')
+    .max(1),
+  kycConsent: z.boolean().default(true),
+  gpsConsent: z.boolean().default(true),
+  birthDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày sinh phải có định dạng YYYY-MM-DD')
+    .optional(),
+  displayName: z.string().trim().min(2).max(80).optional(),
+  gender: z.enum(GENDERS).optional(),
+});
+export type VerifyKycLivenessDto = z.infer<typeof VerifyKycLivenessSchema>;
+
 export const CompleteKycHandoffSchema = z.object({
   birthDate: z
     .string()
@@ -231,6 +264,15 @@ export const CompleteKycHandoffSchema = z.object({
   gpsConsent: z.boolean().default(true),
   kycConsent: z.boolean().default(true),
   kycSelfieUrl: z.string().url('URL ảnh Selfie KYC không hợp lệ'),
+  liveness: z
+    .object({
+      completedSteps: z.array(z.string().trim().min(2).max(50)).min(2).max(6),
+      capturedViaCamera: z.boolean(),
+      faceDetected: z.boolean(),
+      livenessFramesCount: z.coerce.number().int().min(1).max(300),
+      motionScore: z.coerce.number().min(0).max(1),
+    })
+    .optional(),
 });
 export type CompleteKycHandoffDto = z.infer<typeof CompleteKycHandoffSchema>;
 

@@ -16,6 +16,7 @@ import {
   OtpRequestDto,
   OtpVerifyDto,
   VerifyAgeKycDto,
+  VerifyKycLivenessDto,
   YEMATA_CONSTANTS,
   YEMATA_ERROR_CODES,
 } from '@yemata/shared';
@@ -110,10 +111,14 @@ export class AuthService {
     }
 
     const tokens = await this.issueTokenPair(user);
+    const requiresAgeVerification = !this.hasVerifiedAdultBirthDate(user.birth_date);
+    const requiresFaceKyc = !user.is_kyc_verified;
     return {
       ...tokens,
       isNewUser,
-      requiresAgeVerification: !this.hasVerifiedAdultBirthDate(user.birth_date),
+      requiresAgeVerification,
+      requiresFaceKyc,
+      requiresOnboarding: requiresAgeVerification || requiresFaceKyc,
       user: this.sanitizeUser(user),
       legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18,
     };
@@ -151,10 +156,14 @@ export class AuthService {
     }
 
     const tokens = await this.issueTokenPair(user);
+    const requiresAgeVerification = !this.hasVerifiedAdultBirthDate(user.birth_date);
+    const requiresFaceKyc = !user.is_kyc_verified;
     return {
       ...tokens,
       isNewUser,
-      requiresAgeVerification: !this.hasVerifiedAdultBirthDate(user.birth_date),
+      requiresAgeVerification,
+      requiresFaceKyc,
+      requiresOnboarding: requiresAgeVerification || requiresFaceKyc,
       user: this.sanitizeUser(user),
       legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18,
     };
@@ -201,6 +210,15 @@ export class AuthService {
     }
 
     const willVerifyKyc = Boolean(dto.kycSelfieUrl && dto.kycConsent);
+    if (!existing.is_kyc_verified && !willVerifyKyc) {
+      throw new ForbiddenException({
+        code: YEMATA_ERROR_CODES.AUTH_KYC_REQUIRED,
+        message:
+          'Bạn cần hoàn tất bước quét khuôn mặt xác thực người thật (KYC) trước khi vào YÊMATA.',
+        detail:
+          'Hard Gate enabled: complete POST /api/auth/kyc-liveness/verify (or QR handoff) or provide kycSelfieUrl + kycConsent=true.',
+      });
+    }
     const kycBonus =
       willVerifyKyc && !existing.is_kyc_verified ? YEMATA_CONSTANTS.KYC_TRUST_BONUS : 0;
     const nextTrustScore = Math.min(
@@ -242,6 +260,9 @@ export class AuthService {
       ...tokens,
       user: this.sanitizeUser(user),
       kycVerified: user.is_kyc_verified,
+      requiresAgeVerification: false,
+      requiresFaceKyc: !user.is_kyc_verified,
+      requiresOnboarding: !user.is_kyc_verified,
       trustScoreBonusApplied: kycBonus,
     };
   }
@@ -257,10 +278,197 @@ export class AuthService {
   }
 
   /**
-   * Generates a 10-minute Desktop->Mobile QR Handoff token for Selfie KYC (API_UI_GAP.md).
+   * Generates a 5-minute single-use Face Liveness Verification session in Redis (Hard Gate).
+   * Combines 2 randomized real-person checks: (1) head/face movement + (2) random hand gesture.
+   */
+  async createKycLivenessSession(userId: string) {
+    const steps = this.buildLivenessSteps();
+    const sessionId = randomBytes(24).toString('base64url');
+    const expiresInSeconds = YEMATA_CONSTANTS.KYC_LIVENESS_SESSION_TTL_SECONDS;
+    const expiresAt = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
+    const gestureStep = steps[1];
+
+    await this.redis.client.set(
+      REDIS_KEYS.kycLivenessSession(sessionId),
+      JSON.stringify({
+        userId,
+        status: 'pending',
+        steps,
+        gesture: gestureStep.code,
+        expiresAt,
+      }),
+      'EX',
+      expiresInSeconds,
+    );
+
+    return {
+      sessionId,
+      steps,
+      gesture: gestureStep.code,
+      instruction: gestureStep.instruction,
+      minFrames: YEMATA_CONSTANTS.KYC_LIVENESS_MIN_FRAMES,
+      minMotionScore: YEMATA_CONSTANTS.KYC_LIVENESS_MIN_MOTION_SCORE,
+      expiresInSeconds,
+      expiresAt,
+      trustBonus: YEMATA_CONSTANTS.KYC_TRUST_BONUS,
+    };
+  }
+
+  /**
+   * Verifies a live camera Face Liveness capture against the server-issued Redis challenge session.
+   * Rejects static photos, replayed sessions, wrong user ownership, and missing movements.
+   */
+  async verifyKycLiveness(userId: string, dto: VerifyKycLivenessDto) {
+    if (!dto.kycConsent) {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.KYC_CONSENT_REQUIRED,
+        message: 'Theo Nghị định 13/2023/NĐ-CP, bạn cần đồng ý xác thực khuôn mặt KYC.',
+        detail: 'kycConsent must be true.',
+      });
+    }
+
+    const key = REDIS_KEYS.kycLivenessSession(dto.sessionId);
+    const raw = await this.redis.client.get(key);
+    if (!raw) {
+      throw new NotFoundException({
+        code: YEMATA_ERROR_CODES.KYC_LIVENESS_SESSION_EXPIRED,
+        message: 'Phiên quét khuôn mặt không tồn tại hoặc đã hết hạn 5 phút. Vui lòng quét lại.',
+        detail: `Liveness session ${dto.sessionId} not found or expired.`,
+      });
+    }
+
+    const session = JSON.parse(raw) as {
+      userId: string;
+      status: 'pending' | 'completed';
+      steps: Array<{ code: string; order: number; instruction: string }>;
+      gesture: string;
+      expiresAt: string;
+    };
+
+    if (session.userId !== userId) {
+      throw new ForbiddenException({
+        code: YEMATA_ERROR_CODES.AUTH_TOKEN_INVALID,
+        message: 'Phiên quét khuôn mặt không thuộc về tài khoản của bạn.',
+        detail: `Liveness session ${dto.sessionId} belongs to a different user.`,
+      });
+    }
+
+    if (session.status !== 'pending') {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.KYC_LIVENESS_SESSION_EXPIRED,
+        message: 'Phiên quét khuôn mặt này đã được sử dụng. Vui lòng tạo phiên quét mới.',
+        detail: `Liveness session ${dto.sessionId} already consumed.`,
+      });
+    }
+
+    this.assertLivenessTelemetryValid(session.steps, {
+      completedSteps: dto.completedSteps,
+      capturedViaCamera: dto.capturedViaCamera,
+      faceDetected: dto.faceDetected,
+      livenessFramesCount: dto.livenessFramesCount,
+      motionScore: dto.motionScore,
+    });
+
+    const existingRes = await this.db.query<UserAuthRow>(
+      `SELECT id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text
+       FROM users WHERE id = $1`,
+      [userId],
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) {
+      throw new UnauthorizedException({
+        code: YEMATA_ERROR_CODES.AUTH_USER_NOT_FOUND,
+        message: 'Không tìm thấy tài khoản.',
+        detail: `User ${userId} does not exist.`,
+      });
+    }
+
+    if (dto.birthDate && !isAdult(dto.birthDate)) {
+      const blockId = existing.phone ?? existing.email ?? existing.id;
+      await this.redis.client.set(
+        REDIS_KEYS.underageBlockedSession(blockId),
+        '1',
+        'EX',
+        86400,
+      );
+      throw new ForbiddenException({
+        code: YEMATA_ERROR_CODES.AUTH_UNDERAGE_BLOCKED,
+        message: `Hệ thống từ chối đăng ký vì bạn chưa đủ 18 tuổi. ${YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18}`,
+        detail: `Provided birthDate ${dto.birthDate} is under 18 years old.`,
+      });
+    }
+
+    const kycBonus = !existing.is_kyc_verified ? YEMATA_CONSTANTS.KYC_TRUST_BONUS : 0;
+    const nextTrustScore = Math.min(
+      YEMATA_CONSTANTS.MAX_TRUST_SCORE,
+      existing.trust_score + kycBonus,
+    );
+    const nextBirthDate = dto.birthDate ?? null;
+    if (nextBirthDate && !dto.gpsConsent) {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.AUTH_GPS_CONSENT_REQUIRED,
+        message:
+          'Theo Nghị định 13/2023/NĐ-CP, bạn cần đồng ý quyền truy cập vị trí để sử dụng tính năng tìm bạn nhậu gần đây.',
+        detail: 'gpsConsent must be true when verifying age.',
+      });
+    }
+
+    const updated = await this.db.query<UserAuthRow>(
+      `UPDATE users
+       SET birth_date = COALESCE($2::date, birth_date),
+           display_name = COALESCE($3, display_name),
+           gender = COALESCE($4, gender),
+           gps_consent_at = CASE WHEN $5 THEN COALESCE(gps_consent_at, NOW()) ELSE gps_consent_at END,
+           kyc_consent_at = COALESCE(kyc_consent_at, NOW()),
+           kyc_selfie_url = $6,
+           kyc_gesture = $7,
+           is_kyc_verified = TRUE,
+           trust_score = $8,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text`,
+      [
+        userId,
+        nextBirthDate,
+        dto.displayName ?? null,
+        dto.gender ?? null,
+        dto.gpsConsent,
+        dto.selfieUrl,
+        session.gesture,
+        nextTrustScore,
+      ],
+    );
+
+    // Consume session immediately so it can never be replayed
+    await this.redis.client.set(
+      key,
+      JSON.stringify({ ...session, status: 'completed' }),
+      'EX',
+      60,
+    );
+
+    const updatedUser = updated.rows[0];
+    const tokens = await this.issueTokenPair(updatedUser);
+    const requiresAgeVerification = !this.hasVerifiedAdultBirthDate(updatedUser.birth_date);
+
+    return {
+      livenessPassed: true,
+      kycVerified: true,
+      requiresAgeVerification,
+      requiresFaceKyc: false,
+      requiresOnboarding: requiresAgeVerification,
+      trustScoreBonusApplied: kycBonus,
+      ...tokens,
+      user: this.sanitizeUser(updatedUser),
+    };
+  }
+
+  /**
+   * Generates a 10-minute Desktop->Mobile QR Handoff token for Face Liveness KYC (API_UI_GAP.md).
    */
   async createKycHandoff(userId: string) {
-    const challenge = this.getKycChallenge();
+    const livenessSteps = this.buildLivenessSteps();
+    const gestureStep = livenessSteps[1];
     const handoffToken = randomBytes(24).toString('base64url');
     const expiresInSeconds = 600;
     const expiresAt = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
@@ -270,8 +478,9 @@ export class AuthService {
       JSON.stringify({
         userId,
         status: 'pending',
-        gesture: challenge.gesture,
-        instruction: challenge.instruction,
+        gesture: gestureStep.code,
+        instruction: gestureStep.instruction,
+        livenessSteps,
         expiresAt,
       }),
       'EX',
@@ -286,8 +495,11 @@ export class AuthService {
     return {
       handoffToken,
       handoffUrl: `${appUrl}/kyc/handoff/${handoffToken}`,
-      gesture: challenge.gesture,
-      instruction: challenge.instruction,
+      gesture: gestureStep.code,
+      instruction: gestureStep.instruction,
+      livenessSteps,
+      minFrames: YEMATA_CONSTANTS.KYC_LIVENESS_MIN_FRAMES,
+      minMotionScore: YEMATA_CONSTANTS.KYC_LIVENESS_MIN_MOTION_SCORE,
       expiresInSeconds,
       expiresAt,
     };
@@ -354,6 +566,7 @@ export class AuthService {
       status: 'pending' | 'completed';
       gesture: string;
       instruction: string;
+      livenessSteps?: Array<{ code: string; order: number; instruction: string }>;
       expiresAt: string;
     };
 
@@ -362,6 +575,16 @@ export class AuthService {
       status: record.status,
       gesture: record.gesture,
       instruction: record.instruction,
+      livenessSteps: record.livenessSteps ?? [
+        {
+          code: 'turn_left_right',
+          order: 1,
+          instruction: this.livenessMovementInstruction('turn_left_right'),
+        },
+        { code: record.gesture, order: 2, instruction: record.instruction },
+      ],
+      minFrames: YEMATA_CONSTANTS.KYC_LIVENESS_MIN_FRAMES,
+      minMotionScore: YEMATA_CONSTANTS.KYC_LIVENESS_MIN_MOTION_SCORE,
       expiresAt: record.expiresAt,
     };
   }
@@ -382,6 +605,7 @@ export class AuthService {
       status: 'pending' | 'completed';
       gesture: string;
       instruction: string;
+      livenessSteps?: Array<{ code: string; order: number; instruction: string }>;
       expiresAt: string;
     };
 
@@ -391,6 +615,13 @@ export class AuthService {
         message: 'Phiên QR KYC này đã được hoàn tất trước đó.',
         detail: `Handoff token ${handoffToken} already completed.`,
       });
+    }
+
+    if (dto.liveness) {
+      const expectedSteps = record.livenessSteps ?? [
+        { code: record.gesture, order: 1, instruction: record.instruction },
+      ];
+      this.assertLivenessTelemetryValid(expectedSteps, dto.liveness);
     }
 
     const existingRes = await this.db.query<UserAuthRow>(
@@ -734,6 +965,84 @@ export class AuthService {
       subscriptionTier: user.subscription_tier,
       isAdultVerified: this.hasVerifiedAdultBirthDate(user.birth_date),
     };
+  }
+
+  private buildLivenessSteps() {
+    const movements = YEMATA_CONSTANTS.KYC_LIVENESS_MOVEMENTS;
+    const movement = movements[randomInt(0, movements.length)];
+    const gestures = YEMATA_CONSTANTS.KYC_GESTURES;
+    const gesture = gestures[randomInt(0, gestures.length)];
+    return [
+      {
+        code: movement,
+        order: 1,
+        instruction: this.livenessMovementInstruction(movement),
+      },
+      {
+        code: gesture,
+        order: 2,
+        instruction: this.gestureInstruction(gesture),
+      },
+    ];
+  }
+
+  private assertLivenessTelemetryValid(
+    expectedSteps: Array<{ code: string; order: number; instruction: string }>,
+    telemetry: {
+      completedSteps: string[];
+      capturedViaCamera: boolean;
+      faceDetected: boolean;
+      livenessFramesCount: number;
+      motionScore: number;
+    },
+  ) {
+    if (!telemetry.capturedViaCamera) {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.KYC_LIVENESS_FAILED,
+        message: 'Bắt buộc quét khuôn mặt trực tiếp qua Camera (không chấp nhận ảnh tải từ thư viện).',
+        detail: 'capturedViaCamera must be true.',
+      });
+    }
+
+    if (!telemetry.faceDetected) {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.KYC_LIVENESS_FAILED,
+        message: 'Không phát hiện rõ khuôn mặt trong khung oval. Vui lòng giữ đủ sáng và thử lại.',
+        detail: 'faceDetected must be true.',
+      });
+    }
+
+    if (
+      telemetry.livenessFramesCount < YEMATA_CONSTANTS.KYC_LIVENESS_MIN_FRAMES ||
+      telemetry.motionScore < YEMATA_CONSTANTS.KYC_LIVENESS_MIN_MOTION_SCORE
+    ) {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.KYC_LIVENESS_FAILED,
+        message: 'Không phát hiện đủ chuyển động khuôn mặt người thật. Vui lòng xoay nhẹ đầu theo hướng dẫn.',
+        detail: `livenessFramesCount=${telemetry.livenessFramesCount} (min ${YEMATA_CONSTANTS.KYC_LIVENESS_MIN_FRAMES}), motionScore=${telemetry.motionScore} (min ${YEMATA_CONSTANTS.KYC_LIVENESS_MIN_MOTION_SCORE}).`,
+      });
+    }
+
+    const completedSet = new Set(telemetry.completedSteps);
+    const missing = expectedSteps.filter((step) => !completedSet.has(step.code));
+    if (missing.length > 0) {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.KYC_LIVENESS_FAILED,
+        message: 'Bạn chưa hoàn tất đủ các bước chuyển động & cử chỉ xác thực khuôn mặt.',
+        detail: `Missing required liveness steps: ${missing.map((s) => s.code).join(', ')}.`,
+      });
+    }
+  }
+
+  private livenessMovementInstruction(movement: string): string {
+    switch (movement) {
+      case 'turn_left_right':
+        return 'Đưa khuôn mặt vào khung oval, quay nhẹ sang trái rồi sang phải';
+      case 'blink_twice':
+        return 'Nhìn thẳng vào camera trong khung oval và chớp mắt 2 lần';
+      default:
+        return 'Nhìn thẳng vào camera trong khung oval và mỉm cười tự nhiên';
+    }
   }
 
   private gestureInstruction(gesture: string): string {

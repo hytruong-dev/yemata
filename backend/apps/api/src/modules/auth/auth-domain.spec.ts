@@ -4,6 +4,7 @@ import {
   checkContentModeration,
   isAdult,
   roundUpToNearestThousand,
+  VerifyKycLivenessSchema,
 } from '@yemata/shared';
 
 describe('YÊMATA Shared Domain Rules (18+, Moderation, VietQR)', () => {
@@ -38,6 +39,45 @@ describe('YÊMATA Shared Domain Rules (18+, Moderation, VietQR)', () => {
     expect(split.perPersonVnd).toBe(167000);
     expect(split.vietQrUrl).toContain('https://img.vietqr.io/image/VCB-0071001234567-compact2.png');
     expect(split.vietQrUrl).toContain('amount=167000');
+  });
+
+  it('validates Face Liveness telemetry and blocks static/gallery spoof attempts', () => {
+    const valid = VerifyKycLivenessSchema.safeParse({
+      sessionId: '1234567890abcdef12345678',
+      selfieUrl: 'http://localhost:4000/uploads/kyc/test.jpg',
+      completedSteps: ['turn_left_right', 'thumbs_up'],
+      capturedViaCamera: true,
+      faceDetected: true,
+      livenessFramesCount: 8,
+      motionScore: 0.35,
+      kycConsent: true,
+      gpsConsent: true,
+    });
+    expect(valid.success).toBe(true);
+
+    // Reject gallery upload (capturedViaCamera = false)
+    const gallerySpoof = VerifyKycLivenessSchema.safeParse({
+      sessionId: '1234567890abcdef12345678',
+      selfieUrl: 'http://localhost:4000/uploads/kyc/test.jpg',
+      completedSteps: ['turn_left_right', 'thumbs_up'],
+      capturedViaCamera: false,
+      faceDetected: true,
+      livenessFramesCount: 8,
+      motionScore: 0.35,
+    });
+    expect(gallerySpoof.success).toBe(false);
+
+    // Reject flat/static printed photo (motionScore < 0.15)
+    const staticPhotoSpoof = VerifyKycLivenessSchema.safeParse({
+      sessionId: '1234567890abcdef12345678',
+      selfieUrl: 'http://localhost:4000/uploads/kyc/test.jpg',
+      completedSteps: ['turn_left_right', 'thumbs_up'],
+      capturedViaCamera: true,
+      faceDetected: true,
+      livenessFramesCount: 8,
+      motionScore: 0.05,
+    });
+    expect(staticPhotoSpoof.success).toBe(false);
   });
 });
 

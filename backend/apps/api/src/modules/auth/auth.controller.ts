@@ -26,6 +26,8 @@ import {
   RefreshTokenSchema,
   VerifyAgeKycDto,
   VerifyAgeKycSchema,
+  VerifyKycLivenessDto,
+  VerifyKycLivenessSchema,
 } from '@yemata/shared';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -40,6 +42,9 @@ import {
   KycHandoffCreateResponseDto,
   KycHandoffPublicInfoResponseDto,
   KycHandoffStatusResponseDto,
+  KycLivenessSessionResponseDto,
+  KycLivenessVerifyResponseDto,
+  KycLivenessVerifySwaggerDto,
   LogoutResponseDto,
   LogoutSwaggerDto,
   OtpRequestResponseDto,
@@ -136,6 +141,60 @@ export class AuthController {
   @ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Chưa đăng nhập' })
   getKycChallenge() {
     return this.authService.getKycChallenge();
+  }
+
+  @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
+  @SkipAgeCheck()
+  @Post('kyc-liveness/session')
+  @ApiOperation({
+    summary: 'Khởi tạo phiên quét khuôn mặt xác thực người thật (Face Liveness — 5 phút TTL)',
+    description:
+      'Tạo `sessionId` dùng 1 lần kèm chuỗi 2 bước thử thách ngẫu nhiên (chuyển động khuôn mặt + cử chỉ tay) để Frontend mở khung oval Camera quét người thật.',
+  })
+  @ApiCreatedResponse({
+    type: KycLivenessSessionResponseDto,
+    description: 'Tạo phiên quét khuôn mặt Liveness thành công',
+  })
+  @ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Chưa đăng nhập' })
+  createKycLivenessSession(@CurrentUser() user: AuthUserPayload) {
+    return this.authService.createKycLivenessSession(user.sub);
+  }
+
+  @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
+  @SkipAgeCheck()
+  @Post('kyc-liveness/verify')
+  @ApiOperation({
+    summary: 'Xác thực kết quả quét khuôn mặt người thật (Face Liveness Hard Gate)',
+    description:
+      'Kiểm tra phiên Liveness hợp lệ trong Redis, xác minh ảnh chụp trực tiếp từ Camera có khuôn mặt + đủ chuyển động + khớp 2 bước thử thách từ server. Khi đạt sẽ gắn tích xanh `isKycVerified = true`, cộng +15 Trust Score và cấp JWT mới.',
+  })
+  @ApiBody({ type: KycLivenessVerifySwaggerDto })
+  @ApiCreatedResponse({
+    type: KycLivenessVerifyResponseDto,
+    description: 'Quét khuôn mặt xác thực người thật thành công',
+  })
+  @ApiBadRequestResponse({
+    type: ApiErrorResponseDto,
+    description: 'Không đạt kiểm tra người thật (`KYC_LIVENESS_FAILED`) hoặc phiên đã dùng',
+  })
+  @ApiNotFoundResponse({
+    type: ApiErrorResponseDto,
+    description: 'Phiên quét khuôn mặt hết hạn (`KYC_LIVENESS_SESSION_EXPIRED`)',
+  })
+  @ApiForbiddenResponse({
+    type: ApiErrorResponseDto,
+    description: 'Ngày sinh gửi kèm dưới 18 tuổi hoặc phiên không thuộc user hiện tại',
+  })
+  async verifyKycLiveness(
+    @CurrentUser() user: AuthUserPayload,
+    @Body(new ZodValidationPipe(VerifyKycLivenessSchema)) dto: VerifyKycLivenessDto,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.authService.verifyKycLiveness(user.sub, dto);
+    this.setAuthCookies(reply, result.accessToken, result.refreshToken);
+    return result;
   }
 
   @ApiBearerAuth()
