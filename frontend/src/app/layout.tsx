@@ -15,6 +15,11 @@ export const metadata: Metadata = {
   title: "YÊMATA — Kết nối bàn nhậu văn minh",
   description:
     "Nền tảng kết nối bạn nhậu, ghép bàn, chia tiền Campuchia VietQR và An Toàn Về Nhà.",
+  icons: {
+    icon: [{ url: "/assets/icons/logo-z.png", type: "image/png" }],
+    shortcut: "/favicon.ico",
+    apple: "/assets/icons/logo-z.png",
+  },
 };
 
 export default function RootLayout({

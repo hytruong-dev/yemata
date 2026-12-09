@@ -54,6 +54,12 @@ export function PhoneOtpForm({
   const [sending, setSending] = React.useState(false);
   const [verifying, setVerifying] = React.useState(false);
   const [gisReady, setGisReady] = React.useState(false);
+  // Keep SSR + first client paint identical; only reveal "(dev)" after mount.
+  const [hydrated, setHydrated] = React.useState(false);
+
+  React.useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   React.useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -268,7 +274,7 @@ export function PhoneOtpForm({
           disabled={
             !adultConfirmed ||
             verifying ||
-            Boolean(googleClientId && !gisReady)
+            (hydrated && Boolean(googleClientId) && !gisReady)
           }
           onClick={() => void handleGoogleLogin()}
           className="yemata-glass h-12 w-full rounded-full text-sm font-semibold text-[#F8FAFC] hover:bg-[#13284D]"
@@ -276,9 +282,9 @@ export function PhoneOtpForm({
           <span className="mr-2 font-black text-[#38BDF8]">G</span>
           <span className="text-[#1E3A6E]">|</span>
           <span className="ml-2">
-            {googleClientId
-              ? "Đăng nhập bằng Google"
-              : "Đăng nhập Google (dev)"}
+            {hydrated && !googleClientId
+              ? "Đăng nhập Google (dev)"
+              : "Đăng nhập bằng Google"}
           </span>
         </Button>
       </CardContent>
