@@ -30,7 +30,6 @@ export function KycProfileView() {
     refreshProfile,
     requiresAgeVerification,
     requiresFaceKyc,
-    requiresOnboarding,
     logout,
   } = useAuth();
   const [kycVerified, setKycVerified] = React.useState(
@@ -57,7 +56,7 @@ export function KycProfileView() {
   }, [user?.isKycVerified, requiresFaceKyc]);
 
   async function handleBack() {
-    if (requiresOnboarding) {
+    if (requiresAgeVerification) {
       setLeaving(true);
       try {
         await logout();
@@ -71,9 +70,7 @@ export function KycProfileView() {
 
   function validateProfile(values: DrinkerProfileValues): string | null {
     const name = values.displayName.trim();
-    if (!name) {
-      return "Vui lòng nhập tên hiển thị.";
-    }
+    if (!name) return "Vui lòng nhập tên hiển thị.";
     if (!values.birthDate) {
       return "Vui lòng nhập ngày sinh để xác nhận đủ 18 tuổi.";
     }
@@ -102,11 +99,6 @@ export function KycProfileView() {
   }
 
   async function handleSave() {
-    if (!kycVerified) {
-      toast.error("Hãy hoàn tất quét khuôn mặt xác thực người thật trước.");
-      return;
-    }
-
     const values = profileRef.current;
     const validationError = validateProfile(values);
     if (validationError) {
@@ -130,10 +122,14 @@ export function KycProfileView() {
         setSessionFromAuth({
           user: ageResult.user,
           requiresAgeVerification: false,
-          requiresFaceKyc: !ageResult.user.isKycVerified,
+          requiresFaceKyc:
+            !ageResult.user.isKycVerified ||
+            Boolean(ageResult.user.kycReverifyRequired),
           skipProfileRefresh: true,
         });
-        setKycVerified(ageResult.kycVerified || ageResult.user.isKycVerified);
+        if (ageResult.kycVerified || ageResult.user.isKycVerified) {
+          setKycVerified(true);
+        }
       }
 
       await profileApi.update({
@@ -143,27 +139,32 @@ export function KycProfileView() {
         styleTags: values.styleTags,
       });
       await refreshProfile().catch(() => undefined);
-      toast.success("Đã lưu hồ sơ. Tiếp tục khám phá nhé!");
+      toast.success(
+        kycVerified
+          ? "Đã lưu hồ sơ. Tiếp tục khám phá nhé!"
+          : "Đã xác nhận 18+. Bạn có thể xem app; quét mặt khi Lên Đèn / Quẹt.",
+      );
       router.push("/lenden");
     } catch (error) {
-      const message =
+      toast.error(
         error instanceof ApiError
           ? error.message
           : error instanceof Error
             ? error.message
-            : "Không lưu được hồ sơ.";
-      toast.error(message);
+            : "Không lưu được hồ sơ.",
+      );
     } finally {
       setSaving(false);
     }
   }
 
-  const canContinue = kycVerified && !saving;
-  const progressValue = kycVerified
-    ? requiresAgeVerification
+  const progressValue = !requiresAgeVerification
+    ? kycVerified
+      ? 100
+      : 75
+    : kycVerified
       ? 70
-      : 100
-    : 35;
+      : 40;
 
   return (
     <div className="min-h-screen bg-[#050D1E] px-4 py-5 lg:px-10">
@@ -177,7 +178,7 @@ export function KycProfileView() {
               disabled={leaving || saving}
               onClick={() => void handleBack()}
               aria-label={
-                requiresOnboarding ? "Quay lại đăng nhập" : "Quay lại"
+                requiresAgeVerification ? "Quay lại đăng nhập" : "Quay lại"
               }
               className="text-[#F8FAFC] hover:bg-[#0F1D36]"
             >
@@ -188,20 +189,17 @@ export function KycProfileView() {
             </div>
           </div>
           <div className="text-base font-extrabold text-[#F8FAFC]">
-            {requiresOnboarding ? "Xác thực & 18+" : "Hồ sơ Thần Cồn"}
+            {requiresAgeVerification ? "Xác nhận 18+" : "Hồ sơ Thần Cồn"}
           </div>
           <div className="w-8" />
         </div>
 
-        {requiresOnboarding ? (
+        {requiresAgeVerification ? (
           <div className="yemata-glass rounded-2xl px-4 py-3 text-xs leading-relaxed text-[#CBD5E1]">
-            Tài khoản phải hoàn tất{" "}
-            <span className="font-bold text-[#F8FAFC]">
-              quét khuôn mặt người thật
-            </span>{" "}
-            và xác nhận{" "}
-            <span className="font-bold text-[#F8FAFC]">ngày sinh 18+</span> trước
-            khi vào app.
+            Nhập{" "}
+            <span className="font-bold text-[#F8FAFC]">ngày sinh thật</span> để
+            mở xem giao diện. Quét khuôn mặt có thể làm ngay tại đây hoặc khi
+            bấm Lên Đèn / Quẹt lần đầu.
           </div>
         ) : null}
 
@@ -233,7 +231,7 @@ export function KycProfileView() {
                 className="px-3 py-1 text-xs"
               />
               <p className="text-xs text-[#94A3B8]">
-                Đã xác thực người thật. Tiếp tục điền hồ sơ Thần Cồn bên dưới.
+                Đã xác thực người thật. Tiếp tục điền hồ sơ bên dưới.
               </p>
             </div>
           </div>
@@ -252,33 +250,25 @@ export function KycProfileView() {
                     user: result.user,
                     requiresAgeVerification:
                       result.requiresAgeVerification ??
-                      !result.user.isAdultVerified,
+                      requiresAgeVerification,
                     requiresFaceKyc: false,
-                    skipProfileRefresh: true,
-                  });
-                } else if (user) {
-                  setSessionFromAuth({
-                    user: {
-                      ...user,
-                      isKycVerified: true,
-                      trustScore:
-                        user.trustScore + (result.trustBonus ?? 15),
-                    },
-                    requiresAgeVerification,
-                    requiresFaceKyc: false,
+                    kycReverifyRequired: false,
                     skipProfileRefresh: true,
                   });
                 }
               }}
             />
-
             <div className="space-y-2">
               {showHandoffHint ? (
                 <p className="rounded-xl border border-amber-500/35 bg-amber-950/25 px-3 py-2 text-xs text-amber-100">
-                  Máy này không mở được Camera — quét QR bằng điện thoại bên dưới
-                  để hoàn tất KYC.
+                  Máy này không mở được Camera — quét QR bằng điện thoại bên dưới.
                 </p>
-              ) : null}
+              ) : (
+                <p className="text-center text-[11px] text-[#64748B]">
+                  Có thể bỏ qua quét mặt tạm thời — sẽ được yêu cầu khi Lên Đèn /
+                  Quẹt / Chat.
+                </p>
+              )}
               <div className={showHandoffHint ? "block" : "hidden lg:block"}>
                 <KycQrHandoffCard
                   onVerified={() => {
@@ -300,7 +290,7 @@ export function KycProfileView() {
         <div className="pt-1 lg:flex lg:justify-end">
           <PrimaryGradientButton
             type="button"
-            disabled={!canContinue}
+            disabled={saving}
             onClick={() => void handleSave()}
             className="yemata-cta h-12 w-full rounded-full text-sm font-bold lg:w-auto lg:px-10"
           >
@@ -310,8 +300,8 @@ export function KycProfileView() {
             <span className="flex-1 text-center">
               {saving
                 ? "Đang lưu..."
-                : !kycVerified
-                  ? "Đang chờ quét khuôn mặt xác thực..."
+                : requiresAgeVerification
+                  ? "Xác nhận 18+ & Tiếp tục"
                   : "Lưu hồ sơ & Tiếp tục"}
             </span>
             <ArrowRight className="size-4" />

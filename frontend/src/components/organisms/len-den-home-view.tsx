@@ -5,14 +5,18 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
+  Camera,
   Check,
   ChevronRight,
+  Loader2,
   Palmtree,
   Shield,
   Users,
   Utensils,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -22,10 +26,12 @@ import {
 } from "@/components/atoms";
 import { LenDenHeroCard } from "@/components/molecules";
 import { DEMO_MEDIA } from "@/lib/demo-media";
+import { captureTonightSelfieUrl } from "@/lib/capture-tonight-selfie";
 import { cn } from "@/lib/utils";
-import { swipesApi } from "@/lib/api";
+import { ApiError, swipesApi } from "@/lib/api";
 import { useLiveSession } from "@/hooks/use-live-session";
 import { useAuth } from "@/providers/auth-provider";
+import { useFaceKycGate } from "@/providers/face-kyc-gate-provider";
 import type { VibeCategory } from "@/lib/api/types";
 
 const MOODS: { id: string; label: string; vibe: VibeCategory }[] = [
@@ -35,11 +41,52 @@ const MOODS: { id: string; label: string; vibe: VibeCategory }[] = [
 ];
 
 export function LenDenHomeView() {
-  const { user, profile } = useAuth();
+  const { user, profile, requiresFaceKyc } = useAuth();
+  const { ensureFaceKyc } = useFaceKycGate();
   const live = useLiveSession();
   const [selectedMood, setSelectedMood] = React.useState("buddy");
   const [fuzzLocation, setFuzzLocation] = React.useState(true);
+  const [checkingIn, setCheckingIn] = React.useState(false);
   const displayName = profile?.displayName || user?.displayName || "Yemata";
+
+  async function handleToggleLive(next: boolean) {
+    const mood = MOODS.find((m) => m.id === selectedMood);
+    if (next && requiresFaceKyc) {
+      const ok = await ensureFaceKyc();
+      if (!ok) return;
+    }
+    await live.toggle(
+      next,
+      next && mood ? { vibeCategory: mood.vibe } : undefined,
+    );
+  }
+
+  async function handleTonightCheckIn() {
+    if (checkingIn || live.upsert.isPending) return;
+    setCheckingIn(true);
+    try {
+      if (requiresFaceKyc) {
+        const ok = await ensureFaceKyc();
+        if (!ok) return;
+      }
+      const tonightSelfieUrl = await captureTonightSelfieUrl();
+      const mood = MOODS.find((m) => m.id === selectedMood);
+      await live.upsert.mutateAsync({
+        vibeCategory: mood?.vibe,
+        tonightSelfieUrl,
+      });
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : error instanceof Error
+            ? error.message
+            : "Không chụp được check-in tối nay",
+      );
+    } finally {
+      setCheckingIn(false);
+    }
+  }
 
   const incomingQuery = useQuery({
     queryKey: ["swipes", "incoming"],
@@ -92,32 +139,53 @@ export function LenDenHomeView() {
         </Button>
       </div>
 
-      {/* Hero Lên Đèn Card */}
+      {/* Hero Lên Đèn Card — Hybrid: 1 chạm khi đã KYC */}
       <LenDenHeroCard
         active={live.isActive}
-        busy={live.upsert.isPending || live.end.isPending}
+        busy={live.upsert.isPending || live.end.isPending || checkingIn}
         area={live.area}
         timeLeft={live.timeLeft}
         onActiveChange={(next) => {
-          const mood = MOODS.find((m) => m.id === selectedMood);
-          void live.toggle(
-            next,
-            next && mood ? { vibeCategory: mood.vibe } : undefined,
-          );
+          void handleToggleLive(next);
         }}
       />
 
-      {live.isActive ? (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={live.extend.isPending}
-          onClick={() => void live.extend.mutateAsync()}
-          className="yemata-glass h-10 rounded-full text-xs font-semibold text-[#F8FAFC]"
-        >
-          Gia hạn thêm +2 giờ
-        </Button>
+      {live.session?.isVerifiedTonight ? (
+        <Badge className="w-fit rounded-full border border-emerald-400/40 bg-emerald-950/40 px-3 py-1 text-xs font-semibold text-emerald-300">
+          {live.session.liveBadgeLabel || "Vừa xác thực tối nay ✓"}
+        </Badge>
       ) : null}
+
+      <div className="flex flex-col gap-2 sm:flex-row">
+        {!live.isActive ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={checkingIn || live.upsert.isPending}
+            onClick={() => void handleTonightCheckIn()}
+            className="yemata-glass h-10 flex-1 rounded-full text-xs font-semibold text-[#F8FAFC]"
+          >
+            {checkingIn ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Camera className="size-4 text-[#38BDF8]" />
+            )}
+            <span>Chụp check-in tối nay (+Live Badge)</span>
+          </Button>
+        ) : null}
+
+        {live.isActive ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={live.extend.isPending}
+            onClick={() => void live.extend.mutateAsync()}
+            className="yemata-glass h-10 flex-1 rounded-full text-xs font-semibold text-[#F8FAFC]"
+          >
+            Gia hạn thêm +2 giờ
+          </Button>
+        ) : null}
+      </div>
 
       {/* Mood Selector */}
       <div className="flex flex-col gap-3">

@@ -4,6 +4,7 @@ import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/providers/auth-provider";
+import { FaceKycGateProvider } from "@/providers/face-kyc-gate-provider";
 
 function makeQueryClient() {
   return new QueryClient({
@@ -23,8 +24,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        {children}
-        <Toaster theme="dark" position="top-center" richColors closeButton />
+        <FaceKycGateProvider>
+          {children}
+          <Toaster theme="dark" position="top-center" richColors closeButton />
+        </FaceKycGateProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

@@ -175,7 +175,12 @@ export function GeoRadarPanel({
                 {pin.displayName.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            {i === 0 ? (
+            {"isVerifiedTonight" in pin && pin.isVerifiedTonight ? (
+              <span className="mt-0.5 max-w-20 truncate rounded-full bg-emerald-950/80 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">
+                {("liveBadgeLabel" in pin && pin.liveBadgeLabel) ||
+                  "Tối nay ✓"}
+              </span>
+            ) : i === 0 ? (
               <span className="mt-0.5 size-2 rounded-full bg-[#38BDF8]" />
             ) : null}
           </div>

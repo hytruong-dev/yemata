@@ -160,14 +160,15 @@ if (googleClientId && gisReady && window.google?.accounts?.id) {
    - Trên thẻ Discovery (`/discover`) và Pin Radar (`/radar`), nếu `card.isVerifiedTonight === true`, hiển thị huy hiệu **`card.liveBadgeLabel`** (`"Vừa xác thực tối nay ✓"`) bên cạnh tích xanh `KYC ✓`.
 
 ### Checklist xác minh sau khi FE triển khai (Đã xong phần Liveness ở PR #13 + bổ sung Hybrid)
-- [x] **AuthProvider Hard Gate (PR #13)** — theo dõi `requiresFaceKyc` + `requiresOnboarding`; route `/kyc` khi `AGE_VERIFICATION_REQUIRED` hoặc `AUTH_KYC_REQUIRED`.
-- [x] **`FaceLivenessScanner` (PR #13)** — `getUserMedia` oval + `motionScore` + `POST /auth/kyc-liveness/session|verify` (authenticated) / handoff upload (public).
-- [x] **`/kyc` (PR #13)** — khóa CTA *"Đang chờ quét khuôn mặt xác thực..."* tới khi `kycVerified`; QR Handoff fallback khi không có webcam.
-- [x] **`/kyc/handoff/[token]` (PR #13)** — đọc `livenessSteps` từ public info; quét live + gửi `liveness` trong `complete`.
-- [x] **Login (PR #13)** — OTP/Google truyền `requiresFaceKyc` / `requiresOnboarding` → `/kyc` khi chưa xong Hard Gate.
-- [ ] **Hybrid UX**: User đã 18+ nhưng chưa KYC vào xem `/discover`, `/lenden`, `/tables` **không bị spam toast lỗi đỏ**; khi bấm bật Lên Đèn / Quẹt / Tạo bàn / Gửi chat thì mở ngay modal `FaceLivenessScanner`.
-- [ ] **Lên Đèn 1 chạm**: User đã KYC & không có cờ rủi ro bật Lên Đèn bình thường chỉ **1 chạm** (không bị bắt quét lại).
-- [ ] **Risk-Based Re-verify**: Khi user đổi avatar (`PATCH /profile/me`) hoặc đăng nhập thiết bị mới / quá 14 ngày / Trust `< 80`, lần bật Lên Đèn tiếp theo BE trả `403 KYC_REVERIFY_REQUIRED` và FE hiện modal quét nhanh lại kèm lý do; quét xong mở khóa ngay.
-- [ ] **Check-in tối nay (+Live Badge)**: Bật Lên Đèn kèm tùy chọn `"Chụp check-in tối nay"` (`tonightSelfieUrl`) → thẻ trên `/discover` & `/radar` hiển thị huy hiệu **`Vừa xác thực tối nay ✓`**.
+- [x] **AuthProvider Soft Gate (Hybrid)** — chỉ hard-redirect `/kyc` khi `AGE_VERIFICATION_REQUIRED` (18+); `requiresFaceKyc` / `kycReverifyRequired` là soft gate (modal khi tương tác).
+- [x] **`FaceLivenessScanner`** — `getUserMedia` oval + `motionScore` + `POST /auth/kyc-liveness/session|verify` (authenticated) / handoff upload (public); auto-retry khi `KYC_LIVENESS_SESSION_EXPIRED`.
+- [x] **`FaceKycGateProvider`** — modal Dialog + Tabs Camera/QR; `ensureFaceKyc()` trước Lên Đèn / Quẹt / Ghép bàn / Chat / Chốt quán; retry khi `403 AUTH_KYC_REQUIRED` / `KYC_REVERIFY_REQUIRED`.
+- [x] **`X-Device-Id`** — `localStorage` device id gắn mọi request API (`client.ts`).
+- [x] **`/kyc` + `/kyc/handoff/[token]`** — scanner + QR handoff; handoff đọc `livenessSteps` và gửi `liveness` trong `complete`.
+- [x] **Login** — 18+ → `/kyc`; Face KYC không chặn browse sau khi đã xác minh tuổi.
+- [x] **Hybrid UX**: User đã 18+ nhưng chưa KYC vào xem `/discover`, `/lenden`, `/tables` **không bị spam toast**; bấm Lên Đèn / Quẹt / Tạo bàn / Xin ghép / Gửi chat → mở modal quét mặt.
+- [x] **Lên Đèn 1 chạm**: User đã KYC & không cờ rủi ro → bật đèn bình thường 1 chạm (không bắt quét lại).
+- [x] **Risk-Based Re-verify**: `403 KYC_REVERIFY_REQUIRED` → modal kèm lý do (`kycReverifyReason`); quét xong mở khóa + retry action.
+- [x] **Check-in tối nay (+Live Badge)**: nút phụ trên `/lenden` gửi `tonightSelfieUrl` → badge `liveBadgeLabel` / `isVerifiedTonight` trên `/discover` & `/radar`.
 
 

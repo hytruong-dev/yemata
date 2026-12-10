@@ -15,6 +15,8 @@ export type UpsertLiveSessionInput = {
   lng: number;
   districtName?: string;
   searchRadiusMeters?: number;
+  /** Optional tonight check-in selfie → Live Badge "Vừa xác thực tối nay ✓" */
+  tonightSelfieUrl?: string;
 };
 
 export type LiveSessionGetResponse =

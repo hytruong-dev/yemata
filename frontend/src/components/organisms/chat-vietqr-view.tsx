@@ -26,12 +26,14 @@ import {
   type ChatMessage,
   type MatchListItem,
 } from "@/lib/api";
+import { isFaceKycGateError } from "@/lib/kyc-messages";
 import {
   bindSocketEvents,
   joinRoom,
   sendChatViaSocket,
 } from "@/lib/socket";
 import { useAuth } from "@/providers/auth-provider";
+import { useFaceKycGate } from "@/providers/face-kyc-gate-provider";
 
 const QUICK_REPLIES = ["🚀 Tới liền!", "🚗 Đang kẹt xe", "🍕 Gọi món trước đi"];
 
@@ -47,6 +49,7 @@ function formatTime(iso: string) {
 }
 
 export function ChatVietQrView() {
+  const { ensureFaceKyc } = useFaceKycGate();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -124,22 +127,39 @@ export function ChatVietQrView() {
   const sendMutation = useMutation({
     mutationFn: async (content: string) => {
       if (!activeMatch?.id) throw new Error("No match");
-      try {
-        const ack = await sendChatViaSocket({
-          roomId: activeMatch.id,
+      const ok = await ensureFaceKyc();
+      if (!ok) throw new Error("Cần xác thực khuôn mặt để chat");
+
+      const sendOnce = async () => {
+        try {
+          const ack = await sendChatViaSocket({
+            roomId: activeMatch.id,
+            roomType: "match",
+            msgType: "text",
+            content,
+          });
+          if (ack.ok && ack.message) return ack.message;
+        } catch {
+          // fall through to REST
+        }
+        return chatApi.send(activeMatch.id, {
           roomType: "match",
           msgType: "text",
           content,
         });
-        if (ack.ok && ack.message) return ack.message;
-      } catch {
-        // fall through to REST
+      };
+
+      try {
+        return await sendOnce();
+      } catch (error) {
+        if (!isFaceKycGateError(error)) throw error;
+        const retried = await ensureFaceKyc({
+          force: true,
+          message: error.message,
+        });
+        if (!retried) throw error;
+        return sendOnce();
       }
-      return chatApi.send(activeMatch.id, {
-        roomType: "match",
-        msgType: "text",
-        content,
-      });
     },
     onSuccess: (message) => {
       queryClient.setQueryData<ChatMessage[]>(
@@ -152,6 +172,7 @@ export function ChatVietQrView() {
       setDraft("");
     },
     onError: (error) => {
+      if (isFaceKycGateError(error)) return;
       toast.error(
         error instanceof ApiError ? error.message : "Gửi tin nhắn thất bại",
       );
