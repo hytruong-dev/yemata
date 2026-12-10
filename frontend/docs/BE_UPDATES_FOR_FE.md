@@ -1,9 +1,9 @@
 # YÊMATA — Nhật Ký Cập Nhật Backend Cho Frontend
 
-> **Cập nhật:** 2026-12-09 *(Đã bổ sung **Face Liveness KYC Hard Gate**: `POST /api/auth/kyc-liveness/session` & `POST /api/auth/kyc-liveness/verify`)*  
+> **Cập nhật:** 2026-12-10 *(Đã nâng cấp **Hybrid Face KYC**: Hard Gate cho tính năng tương tác + Risk-Based Re-verify + Huy hiệu "Vừa xác thực tối nay ✓")*  
 > **Swagger UI:** `http://localhost:4000/api/docs`  
 > **OpenAPI 3.0 JSON:** `http://localhost:4000/api/docs-json` (**40 paths**, **76 schemas**)  
-> **Kiểm thử xác minh:** `12/12` Unit Tests & `34/34` E2E Test Cases (`backend/apps/api/test/api-e2e.ts`) — **Passed 100%**.
+> **Kiểm thử xác minh:** `13/13` Unit Tests & `34/34` E2E Test Cases (`backend/apps/api/test/api-e2e.ts`) — **Passed 100%**.
 
 Tài liệu này tổng hợp toàn bộ các điểm **đồng bộ Contract FE ↔ BE** và **API mới bổ sung** theo backlog trong [API_UI_GAP.md](./API_UI_GAP.md) để đội Frontend sử dụng trực tiếp (không cần work-around ở client).
 
@@ -163,23 +163,50 @@ Toàn bộ 6 hạng mục Frontend gửi trong mục **E** của [API_UI_GAP.md]
 
 ---
 
-## 6. Quét Khuôn Mặt Xác Thực Người Thật — Face Liveness KYC (Hard Gate — 2026-12-09)
+## 6. Mô Hình Hybrid Face KYC — Quét Mặt 1 Lần + Quét Lại Theo Rủi Ro + Huy Hiệu Tối Nay (2026-12-10)
 
-> **Quy tắc sản phẩm (Hard Gate):** Tài khoản mới bắt buộc phải hoàn tất **cả Xác nhận 18+ VÀ Quét khuôn mặt xác thực người thật (Face Liveness KYC)** trước khi được vào các màn hình bên trong (`/lenden`, `/discover`, `/radar`, `/tables`, `/chat`, `/profile/me`).
+> **Database:** Đã thêm & migrate `0003_kyc_hybrid_risk_and_checkin.sql` (`users.kyc_verified_at`, `kyc_reverify_required`, `kyc_reverify_reason`, `last_device_hash` và `live_sessions.tonight_verified_at`, `tonight_selfie_url`).  
+> **Tài liệu luồng hoạt động chi tiết & ma trận các trường hợp quét mặt cho FE:** 👉 Xem tại [**FACE_KYC_FLOW_FOR_FE.md**](./FACE_KYC_FLOW_FOR_FE.md).
 
-### A. Thay đổi Auth & Guard trên Backend
-1. **`POST /api/auth/otp/verify`** & **`POST /api/auth/google`** trả thêm 2 cờ ở root:
-   - `requiresFaceKyc: boolean` (`true` nếu `isKycVerified === false`)
-   - `requiresOnboarding: boolean` (`requiresAgeVerification || requiresFaceKyc`)
-2. **Global Guard (`Adult18Guard`) — Hard Gate:**
-   - Mọi API bảo vệ bên trong app giờ kiểm tra **cả 2 điều kiện**:
-     - Chưa xác nhận 18+ → `403` với `code: "AGE_VERIFICATION_REQUIRED"`
-     - Chưa quét khuôn mặt KYC → `403` với `code: "AUTH_KYC_REQUIRED"`
-   - `DELETE /api/profile/me` đã gắn `@SkipAgeCheck()` để tuân thủ Nghị định 13/2023/NĐ-CP (cho phép xóa tài khoản bất cứ lúc nào).
-3. **`POST /api/auth/verify-age-kyc` — Chặn bỏ qua KYC:**
-   - Nếu user chưa có `isKycVerified = true` mà không gửi kèm `kycSelfieUrl` + `kycConsent = true` → trả **`403 AUTH_KYC_REQUIRED`**.
+### A. Smart Hard Gate (Cho xem giao diện/hồ sơ, bắt buộc KYC trước khi tương tác)
+1. **Không còn spam lỗi `403` khi chỉ vào xem giao diện:**
+   - User đã qua cổng 18+ có thể đọc/cập nhật `GET/PATCH /api/profile/me`, xem `GET /api/sessions/live`, `GET /api/tables`, `GET /api/matches`, `GET /api/venues/*`, `GET /api/discovery/feed` bình thường.
+   - `DELETE /api/profile/me` gắn `@SkipAgeCheck()` theo Nghị định 13/2023/NĐ-CP.
+2. **Bắt buộc đã quét mặt KYC (`KycVerifiedGuard`) trên toàn bộ hành động tương tác:**
+   - **Bật / Gia hạn Lên Đèn:** `POST /api/sessions/live`, `POST /api/sessions/live/extend`
+   - **Quẹt & Hoàn tác:** `POST /api/swipes`, `POST /api/swipes/rewind`
+   - **Ghép bàn:** `POST /api/tables`, `POST /api/tables/:id/requests`, `PATCH /api/tables/:id/requests/:reqId`
+   - **Chat & Chốt kèo & Chia bill:** `POST /api/conversations/:id/messages`, `POST /api/conversations/:id/bill-split`, `PATCH /api/matches/:id/confirm-venue`
+   - Nếu chưa KYC lần đầu → trả **`403 AUTH_KYC_REQUIRED`**.
+   - Nếu đã KYC nhưng bị gắn cờ rủi ro → trả **`403 KYC_REVERIFY_REQUIRED`** (kèm lý do tiếng Việt cụ thể).
+3. **Trạng thái KYC & Rủi ro trả sẵn trong Login & `GET /api/profile/me`:**
+   - `isKycVerified: boolean`, `kycVerifiedAt: string | null`
+   - `kycReverifyRequired: boolean`
+   - `kycReverifyReason: "avatar_changed" | "new_device" | "inactivity_14d" | "low_trust_score" | "reported_suspicious" | null`
+   - `requiresFaceKyc: boolean` (`!isKycVerified || kycReverifyRequired`)
 
-### B. 2 Endpoint Mới cho Luồng Quét Khuôn Mặt (Face Liveness)
+### B. 5 Tín Hiệu Rủi Ro Tự Động Kích Hoạt Re-Verify (Mô hình Uber/Grab)
+- **Thường ngày:** user đã KYC bật Lên Đèn chỉ **1 chạm là lên ngay**.
+- **Tự động yêu cầu quét mặt nhanh lại (`403 KYC_REVERIFY_REQUIRED`)** khi xảy ra 1 trong 5 dấu hiệu:
+  1. `avatar_changed`: User vừa đổi `avatarUrl` qua `PATCH /api/profile/me`.
+  2. `new_device`: Đăng nhập OTP/Google từ thiết bị mới (header `x-device-id` hoặc `user-agent` khác `last_device_hash`).
+  3. `inactivity_14d`: Quá **14 ngày** kể từ `kyc_verified_at`.
+  4. `low_trust_score`: `trust_score < 80`.
+  5. `reported_suspicious`: Bị người dùng khác báo cáo vi phạm nghiêm trọng (`booking_bar_scam`, `harassment`, `forced_drinking`).
+- Khi user quét lại thành công qua `POST /api/auth/kyc-liveness/verify` (hoặc QR Handoff), BE tự động xóa cờ `kyc_reverify_required = FALSE`, cập nhật `kyc_verified_at = NOW()` và mở khóa 1 chạm trở lại.
+
+### C. Tùy Chọn `"Chụp check-in tối nay"` (+Live Badge trên Lên Đèn & Discovery/Radar)
+- **`POST /api/sessions/live`** nhận thêm field tùy chọn:
+  ```json
+  { "tonightSelfieUrl": "http://localhost:4000/uploads/kyc/....jpg" }
+  ```
+- Response của `POST/GET /api/sessions/live`, thẻ `cards`/`candidates` và `radarPins` trong `GET /api/discovery/feed` đều trả thêm:
+  - `isVerifiedTonight: boolean`
+  - `tonightVerifiedAt: string | null`
+  - `liveBadgeLabel: "Vừa xác thực tối nay ✓" | null`
+- Người có `"Vừa xác thực tối nay ✓"` được cộng thêm `+3` điểm ưu tiên xếp hạng trên Discovery (tối đa 100).
+
+### D. 2 Endpoint Quét Khuôn Mặt Liveness (Dùng cho cả KYC lần đầu & Re-verify)
 
 #### 1. Khởi tạo phiên quét khuôn mặt — `POST /api/auth/kyc-liveness/session`
 - **Auth:** Bearer JWT / Cookie (`@SkipAgeCheck()`, gọi được ngay trên `/kyc`).

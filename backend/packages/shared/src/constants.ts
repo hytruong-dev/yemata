@@ -71,11 +71,14 @@ export const YEMATA_CONSTANTS = {
     'Đặt giúp mình 1 ly trước nha',
   ],
 
-  // KYC Random Gestures & Real-Person Face Liveness (FR-01 BR-01.3)
+  // KYC Random Gestures & Hybrid Risk-Based Face Liveness (FR-01 BR-01.3)
   KYC_GESTURES: ['thumbs_up', 'hold_glass', 'peace_sign', 'wave_hand'] as const,
   KYC_LIVENESS_MOVEMENTS: ['turn_left_right', 'blink_twice', 'smile_natural'] as const,
   KYC_LIVENESS_SESSION_TTL_SECONDS: 300,
   KYC_LIVENESS_MIN_FRAMES: 3,
   KYC_LIVENESS_MIN_MOTION_SCORE: 0.15,
+  KYC_REVERIFY_INACTIVITY_DAYS: 14,
+  KYC_REVERIFY_TRUST_THRESHOLD: 80,
+  TONIGHT_LIVE_BADGE_LABEL: 'Vừa xác thực tối nay ✓',
 } as const;
 

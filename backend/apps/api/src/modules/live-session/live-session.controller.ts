@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Post, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -14,6 +14,7 @@ import {
 } from '@nestjs/swagger';
 import { UpsertLiveSessionDto, UpsertLiveSessionSchema } from '@yemata/shared';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { KycVerifiedGuard } from '../../common/guards/kyc-verified.guard';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   ApiErrorResponseDto,
@@ -41,11 +42,12 @@ export class LiveSessionController {
     return this.liveSessionService.getActiveSession(user.sub);
   }
 
+  @UseGuards(KycVerifiedGuard)
   @Post()
   @ApiOperation({
     summary: 'Bật / Cập nhật phiên Lên Đèn (Redis GEO + Location Fuzzing + BullMQ TTL 6h)',
     description:
-      'Tạo/cập nhật trạng thái Lên Đèn. Hệ thống tự làm mờ tọa độ (200-400m) thành `radarLocation`, lưu vào Redis GEO và tự động tắt sau 6h (hoặc 03:00 sáng).',
+      'Tạo/cập nhật trạng thái Lên Đèn (yêu cầu đã quét khuôn mặt KYC & không có cờ re-verify). Tùy chọn gửi `tonightSelfieUrl` để nhận huy hiệu "Vừa xác thực tối nay ✓".',
   })
   @ApiBody({ type: UpsertLiveSessionSwaggerDto })
   @ApiCreatedResponse({ type: UpsertLiveSessionResponseDto, description: 'Đã bật/cập nhật Lên Đèn thành công' })
@@ -60,6 +62,7 @@ export class LiveSessionController {
     return this.liveSessionService.upsertLiveSession(user.sub, user.subscriptionTier, dto);
   }
 
+  @UseGuards(KycVerifiedGuard)
   @Post('extend')
   @ApiOperation({ summary: 'Gia hạn phiên Lên Đèn thêm 2 giờ (BR-03.2)' })
   @ApiCreatedResponse({ type: ExtendLiveSessionResponseDto, description: 'Gia hạn thành công' })

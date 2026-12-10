@@ -6,6 +6,7 @@ import {
   roundUpToNearestThousand,
   VerifyKycLivenessSchema,
 } from '@yemata/shared';
+import { evaluateKycRisk } from '../../common/utils/kyc-risk.util';
 
 describe('YÊMATA Shared Domain Rules (18+, Moderation, VietQR)', () => {
   it('enforces Vietnam Law 44/2019/QH14 >= 18 years old gate', () => {
@@ -78,6 +79,65 @@ describe('YÊMATA Shared Domain Rules (18+, Moderation, VietQR)', () => {
       motionScore: 0.05,
     });
     expect(staticPhotoSpoof.success).toBe(false);
+  });
+
+  it('evaluates Hybrid Risk-Based Re-verification triggers (avatar, new_device, >14d, low trust)', () => {
+    const now = new Date('2026-12-10T10:00:00Z');
+    // Healthy verified user -> 1-tap allowed
+    expect(
+      evaluateKycRisk(
+        {
+          is_kyc_verified: true,
+          kyc_verified_at: '2026-12-08T10:00:00Z',
+          kyc_reverify_required: false,
+          kyc_reverify_reason: null,
+          trust_score: 95,
+        },
+        now,
+      ),
+    ).toMatchObject({ kycReverifyRequired: false, requiresFaceKyc: false });
+
+    // >14 days inactivity -> requires re-verify
+    expect(
+      evaluateKycRisk(
+        {
+          is_kyc_verified: true,
+          kyc_verified_at: '2026-11-20T10:00:00Z',
+          kyc_reverify_required: false,
+          kyc_reverify_reason: null,
+          trust_score: 100,
+        },
+        now,
+      ),
+    ).toMatchObject({ kycReverifyRequired: true, kycReverifyReason: 'inactivity_14d' });
+
+    // Trust score < 80 -> requires re-verify
+    expect(
+      evaluateKycRisk(
+        {
+          is_kyc_verified: true,
+          kyc_verified_at: '2026-12-09T10:00:00Z',
+          kyc_reverify_required: false,
+          kyc_reverify_reason: null,
+          trust_score: 75,
+        },
+        now,
+      ),
+    ).toMatchObject({ kycReverifyRequired: true, kycReverifyReason: 'low_trust_score' });
+
+    // Avatar changed flag -> requires re-verify
+    expect(
+      evaluateKycRisk(
+        {
+          is_kyc_verified: true,
+          kyc_verified_at: '2026-12-09T10:00:00Z',
+          kyc_reverify_required: true,
+          kyc_reverify_reason: 'avatar_changed',
+          trust_score: 100,
+        },
+        now,
+      ),
+    ).toMatchObject({ kycReverifyRequired: true, kycReverifyReason: 'avatar_changed' });
   });
 });
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -23,6 +23,7 @@ import {
   SendMessageSchema,
 } from '@yemata/shared';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { KycVerifiedGuard } from '../../common/guards/kyc-verified.guard';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   ApiErrorResponseDto,
@@ -55,6 +56,7 @@ export class ChatController {
     return this.chatService.listMyMatches(user.sub);
   }
 
+  @UseGuards(KycVerifiedGuard)
   @Patch('matches/:id/confirm-venue')
   @ApiOperation({
     summary: 'Đề xuất / Chốt quán điểm giữa & thời gian gặp mặt (FR-07 BR-07.3)',
@@ -121,6 +123,7 @@ export class ChatController {
     );
   }
 
+  @UseGuards(KycVerifiedGuard)
   @Post('conversations/:id/messages')
   @ApiOperation({ summary: 'Gửi tin nhắn văn bản / ảnh / đề xuất vào khung chat (FR-08)' })
   @ApiParam({ name: 'id', format: 'uuid', description: 'UUID phòng chat (Match ID hoặc Table ID)' })
@@ -135,6 +138,7 @@ export class ChatController {
     return this.chatService.sendMessage(roomId, user.sub, dto);
   }
 
+  @UseGuards(KycVerifiedGuard)
   @Post('conversations/:id/bill-split')
   @ApiOperation({
     summary:

@@ -23,11 +23,13 @@ export interface DiscoveryScoreInput {
   myTimeSlot: string;
   trustScore: number;
   isKycVerified: boolean;
+  isVerifiedTonight?: boolean;
 }
 
 /**
  * Pure Discovery Ranking Score function (FR-04 BR-04.2):
  * Score = (0.35 * S_distance) + (0.30 * S_vibe) + (0.20 * S_time) + (0.15 * S_trust)
+ * + small bonus (+3, capped at 100) for optional "Vừa xác thực tối nay ✓" check-in badge.
  */
 export function computeDiscoveryScore(input: DiscoveryScoreInput): number {
   const { distance, vibe, time, trust } = YEMATA_CONSTANTS.DISCOVERY_WEIGHTS;
@@ -38,9 +40,13 @@ export function computeDiscoveryScore(input: DiscoveryScoreInput): number {
   const sVibe = input.candidateVibe === input.myVibe ? 100 : 30;
   const sTime = input.candidateTimeSlot === input.myTimeSlot ? 100 : 50;
   const sTrust = Math.min(100, input.trustScore + (input.isKycVerified ? 10 : 0));
+  const tonightBonus = input.isVerifiedTonight ? 3 : 0;
 
   return Number(
-    (distance * sDistance + vibe * sVibe + time * sTime + trust * sTrust).toFixed(2),
+    Math.min(
+      100,
+      distance * sDistance + vibe * sVibe + time * sTime + trust * sTrust + tonightBonus,
+    ).toFixed(2),
   );
 }
 
@@ -68,6 +74,7 @@ interface CandidateRow {
   radar_lat: number;
   radar_lng: number;
   distance_meters: string;
+  tonight_verified_at: string | null;
   expires_at: string;
 }
 
@@ -183,6 +190,7 @@ export class DiscoveryService {
            ls.exact_location,
            ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography
          )::numeric, 0)::text AS distance_meters,
+         ls.tonight_verified_at::text,
          ls.expires_at::text
        FROM live_sessions ls
        JOIN users u ON u.id = ls.user_id
@@ -234,6 +242,7 @@ export class DiscoveryService {
         const distMeters = geoDistances.get(row.user_id) ?? Number(row.distance_meters);
         const { distanceKm, distanceLabel } = formatPublicDistance(distMeters);
         const superInviteNote = superInviteMap[row.user_id] ?? null;
+        const isVerifiedTonight = Boolean(row.tonight_verified_at);
         const rankingScore = computeDiscoveryScore({
           distanceMeters: distMeters,
           radiusMeters,
@@ -243,6 +252,7 @@ export class DiscoveryService {
           myTimeSlot: mySession.timeSlot,
           trustScore: row.trust_score,
           isKycVerified: row.is_kyc_verified,
+          isVerifiedTonight,
         });
 
         return {
@@ -260,6 +270,9 @@ export class DiscoveryService {
           styleTags: row.style_tags ?? [],
           earnedBadges: row.earned_badges ?? {},
           isKycVerified: row.is_kyc_verified,
+          isVerifiedTonight,
+          tonightVerifiedAt: row.tonight_verified_at,
+          liveBadgeLabel: isVerifiedTonight ? YEMATA_CONSTANTS.TONIGHT_LIVE_BADGE_LABEL : null,
           trustScore: row.trust_score,
           timeSlot: row.time_slot,
           vibeCategory: row.vibe_category,
@@ -349,6 +362,8 @@ export class DiscoveryService {
         label: c.displayName,
         vibeCategory: c.vibeCategory,
         isKycVerified: c.isKycVerified,
+        isVerifiedTonight: c.isVerifiedTonight,
+        liveBadgeLabel: c.liveBadgeLabel,
         trustScore: c.trustScore,
         radarLat: c.radarLat,
         radarLng: c.radarLng,

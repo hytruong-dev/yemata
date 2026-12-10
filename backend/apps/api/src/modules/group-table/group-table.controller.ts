@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -28,6 +28,7 @@ import {
   VIBE_CATEGORIES,
 } from '@yemata/shared';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { KycVerifiedGuard } from '../../common/guards/kyc-verified.guard';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   ApiErrorResponseDto,
@@ -68,6 +69,7 @@ export class GroupTableController {
     });
   }
 
+  @UseGuards(KycVerifiedGuard)
   @Post()
   @ApiOperation({ summary: 'Mở bàn ghép mới (tự động đóng sau 4h, FR-06 BR-06.1)' })
   @ApiBody({ type: CreateGroupTableSwaggerDto })
@@ -81,6 +83,7 @@ export class GroupTableController {
     return this.groupTableService.createTable(user.sub, user.subscriptionTier, dto);
   }
 
+  @UseGuards(KycVerifiedGuard)
   @Post(':id/requests')
   @ApiOperation({ summary: 'Gửi yêu cầu xin nhập hội vào bàn (FR-06 BR-06.2)' })
   @ApiParam({ name: 'id', format: 'uuid', description: 'UUID của bàn ghép' })
@@ -108,6 +111,7 @@ export class GroupTableController {
     return this.groupTableService.listTableRequests(tableId, user.sub);
   }
 
+  @UseGuards(KycVerifiedGuard)
   @Patch(':id/requests/:reqId')
   @ApiOperation({
     summary: 'Chủ bàn duyệt (approved) hoặc từ chối (rejected) với Redis Atomic Lock (FR-06)',

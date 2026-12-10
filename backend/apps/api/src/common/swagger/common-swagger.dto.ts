@@ -79,6 +79,25 @@ export class AuthUserSummaryDto {
   @ApiProperty({ example: true })
   isKycVerified!: boolean;
 
+  @ApiPropertyOptional({ nullable: true, example: '2026-12-10T03:00:00.000Z' })
+  kycVerifiedAt?: string | null;
+
+  @ApiPropertyOptional({
+    example: false,
+    description: 'true khi phát hiện rủi ro (đổi avatar, thiết bị mới, >14 ngày, Trust < 80, bị báo cáo)',
+  })
+  kycReverifyRequired?: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['avatar_changed', 'new_device', 'inactivity_14d', 'low_trust_score', 'reported_suspicious'],
+    example: null,
+  })
+  kycReverifyReason?: string | null;
+
+  @ApiPropertyOptional({ example: false })
+  requiresFaceKyc?: boolean;
+
   @ApiProperty({ example: 95 })
   trustScore!: number;
 

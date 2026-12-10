@@ -255,8 +255,8 @@ async function main() {
       assert.equal(r.status, 400);
     });
 
-    await test('Face Liveness KYC Hard Gate: blocks skip without selfie, rejects static/spoof liveness, passes valid 2-step camera liveness', async () => {
-      // Fresh user C verifies OTP -> Hard Gate blocks verify-age-kyc without selfie (403 AUTH_KYC_REQUIRED)
+    await test('Hybrid Face KYC Gate: browse profile allowed before KYC, interactive actions blocked (403), Risk Re-verify on avatar change, 2-step Liveness unlocks', async () => {
+      // Fresh user C verifies OTP + 18+ DOB WITHOUT selfie yet -> can browse profile, CANNOT use Lên Đèn / Swipe / Tables
       const otpC = await req('POST', '/auth/otp/request', { body: { phone: '0909990003' } });
       assert.equal(otpC.status, 201);
       const verC = await req('POST', '/auth/otp/verify', {
@@ -267,7 +267,7 @@ async function main() {
       assert.equal(verC.data.requiresOnboarding, true);
       createdUserIds.push(verC.data.user.id);
 
-      const skipKyc = await req('POST', '/auth/verify-age-kyc', {
+      const ageOnlyC = await req('POST', '/auth/verify-age-kyc', {
         token: verC.data.accessToken,
         body: {
           birthDate: '1997-10-10',
@@ -277,12 +277,46 @@ async function main() {
           kycConsent: true,
         },
       });
-      assert.equal(skipKyc.status, 403);
-      assert.equal(skipKyc.data.code, 'AUTH_KYC_REQUIRED');
+      assert.equal(ageOnlyC.status, 201);
+      assert.equal(ageOnlyC.data.kycVerified, false);
+      assert.equal(ageOnlyC.data.requiresFaceKyc, true);
+
+      // Browsing profile & UI works cleanly without stacked 403 toasts!
+      const browseMe = await req('GET', '/profile/me', { token: ageOnlyC.data.accessToken });
+      assert.equal(browseMe.status, 200);
+      assert.equal(browseMe.data.isKycVerified, false);
+      assert.equal(browseMe.data.requiresFaceKyc, true);
+
+      // Interactive actions strictly blocked by KycVerifiedGuard -> 403 AUTH_KYC_REQUIRED
+      const blockedLive = await req('POST', '/sessions/live', {
+        token: ageOnlyC.data.accessToken,
+        body: {
+          timeSlot: 'now',
+          vibeCategory: 'seafood_street',
+          billPolicy: 'campuchia',
+          lat: 10.794,
+          lng: 106.699,
+        },
+      });
+      assert.equal(blockedLive.status, 403);
+      assert.equal(blockedLive.data.code, 'AUTH_KYC_REQUIRED');
+
+      const blockedTable = await req('POST', '/tables', {
+        token: ageOnlyC.data.accessToken,
+        body: {
+          title: 'Test table blocked before KYC',
+          venueNameCustom: 'Ốc Khánh',
+          lat: 10.794,
+          lng: 106.699,
+          maxSlots: 2,
+        },
+      });
+      assert.equal(blockedTable.status, 403);
+      assert.equal(blockedTable.data.code, 'AUTH_KYC_REQUIRED');
 
       // Start Face Liveness session -> returns 2 randomized steps
       const livSession = await req('POST', '/auth/kyc-liveness/session', {
-        token: verC.data.accessToken,
+        token: ageOnlyC.data.accessToken,
       });
       assert.equal(livSession.status, 201);
       assert.ok(livSession.data.sessionId);
@@ -290,7 +324,7 @@ async function main() {
 
       // Spoof attempt #1: gallery upload (capturedViaCamera=false) -> 400
       const spoofGallery = await req('POST', '/auth/kyc-liveness/verify', {
-        token: verC.data.accessToken,
+        token: ageOnlyC.data.accessToken,
         body: {
           sessionId: livSession.data.sessionId,
           selfieUrl: 'https://cdn.example.com/selfie-c.jpg',
@@ -305,7 +339,7 @@ async function main() {
 
       // Spoof attempt #2: missing one of the server-issued steps -> 400 KYC_LIVENESS_FAILED
       const spoofSteps = await req('POST', '/auth/kyc-liveness/verify', {
-        token: verC.data.accessToken,
+        token: ageOnlyC.data.accessToken,
         body: {
           sessionId: livSession.data.sessionId,
           selfieUrl: 'https://cdn.example.com/selfie-c.jpg',
@@ -319,9 +353,9 @@ async function main() {
       assert.equal(spoofSteps.status, 400);
       assert.equal(spoofSteps.data.code, 'KYC_LIVENESS_FAILED');
 
-      // Valid live camera Face Liveness + 18+ birthDate -> 201 & unlocks app!
+      // Valid live camera Face Liveness -> 201 & unlocks interactive features!
       const livOk = await req('POST', '/auth/kyc-liveness/verify', {
-        token: verC.data.accessToken,
+        token: ageOnlyC.data.accessToken,
         body: {
           sessionId: livSession.data.sessionId,
           selfieUrl: 'https://cdn.example.com/selfie-c.jpg',
@@ -332,15 +366,13 @@ async function main() {
           motionScore: 0.42,
           kycConsent: true,
           gpsConsent: true,
-          birthDate: '1997-10-10',
-          displayName: 'Hoang Nam Test',
-          gender: 'male',
         },
       });
       assert.equal(livOk.status, 201, `Liveness verify failed: ${JSON.stringify(livOk.data)}`);
       assert.equal(livOk.data.livenessPassed, true);
       assert.equal(livOk.data.kycVerified, true);
       assert.equal(livOk.data.requiresFaceKyc, false);
+      assert.equal(livOk.data.kycReverifyRequired, false);
       assert.equal(livOk.data.requiresOnboarding, false);
       assert.equal(livOk.data.user.trustScore, 100);
 
@@ -360,10 +392,52 @@ async function main() {
       assert.equal(replay.status, 400);
       assert.equal(replay.data.code, 'KYC_LIVENESS_SESSION_EXPIRED');
 
+      // Risk-Based Re-verify Trigger: changing avatar flags kycReverifyRequired='avatar_changed'
+      const avatarChanged = await req('PATCH', '/profile/me', {
+        token: livOk.data.accessToken,
+        body: { avatarUrl: 'https://cdn.example.com/new-avatar-c.jpg' },
+      });
+      assert.equal(avatarChanged.status, 200);
+      assert.equal(avatarChanged.data.kycReverifyRequired, true);
+      assert.equal(avatarChanged.data.kycReverifyReason, 'avatar_changed');
+
+      const blockedReverify = await req('POST', '/sessions/live', {
+        token: livOk.data.accessToken,
+        body: {
+          timeSlot: 'now',
+          vibeCategory: 'seafood_street',
+          billPolicy: 'campuchia',
+          lat: 10.794,
+          lng: 106.699,
+        },
+      });
+      assert.equal(blockedReverify.status, 403);
+      assert.equal(blockedReverify.data.code, 'KYC_REVERIFY_REQUIRED');
+
+      // Quick Re-verify clears risk flag and restores 1-tap Lên Đèn
+      const reverifySess = await req('POST', '/auth/kyc-liveness/session', {
+        token: livOk.data.accessToken,
+      });
+      const reverifyOk = await req('POST', '/auth/kyc-liveness/verify', {
+        token: livOk.data.accessToken,
+        body: {
+          sessionId: reverifySess.data.sessionId,
+          selfieUrl: 'https://cdn.example.com/selfie-c-reverify.jpg',
+          completedSteps: reverifySess.data.steps.map((s: any) => s.code),
+          capturedViaCamera: true,
+          faceDetected: true,
+          livenessFramesCount: 6,
+          motionScore: 0.35,
+        },
+      });
+      assert.equal(reverifyOk.status, 201);
+      assert.equal(reverifyOk.data.kycReverifyRequired, false);
+      assert.equal(reverifyOk.data.trustScoreBonusApplied, 0);
+
       userC = {
-        userId: livOk.data.user.id,
-        accessToken: livOk.data.accessToken,
-        refreshToken: livOk.data.refreshToken,
+        userId: reverifyOk.data.user.id,
+        accessToken: reverifyOk.data.accessToken,
+        refreshToken: reverifyOk.data.refreshToken,
       };
     });
 
@@ -690,10 +764,10 @@ async function main() {
       );
       assert.ok(distFuzz >= 195 && distFuzz <= 405, `Fuzz distance ${distFuzz}m out of [200,400]`);
 
-      for (const [tok, coords, vibe, slot] of [
-        [userB.accessToken, exactB, 'craft_beer', 'now'],
-        [userC.accessToken, exactC, 'seafood_street', 'tonight'],
-        [userD.accessToken, exactD, 'cocktail_bar', 'now'],
+      for (const [tok, coords, vibe, slot, tonightSelfieUrl] of [
+        [userB.accessToken, exactB, 'craft_beer', 'now', 'https://cdn.example.com/tonight-b.jpg'],
+        [userC.accessToken, exactC, 'seafood_street', 'tonight', undefined],
+        [userD.accessToken, exactD, 'cocktail_bar', 'now', undefined],
       ] as const) {
         const res = await req('POST', '/sessions/live', {
           token: tok,
@@ -705,9 +779,16 @@ async function main() {
             lat: coords.lat,
             lng: coords.lng,
             searchRadiusMeters: 5000,
+            ...(tonightSelfieUrl ? { tonightSelfieUrl } : {}),
           },
         });
         assert.equal(res.status, 201);
+        if (tonightSelfieUrl) {
+          assert.equal(res.data.isVerifiedTonight, true);
+          assert.equal(res.data.liveBadgeLabel, 'Vừa xác thực tối nay ✓');
+        } else {
+          assert.equal(res.data.isVerifiedTonight, false);
+        }
       }
     });
 
@@ -904,6 +985,8 @@ async function main() {
       // Ensure User B's exact coordinates are NOT returned
       const cardB = feed.data.cards.find((c: any) => c.userId === userB.userId);
       assert.ok(cardB, 'User B must be in feed');
+      assert.equal(cardB.isVerifiedTonight, true, 'User B opted into tonight check-in badge');
+      assert.equal(cardB.liveBadgeLabel, 'Vừa xác thực tối nay ✓');
       assert.ok(cardB.radarLocation?.lat === cardB.radarLat && typeof cardB.distanceMeters === 'number');
       const leakCheck = haversineMeters(exactB.lat, exactB.lng, cardB.radarLat, cardB.radarLng);
       assert.ok(leakCheck >= 195 && leakCheck <= 405, `Card B fuzzed offset=${leakCheck}m`);

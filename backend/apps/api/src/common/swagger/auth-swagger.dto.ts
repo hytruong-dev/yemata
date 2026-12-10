@@ -115,13 +115,23 @@ export class AuthTokensResponseDto {
   @ApiProperty({
     example: true,
     description:
-      'true nếu user chưa quét khuôn mặt xác thực người thật (Hard Gate) -> Frontend bắt buộc hoàn tất bước quét mặt trên /kyc',
+      'true nếu user chưa quét khuôn mặt xác thực người thật hoặc cần quét lại theo rủi ro',
   })
   requiresFaceKyc!: boolean;
 
+  @ApiPropertyOptional({ example: false })
+  kycReverifyRequired?: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['avatar_changed', 'new_device', 'inactivity_14d', 'low_trust_score', 'reported_suspicious'],
+    example: null,
+  })
+  kycReverifyReason?: string | null;
+
   @ApiProperty({
     example: true,
-    description: 'true nếu cần hoàn tất 18+ hoặc quét khuôn mặt KYC trước khi vào app',
+    description: 'true nếu cần hoàn tất 18+ hoặc quét khuôn mặt KYC trước khi dùng tính năng tương tác',
   })
   requiresOnboarding!: boolean;
 
@@ -164,6 +174,12 @@ export class VerifyAgeKycResponseDto {
 
   @ApiProperty({ example: false })
   requiresFaceKyc!: boolean;
+
+  @ApiPropertyOptional({ example: false })
+  kycReverifyRequired?: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: null })
+  kycReverifyReason?: string | null;
 
   @ApiProperty({ example: false })
   requiresOnboarding!: boolean;
@@ -276,6 +292,12 @@ export class KycLivenessVerifyResponseDto {
 
   @ApiProperty({ example: false })
   requiresFaceKyc!: boolean;
+
+  @ApiPropertyOptional({ example: false })
+  kycReverifyRequired?: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: null })
+  kycReverifyReason?: string | null;
 
   @ApiProperty({ example: false })
   requiresOnboarding!: boolean;
