@@ -28,6 +28,7 @@ interface ProfileRow {
   earned_badges: Record<string, number>;
   is_kyc_verified: boolean;
   kyc_verified_at: string | null;
+  kyc_face_enrolled_at: string | null;
   kyc_reverify_required: boolean;
   kyc_reverify_reason: string | null;
   trust_score: number;
@@ -47,8 +48,8 @@ export class ProfileService {
     const res = await this.db.query<ProfileRow>(
       `SELECT id, phone, email, display_name, birth_date::text, gender, job_title,
               avatar_url, photos, drinking_capacity, fav_drinks, fav_foods, style_tags,
-              earned_badges, is_kyc_verified, kyc_verified_at::text, kyc_reverify_required,
-              kyc_reverify_reason, trust_score, account_status, subscription_tier,
+              earned_badges, is_kyc_verified, kyc_verified_at::text, kyc_face_enrolled_at::text,
+              kyc_reverify_required, kyc_reverify_reason, trust_score, account_status, subscription_tier,
               created_at::text
        FROM users WHERE id = $1`,
       [userId],
@@ -94,8 +95,8 @@ export class ProfileService {
        WHERE id = $1
        RETURNING id, phone, email, display_name, birth_date::text, gender, job_title,
                  avatar_url, photos, drinking_capacity, fav_drinks, fav_foods, style_tags,
-                 earned_badges, is_kyc_verified, kyc_verified_at::text, kyc_reverify_required,
-                 kyc_reverify_reason, trust_score, account_status, subscription_tier,
+                 earned_badges, is_kyc_verified, kyc_verified_at::text, kyc_face_enrolled_at::text,
+                 kyc_reverify_required, kyc_reverify_reason, trust_score, account_status, subscription_tier,
                  created_at::text`,
       [
         userId,
@@ -175,6 +176,8 @@ export class ProfileService {
       isAdultVerified: hasRealDob && isAdult(row.birth_date),
       isKycVerified: risk.isKycVerified,
       kycVerifiedAt: risk.kycVerifiedAt,
+      kycFaceEnrolled: Boolean(row.kyc_face_enrolled_at),
+      kycFaceEnrolledAt: row.kyc_face_enrolled_at,
       kycReverifyRequired: risk.kycReverifyRequired,
       kycReverifyReason: risk.kycReverifyReason,
       requiresFaceKyc: risk.requiresFaceKyc,

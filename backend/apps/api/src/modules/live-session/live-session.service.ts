@@ -1,5 +1,10 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   checkContentModeration,
   UpsertLiveSessionDto,
@@ -16,12 +21,17 @@ import {
 } from '../../common/utils/geo-fuzzing.util';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
+import {
+  FaceBiometricsService,
+  FaceMatchResult,
+} from '../face-biometrics/face-biometrics.service';
 
 @Injectable()
 export class LiveSessionService {
   constructor(
     private readonly db: DatabaseService,
     private readonly redis: RedisService,
+    private readonly faceBiometrics: FaceBiometricsService,
     @InjectQueue(QUEUE_NAMES.LIVE_SESSION)
     private readonly liveSessionQueue: Queue,
   ) {}
@@ -60,6 +70,25 @@ export class LiveSessionService {
     const expiresAt = this.computeSessionExpiry(new Date());
     const ttlMs = Math.max(60_000, expiresAt.getTime() - Date.now());
     const ttlSeconds = Math.ceil(ttlMs / 1000);
+
+    let tonightFaceMatch: FaceMatchResult | null = null;
+    if (dto.tonightSelfieUrl) {
+      tonightFaceMatch = await this.faceBiometrics.verifyAgainstEnrollment({
+        userId,
+        selfieUrl: dto.tonightSelfieUrl,
+        purpose: 'tonight_checkin',
+        enrollIfMissing: false,
+        throwOnMismatch: true,
+      });
+      if (tonightFaceMatch.status === 'not_enrolled') {
+        throw new ForbiddenException({
+          code: YEMATA_ERROR_CODES.KYC_FACE_NOT_ENROLLED,
+          message:
+            'Bạn cần hoàn tất quét khuôn mặt KYC 1 lần trước khi chụp check-in tối nay.',
+          detail: 'User has no enrolled face biometric template.',
+        });
+      }
+    }
 
     // Deactivate any previous active session for this user
     await this.db.query(
@@ -153,6 +182,7 @@ export class LiveSessionService {
       isVerifiedTonight,
       tonightVerifiedAt: row.tonight_verified_at,
       liveBadgeLabel: isVerifiedTonight ? YEMATA_CONSTANTS.TONIGHT_LIVE_BADGE_LABEL : null,
+      ...(tonightFaceMatch ? { faceMatch: tonightFaceMatch } : {}),
       expiresAt: row.expires_at,
       createdAt: row.created_at,
     };

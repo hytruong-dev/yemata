@@ -228,3 +228,45 @@ flowchart TD
   5. `frontend/src/components/organisms/discovery-swipe-view.tsx` & `geo-radar-panel.tsx`: hiển thị badge **`Vừa xác thực tối nay ✓`** khi `isVerifiedTonight === true`.
   6. `frontend/src/app/kyc/handoff/[token]/page.tsx`: tái sử dụng `FaceLivenessScanner` với `livenessSteps` từ `/public` và gửi kèm `liveness` vào `/complete`.
 
+---
+
+## 7. Nâng Cấp v2 (2026-12-10): Nhận Diện Cử Chỉ Thật (MediaPipe) + Viền Đỏ + Đối Chiếu Sinh Trắc Khuôn Mặt 1:1
+
+> **Migration:** `0004_kyc_face_biometric_match.sql`  
+> **Engine FE:** `@mediapipe/tasks-vision` (tự host tại `frontend/public/mediapipe/`)  
+> **Engine BE:** `@vladmandic/face-api` + `@tensorflow/tfjs-backend-wasm` (100% self-hosted trên máy chủ YÊMATA, không gửi ảnh ra bên thứ ba)
+
+### 7.1. Sửa triệt để lỗi "không làm theo cử chỉ vẫn pass" & thêm Viền Đỏ (`border-red-500`)
+- Thay hoàn toàn thuật toán pixel-diff cũ bằng **MediaPipe `FaceLandmarker` + `GestureRecognizer`**:
+  - `turn_left_right`: phải quay rõ cả 2 bên (`|yaw| >= 16°` bên trái **và** `|yaw| >= 16°` bên phải). Ngẩng/cúi hoặc đứng yên quá `2.6s` → **Viền đỏ + cảnh báo**.
+  - `blink_twice`: máy trạng thái chớp mắt thật (`open → closed → open`, đủ **2 chu kỳ**).
+  - `smile_natural`: `mouthSmile` blendshape `>= 0.55` giữ liên tục `750ms`.
+  - Cử chỉ tay (`thumbs_up` 👍, `peace_sign` ✌️, `pointing_up` ☝️, `wave_hand` 👋): nhận diện cử chỉ thật (`score >= 0.65`, riêng `wave_hand` đòi hỏi biên độ vẫy cổ tay `>= 0.08`).
+  - **Sai cử chỉ → Viền đỏ lập tức:** nếu yêu cầu 👍 mà người dùng giơ ✌️/✊/🖐️/👎, khung oval lập tức chuyển **viền đỏ (`border-red-500`)**, tụt thanh tiến độ và ghi rõ *"Sai cử chỉ! Hệ thống thấy ✌️ — yêu cầu 👍"*.
+  - Không thấy mặt / nhiều hơn 1 khuôn mặt / lệch khỏi khung oval → **Viền đỏ lập tức**.
+- Sau khi qua 2 bước thử thách, scanner chuyển sang bước ngắn **căn mặt nhìn thẳng** (`aligning_snapshot`) để chụp tấm ảnh rõ mặt, không bị tay che phục vụ đối chiếu 1:1.
+
+### 7.2. Đối chiếu khuôn mặt 1:1 & Tính minh bạch giữa lần quét đầu và các lần sau
+1. **Lần quét hợp lệ đầu tiên (Enrollment):**
+   - Backend tự giải mã ảnh đã upload (`MediaService.readStoredImage`, chống SSRF), kiểm tra bắt buộc có **đúng 1 khuôn mặt rõ (`score >= 0.80`), đủ gần (`widthRatio >= 0.18`), nhìn thẳng (`yawRatio ∈ [0.28, 0.72]`)**.
+   - Trích xuất vector sinh trắc 128 chiều (`users.kyc_face_descriptor`) và lưu `kyc_face_enrolled_at`.
+   - Trả về `faceMatch: { status: "enrolled", matched: true, similarity: 100, distance: 0, threshold: 0.5, ... }`.
+2. **Mọi lần quét sau (Re-verify, QR Handoff, và Chụp check-in tối nay `tonightSelfieUrl`):**
+   - Backend tính khoảng cách Euclidean 128 chiều với khuôn mặt gốc đã đăng ký:
+     - **Khớp (`distance <= 0.50`, độ giống `>= 50%`):** Cho qua, reset `kyc_face_mismatch_count = 0`, trả về `faceMatch: { status: "matched", similarity: 71..98, ... }` để hiển thị minh bạch cho người dùng.
+     - **Khuôn mặt người khác (`distance > 0.50`):** Từ chối ngay với **`403 KYC_FACE_MISMATCH`** kèm `{ similarity, threshold, mismatchCount }`, **KHÔNG ghi đè mẫu gốc**, và tăng `kyc_face_mismatch_count`.
+     - **Lệch `>= 3` lần liên tiếp:** Tự động gắn cờ `kyc_reverify_required = TRUE, kyc_reverify_reason = 'face_mismatch'` khóa các hành động tương tác cho tới khi **chính chủ tài khoản** quét khớp trở lại.
+3. **Minh bạch lịch sử đối chiếu (Nghị định 13/2023/NĐ-CP):**
+   - Endpoint mới **`GET /api/auth/kyc-face/status`** trả về trạng thái đã đăng ký mẫu gốc, số lần lệch, ngưỡng yêu cầu (%) và 20 lần đối chiếu gần nhất (`kyc_face_verifications`) — **tuyệt đối không bao giờ trả `kyc_face_descriptor` ra ngoài**.
+   - Khi user xóa tài khoản (`DELETE /api/profile/me`), cả `kyc_face_descriptor` lẫn toàn bộ `kyc_face_verifications` tự động xóa vĩnh viễn (`ON DELETE CASCADE`).
+
+### 7.3. Mã lỗi mới bổ sung
+| HTTP | `code` | Ý nghĩa |
+| :---: | :--- | :--- |
+| `400` | `KYC_FACE_NOT_DETECTED` | Ảnh upload không tìm thấy khuôn mặt rõ ràng |
+| `400` | `KYC_FACE_MULTIPLE` | Phát hiện > 1 khuôn mặt trong khung hình |
+| `400` | `KYC_FACE_LOW_QUALITY` | Ảnh mờ, quá xa hoặc không nhìn thẳng camera |
+| `403` | `KYC_FACE_MISMATCH` | Khuôn mặt không khớp chủ tài khoản (kèm `faceMatch.similarity`, `mismatchCount`) |
+| `403` | `KYC_FACE_NOT_ENROLLED` | Chưa có mẫu khuôn mặt gốc (khi gửi `tonightSelfieUrl` ở Lên Đèn) |
+
+

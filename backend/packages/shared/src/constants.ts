@@ -72,13 +72,29 @@ export const YEMATA_CONSTANTS = {
   ],
 
   // KYC Random Gestures & Hybrid Risk-Based Face Liveness (FR-01 BR-01.3)
-  KYC_GESTURES: ['thumbs_up', 'hold_glass', 'peace_sign', 'wave_hand'] as const,
+  // Every gesture below is machine-verifiable on-device (MediaPipe GestureRecognizer).
+  KYC_GESTURES: ['thumbs_up', 'peace_sign', 'wave_hand', 'pointing_up'] as const,
   KYC_LIVENESS_MOVEMENTS: ['turn_left_right', 'blink_twice', 'smile_natural'] as const,
   KYC_LIVENESS_SESSION_TTL_SECONDS: 300,
   KYC_LIVENESS_MIN_FRAMES: 3,
   KYC_LIVENESS_MIN_MOTION_SCORE: 0.15,
   KYC_REVERIFY_INACTIVITY_DAYS: 14,
   KYC_REVERIFY_TRUST_THRESHOLD: 80,
+  /** Minimum real wall-clock time a genuine 2-step liveness scan can take. */
+  KYC_LIVENESS_MIN_DURATION_MS: 2500,
+  /** Minimum head yaw (degrees) the user must reach on BOTH sides for turn_left_right. */
+  KYC_LIVENESS_MIN_YAW_DEG: 15,
+  /** Minimum on-device classifier confidence for hand gestures / smile. */
+  KYC_LIVENESS_MIN_GESTURE_SCORE: 0.6,
+  KYC_LIVENESS_MIN_SMILE_SCORE: 0.5,
+  // Face biometric matching (128-d face descriptor, euclidean distance)
+  /** Same person when distance <= threshold (industry default 0.6; YÊMATA uses a strict 0.5). */
+  KYC_FACE_MATCH_THRESHOLD: 0.5,
+  KYC_FACE_MIN_DETECTION_SCORE: 0.8,
+  /** Face box must cover at least this fraction of the image width (not too far). */
+  KYC_FACE_MIN_WIDTH_RATIO: 0.18,
+  /** After N consecutive mismatches the account is flagged for re-verification. */
+  KYC_FACE_MAX_MISMATCHES: 3,
   TONIGHT_LIVE_BADGE_LABEL: 'Vừa xác thực tối nay ✓',
 } as const;
 

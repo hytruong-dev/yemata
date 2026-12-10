@@ -2,11 +2,12 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import type { FaceMatchResult } from "@/lib/api/types";
 import {
   KycBadge,
   PrimaryGradientButton,
@@ -32,9 +33,12 @@ export function KycProfileView() {
     requiresFaceKyc,
     logout,
   } = useAuth();
+  const needsReverify = Boolean(user?.kycReverifyRequired) || requiresFaceKyc;
   const [kycVerified, setKycVerified] = React.useState(
-    Boolean(user?.isKycVerified) && !requiresFaceKyc,
+    Boolean(user?.isKycVerified) && !needsReverify,
   );
+  const [forceRescan, setForceRescan] = React.useState(false);
+  const [faceMatch, setFaceMatch] = React.useState<FaceMatchResult | null>(null);
   const [showHandoffHint, setShowHandoffHint] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [leaving, setLeaving] = React.useState(false);
@@ -50,10 +54,12 @@ export function KycProfileView() {
   });
 
   React.useEffect(() => {
-    if (user?.isKycVerified && !requiresFaceKyc) {
+    if (user?.isKycVerified && !needsReverify) {
       setKycVerified(true);
+    } else if (needsReverify) {
+      setKycVerified(false);
     }
-  }, [user?.isKycVerified, requiresFaceKyc]);
+  }, [user?.isKycVerified, needsReverify]);
 
   async function handleBack() {
     if (requiresAgeVerification) {
@@ -213,27 +219,45 @@ export function KycProfileView() {
           </span>
         </div>
 
-        {kycVerified ? (
-          <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-950/25 px-4 py-3">
-            <Avatar className="size-14 border-2 border-emerald-400/70">
-              <AvatarImage
-                src={selfiePreview || undefined}
-                alt="Selfie KYC"
-                className="object-cover"
-              />
-              <AvatarFallback className="bg-[#13223D] text-sm font-bold text-[#F8FAFC]">
-                {(user?.displayName || "YM").slice(0, 2).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex flex-col gap-1.5">
-              <KycBadge
-                label={`KYC Đã xác thực ✓ (+${trustBonus} Trust)`}
-                className="px-3 py-1 text-xs"
-              />
-              <p className="text-xs text-[#94A3B8]">
-                Đã xác thực người thật. Tiếp tục điền hồ sơ bên dưới.
-              </p>
+        {kycVerified && !forceRescan ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-950/25 px-4 py-3">
+            <div className="flex items-center gap-3">
+              <Avatar className="size-14 border-2 border-emerald-400/70">
+                <AvatarImage
+                  src={selfiePreview || undefined}
+                  alt="Selfie KYC"
+                  className="object-cover"
+                />
+                <AvatarFallback className="bg-[#13223D] text-sm font-bold text-[#F8FAFC]">
+                  {(user?.displayName || "YM").slice(0, 2).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex flex-col gap-1.5">
+                <KycBadge
+                  label={
+                    faceMatch?.status === "matched" && faceMatch.similarity != null
+                      ? `Khớp chủ tài khoản ${faceMatch.similarity}% ✓`
+                      : `KYC Đã xác thực ✓ (+${trustBonus} Trust)`
+                  }
+                  className="px-3 py-1 text-xs"
+                />
+                <p className="text-xs text-[#94A3B8]">
+                  {faceMatch?.status === "enrolled"
+                    ? "Đã lưu mẫu sinh trắc khuôn mặt gốc. Mọi lần quét sau sẽ đối chiếu 1:1."
+                    : "Đã xác thực khuôn mặt chủ tài khoản. Tiếp tục điền hồ sơ bên dưới."}
+                </p>
+              </div>
             </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setForceRescan(true)}
+              className="border-[#38BDF8]/40 bg-[#071633] text-xs text-[#38BDF8] hover:bg-[#0D2147]"
+            >
+              <RefreshCw className="size-3.5" />
+              Quét đối chiếu lại
+            </Button>
           </div>
         ) : (
           <>
@@ -244,7 +268,9 @@ export function KycProfileView() {
                 setSelfieUrl(result.selfieUrl);
                 setSelfiePreview(result.previewUrl);
                 setTrustBonus(result.trustBonus ?? 15);
+                setFaceMatch(result.faceMatch ?? null);
                 setKycVerified(Boolean(result.kycVerified ?? true));
+                setForceRescan(false);
                 if (result.user) {
                   setSessionFromAuth({
                     user: result.user,

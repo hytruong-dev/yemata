@@ -124,7 +124,15 @@ export class AuthTokensResponseDto {
 
   @ApiPropertyOptional({
     nullable: true,
-    enum: ['avatar_changed', 'new_device', 'inactivity_14d', 'low_trust_score', 'reported_suspicious'],
+    enum: [
+      'avatar_changed',
+      'new_device',
+      'inactivity_14d',
+      'low_trust_score',
+      'reported_suspicious',
+      'face_mismatch',
+      'face_enrollment_required',
+    ],
     example: null,
   })
   kycReverifyReason?: string | null;
@@ -191,15 +199,135 @@ export class VerifyAgeKycResponseDto {
 export class KycLivenessStepDto {
   @ApiProperty({
     example: 'turn_left_right',
-    description: 'Mã bước thử thách (turn_left_right | blink_twice | smile_natural | thumbs_up | hold_glass | peace_sign | wave_hand)',
+    description:
+      'Mã bước thử thách (turn_left_right | blink_twice | smile_natural | thumbs_up | peace_sign | pointing_up | wave_hand)',
   })
   code!: string;
 
   @ApiProperty({ example: 1 })
   order!: number;
 
-  @ApiProperty({ example: 'Đưa khuôn mặt vào khung oval, quay nhẹ sang trái rồi sang phải' })
+  @ApiProperty({ example: 'Quay đầu rõ sang trái rồi quay sang phải trong khung oval' })
   instruction!: string;
+}
+
+export class LivenessStepEvidenceSwaggerDto {
+  @ApiProperty({ example: 'turn_left_right' })
+  code!: string;
+
+  @ApiProperty({ example: 2400 })
+  durationMs!: number;
+
+  @ApiProperty({ example: 18 })
+  framesObserved!: number;
+
+  @ApiPropertyOptional({ example: 22.5, description: 'Góc quay đầu sang trái (độ) cho turn_left_right' })
+  yawLeftMaxDeg?: number;
+
+  @ApiPropertyOptional({ example: 24.1, description: 'Góc quay đầu sang phải (độ) cho turn_left_right' })
+  yawRightMaxDeg?: number;
+
+  @ApiPropertyOptional({ example: 2, description: 'Số lần chớp mắt hoàn chỉnh cho blink_twice' })
+  blinkCount?: number;
+
+  @ApiPropertyOptional({ example: 0.78, description: 'Điểm blendshape cười (0..1) cho smile_natural' })
+  smileScore?: number;
+
+  @ApiPropertyOptional({ example: 0.86, description: 'Độ tự tin nhận diện cử chỉ tay (0..1)' })
+  gestureScore?: number;
+
+  @ApiPropertyOptional({ example: 0.14, description: 'Biên độ vẫy cổ tay ngang chuẩn hóa (0..1) cho wave_hand' })
+  waveAmplitude?: number;
+
+  @ApiPropertyOptional({ example: 0, description: 'Số khung hình phát hiện sai cử chỉ (viền đỏ)' })
+  wrongActionFrames?: number;
+}
+
+export class FaceMatchResultSwaggerDto {
+  @ApiProperty({ enum: ['enrolled', 'matched', 'mismatch', 'not_enrolled'], example: 'enrolled' })
+  status!: 'enrolled' | 'matched' | 'mismatch' | 'not_enrolled';
+
+  @ApiProperty({ example: true })
+  matched!: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: 88, description: 'Độ tương đồng khuôn mặt 0..100% (minh bạch cho người dùng)' })
+  similarity!: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 0.2899, description: 'Khoảng cách Euclidean 128-d (càng thấp càng giống, ngưỡng <= 0.50)' })
+  distance!: number | null;
+
+  @ApiProperty({ example: 0.5 })
+  threshold!: number;
+
+  @ApiProperty({ example: 0.995 })
+  detectionScore!: number;
+
+  @ApiPropertyOptional({ nullable: true, example: '2026-12-10T08:00:00.000Z' })
+  enrolledAt!: string | null;
+
+  @ApiProperty({ example: 0 })
+  mismatchCount!: number;
+}
+
+export class KycFaceAuditItemDto {
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
+  id!: string;
+
+  @ApiProperty({ enum: ['kyc_liveness', 'kyc_handoff', 'tonight_checkin'], example: 'kyc_liveness' })
+  purpose!: string;
+
+  @ApiProperty({ enum: ['enrolled', 'matched', 'mismatch', 'rejected'], example: 'matched' })
+  outcome!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: 86 })
+  similarity!: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 0.14 })
+  distance!: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 0.99 })
+  detectionScore!: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: null })
+  reason!: string | null;
+
+  @ApiProperty({ example: '2026-12-10T08:00:00.000Z' })
+  createdAt!: string;
+}
+
+export class KycFaceStatusResponseDto {
+  @ApiProperty({ example: true })
+  isKycVerified!: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: '2026-12-10T08:00:00.000Z' })
+  kycVerifiedAt!: string | null;
+
+  @ApiProperty({ example: true })
+  faceEnrolled!: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: '2026-12-10T08:00:00.000Z' })
+  faceEnrolledAt!: string | null;
+
+  @ApiProperty({ example: false })
+  kycReverifyRequired!: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: null })
+  kycReverifyReason!: string | null;
+
+  @ApiProperty({ example: 0 })
+  mismatchCount!: number;
+
+  @ApiProperty({ example: 3 })
+  maxMismatchesBeforeLock!: number;
+
+  @ApiProperty({ example: 0.5 })
+  matchThresholdDistance!: number;
+
+  @ApiProperty({ example: 50 })
+  matchThresholdPercent!: number;
+
+  @ApiProperty({ type: [KycFaceAuditItemDto] })
+  recentVerifications!: KycFaceAuditItemDto[];
 }
 
 export class KycLivenessSessionResponseDto {
@@ -209,7 +337,7 @@ export class KycLivenessSessionResponseDto {
   @ApiProperty({ type: [KycLivenessStepDto] })
   steps!: KycLivenessStepDto[];
 
-  @ApiProperty({ enum: ['thumbs_up', 'hold_glass', 'peace_sign', 'wave_hand'], example: 'thumbs_up' })
+  @ApiProperty({ enum: ['thumbs_up', 'peace_sign', 'wave_hand', 'pointing_up'], example: 'thumbs_up' })
   gesture!: string;
 
   @ApiProperty({ example: 'Giơ ngón cái 👍 rõ khuôn mặt trước camera' })
@@ -258,8 +386,20 @@ export class KycLivenessVerifySwaggerDto {
   @ApiProperty({ example: 12, minimum: 3, description: 'Số khung hình đã phân tích từ live camera' })
   livenessFramesCount!: number;
 
-  @ApiProperty({ example: 0.42, minimum: 0.15, maximum: 1, description: 'Điểm chuyển động khuôn mặt (0.15 - 1.0)' })
+  @ApiProperty({ example: 0.42, minimum: 0, maximum: 1, description: 'Điểm chuyển động khuôn mặt (0 - 1.0)' })
   motionScore!: number;
+
+  @ApiProperty({ example: 'mediapipe-tasks-vision@0.10', description: 'Engine phân tích khuôn mặt & cử chỉ trên thiết bị' })
+  livenessEngine!: string;
+
+  @ApiProperty({ example: 5400, minimum: 2500, description: 'Tổng thời gian quét thực tế (ms)' })
+  scanDurationMs!: number;
+
+  @ApiPropertyOptional({ default: false, example: false, description: 'true nếu từng phát hiện >1 khuôn mặt trong lúc quét' })
+  multipleFacesDetected?: boolean;
+
+  @ApiProperty({ type: [LivenessStepEvidenceSwaggerDto], description: 'Bằng chứng đo đạc từng bước thử thách' })
+  stepEvidence!: LivenessStepEvidenceSwaggerDto[];
 
   @ApiPropertyOptional({ default: true, example: true })
   kycConsent?: boolean;
@@ -286,6 +426,9 @@ export class KycLivenessVerifyResponseDto {
 
   @ApiProperty({ example: true })
   kycVerified!: boolean;
+
+  @ApiProperty({ type: FaceMatchResultSwaggerDto, description: 'Kết quả đăng ký mẫu hoặc so khớp khuôn mặt 1:1 phía server' })
+  faceMatch!: FaceMatchResultSwaggerDto;
 
   @ApiProperty({ example: false })
   requiresAgeVerification!: boolean;
@@ -316,7 +459,7 @@ export class KycLivenessVerifyResponseDto {
 }
 
 export class KycChallengeResponseDto {
-  @ApiProperty({ enum: ['thumbs_up', 'hold_glass', 'peace_sign', 'wave'], example: 'thumbs_up' })
+  @ApiProperty({ enum: ['thumbs_up', 'peace_sign', 'wave_hand', 'pointing_up'], example: 'thumbs_up' })
   gesture!: string;
 
   @ApiProperty({ example: 'Giơ ngón cái 👍 rõ khuôn mặt trước camera' })
@@ -339,7 +482,7 @@ export class KycHandoffCreateResponseDto {
   @ApiProperty({ example: 'http://localhost:3000/kyc/handoff/7xP3aB9...' })
   handoffUrl!: string;
 
-  @ApiProperty({ enum: ['thumbs_up', 'hold_glass', 'peace_sign', 'wave_hand'], example: 'thumbs_up' })
+  @ApiProperty({ enum: ['thumbs_up', 'peace_sign', 'wave_hand', 'pointing_up'], example: 'thumbs_up' })
   gesture!: string;
 
   @ApiProperty({ example: 'Giơ ngón cái 👍 rõ khuôn mặt trước camera' })
@@ -376,6 +519,18 @@ export class CompleteKycHandoffLivenessDto {
 
   @ApiProperty({ example: 0.38 })
   motionScore!: number;
+
+  @ApiProperty({ example: 'mediapipe-tasks-vision@0.10' })
+  livenessEngine!: string;
+
+  @ApiProperty({ example: 5200 })
+  scanDurationMs!: number;
+
+  @ApiPropertyOptional({ default: false, example: false })
+  multipleFacesDetected?: boolean;
+
+  @ApiProperty({ type: [LivenessStepEvidenceSwaggerDto] })
+  stepEvidence!: LivenessStepEvidenceSwaggerDto[];
 }
 
 export class CompleteKycHandoffSwaggerDto {
@@ -405,11 +560,11 @@ export class CompleteKycHandoffSwaggerDto {
   })
   kycSelfieUrl!: string;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
     type: CompleteKycHandoffLivenessDto,
-    description: 'Thông số xác thực người thật (Face Liveness) từ Camera Mobile',
+    description: 'BẮT BUỘC: Bằng chứng quét người thật & cử chỉ từ Camera Mobile',
   })
-  liveness?: CompleteKycHandoffLivenessDto;
+  liveness!: CompleteKycHandoffLivenessDto;
 }
 
 export class KycHandoffPublicInfoResponseDto {
@@ -419,7 +574,7 @@ export class KycHandoffPublicInfoResponseDto {
   @ApiProperty({ enum: ['pending', 'completed'], example: 'pending' })
   status!: 'pending' | 'completed';
 
-  @ApiProperty({ enum: ['thumbs_up', 'hold_glass', 'peace_sign', 'wave_hand'], example: 'thumbs_up' })
+  @ApiProperty({ enum: ['thumbs_up', 'peace_sign', 'wave_hand', 'pointing_up'], example: 'thumbs_up' })
   gesture!: string;
 
   @ApiProperty({ example: 'Giơ ngón cái 👍 rõ khuôn mặt trước camera' })
@@ -445,7 +600,7 @@ export class KycHandoffStatusResponseDto {
   @ApiProperty({ enum: ['pending', 'completed'], example: 'completed' })
   status!: 'pending' | 'completed';
 
-  @ApiProperty({ enum: ['thumbs_up', 'hold_glass', 'peace_sign', 'wave_hand'], example: 'thumbs_up' })
+  @ApiProperty({ enum: ['thumbs_up', 'peace_sign', 'wave_hand', 'pointing_up'], example: 'thumbs_up' })
   gesture!: string;
 
   @ApiProperty({ example: 'Giơ ngón cái 👍 rõ khuôn mặt trước camera' })
@@ -465,6 +620,9 @@ export class KycHandoffStatusResponseDto {
 
   @ApiPropertyOptional({ example: true })
   kycVerified?: boolean;
+
+  @ApiPropertyOptional({ type: FaceMatchResultSwaggerDto })
+  faceMatch?: FaceMatchResultSwaggerDto;
 
   @ApiPropertyOptional({
     example: false,

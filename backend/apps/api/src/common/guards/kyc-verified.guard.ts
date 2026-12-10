@@ -28,8 +28,10 @@ export class KycVerifiedGuard implements CanActivate {
       kyc_reverify_required: boolean;
       kyc_reverify_reason: string | null;
       trust_score: number;
+      kyc_face_enrolled_at: string | null;
     }>(
-      `SELECT is_kyc_verified, kyc_verified_at::text, kyc_reverify_required, kyc_reverify_reason, trust_score
+      `SELECT is_kyc_verified, kyc_verified_at::text, kyc_reverify_required, kyc_reverify_reason, trust_score,
+              kyc_face_enrolled_at::text
        FROM users WHERE id = $1 LIMIT 1`,
       [userId],
     );

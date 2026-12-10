@@ -39,6 +39,7 @@ import {
   CompleteKycHandoffSwaggerDto,
   GoogleAuthSwaggerDto,
   KycChallengeResponseDto,
+  KycFaceStatusResponseDto,
   KycHandoffCreateResponseDto,
   KycHandoffPublicInfoResponseDto,
   KycHandoffStatusResponseDto,
@@ -187,7 +188,8 @@ export class AuthController {
   })
   @ApiForbiddenResponse({
     type: ApiErrorResponseDto,
-    description: 'Ngày sinh gửi kèm dưới 18 tuổi hoặc phiên không thuộc user hiện tại',
+    description:
+      'Khuôn mặt không khớp chủ tài khoản (`KYC_FACE_MISMATCH`), dưới 18 tuổi, hoặc phiên không thuộc user hiện tại',
   })
   async verifyKycLiveness(
     @CurrentUser() user: AuthUserPayload,
@@ -202,6 +204,21 @@ export class AuthController {
     );
     this.setAuthCookies(reply, result.accessToken, result.refreshToken);
     return result;
+  }
+
+  @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
+  @SkipAgeCheck()
+  @Get('kyc-face/status')
+  @ApiOperation({
+    summary: 'Xem trạng thái sinh trắc khuôn mặt & lịch sử đối chiếu 1:1 (Minh bạch theo NĐ 13)',
+    description:
+      'Trả về trạng thái đã đăng ký khuôn mặt gốc hay chưa, số lần lệch khuôn mặt, ngưỡng khớp (%) và 20 lần đối chiếu gần nhất (tuyệt đối không lộ vector sinh trắc).',
+  })
+  @ApiOkResponse({ type: KycFaceStatusResponseDto })
+  @ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Chưa đăng nhập' })
+  getKycFaceStatus(@CurrentUser() user: AuthUserPayload) {
+    return this.authService.getKycFaceStatus(user.sub);
   }
 
   @ApiBearerAuth()

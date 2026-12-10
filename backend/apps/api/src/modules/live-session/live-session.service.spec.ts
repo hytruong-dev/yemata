@@ -3,7 +3,7 @@ import { LiveSessionService } from './live-session.service';
 
 describe('LiveSession TTL Policy (FR-03 BR-03.2)', () => {
   // Pure helper test without DB/Redis side effects
-  const service = new LiveSessionService(null as never, null as never, null as never);
+  const service = new LiveSessionService(null as never, null as never, null as never, null as never);
 
   it('uses 6-hour TTL when turned on at 18:00 VN time (expires 00:00 VN)', () => {
     // 18:00 VN (UTC+7) = 11:00 UTC

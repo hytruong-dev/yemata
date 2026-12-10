@@ -13,6 +13,7 @@ import {
   CompleteKycHandoffDto,
   GoogleAuthDto,
   isAdult,
+  LivenessTelemetryDto,
   OtpRequestDto,
   OtpVerifyDto,
   VerifyAgeKycDto,
@@ -26,6 +27,10 @@ import { evaluateKycRisk, hashDeviceFingerprint } from '../../common/utils/kyc-r
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import { NotificationService } from '../../infrastructure/notification/notification.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
+import {
+  FaceBiometricsService,
+  FaceMatchResult,
+} from '../face-biometrics/face-biometrics.service';
 
 interface UserAuthRow {
   id: string;
@@ -35,6 +40,7 @@ interface UserAuthRow {
   birth_date: string;
   is_kyc_verified: boolean;
   kyc_verified_at: string | null;
+  kyc_face_enrolled_at: string | null;
   kyc_reverify_required: boolean;
   kyc_reverify_reason: string | null;
   last_device_hash: string | null;
@@ -45,7 +51,7 @@ interface UserAuthRow {
 }
 
 const USER_AUTH_COLUMNS =
-  'id, phone, email, display_name, birth_date::text, is_kyc_verified, kyc_verified_at::text, kyc_reverify_required, kyc_reverify_reason, last_device_hash, trust_score, account_status, subscription_tier, gps_consent_at::text';
+  'id, phone, email, display_name, birth_date::text, is_kyc_verified, kyc_verified_at::text, kyc_face_enrolled_at::text, kyc_reverify_required, kyc_reverify_reason, last_device_hash, trust_score, account_status, subscription_tier, gps_consent_at::text';
 
 @Injectable()
 export class AuthService {
@@ -55,6 +61,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly notificationService: NotificationService,
+    private readonly faceBiometrics: FaceBiometricsService,
   ) {}
 
   async requestOtp(dto: OtpRequestDto) {
@@ -231,15 +238,9 @@ export class AuthService {
       });
     }
 
-    // Hybrid KYC model: allow 18+ age verification so user can view UI/profile cleanly;
-    // interactive actions (Lên Đèn, Swipe, Group Tables, Chat) strictly enforce KycVerifiedGuard!
-    const willVerifyKyc = Boolean(dto.kycSelfieUrl && dto.kycConsent);
-    const kycBonus =
-      willVerifyKyc && !existing.is_kyc_verified ? YEMATA_CONSTANTS.KYC_TRUST_BONUS : 0;
-    const nextTrustScore = Math.min(
-      YEMATA_CONSTANTS.MAX_TRUST_SCORE,
-      existing.trust_score + kycBonus,
-    );
+    // Security: verify-age-kyc handles 18+ DOB & Decree 13 GPS consent ONLY.
+    // Face KYC verification & 1:1 biometric enrollment/matching MUST go through
+    // POST /api/auth/kyc-liveness/verify or POST /api/auth/kyc-handoff/:token/complete.
     const deviceHash = hashDeviceFingerprint(deviceFingerprint);
 
     const updated = await this.db.query<UserAuthRow>(
@@ -249,14 +250,7 @@ export class AuthService {
            gender = COALESCE($4, gender),
            gps_consent_at = COALESCE(gps_consent_at, NOW()),
            kyc_consent_at = CASE WHEN $5 THEN COALESCE(kyc_consent_at, NOW()) ELSE kyc_consent_at END,
-           kyc_selfie_url = COALESCE($6, kyc_selfie_url),
-           kyc_gesture = COALESCE($7, kyc_gesture),
-           is_kyc_verified = CASE WHEN $8 THEN TRUE ELSE is_kyc_verified END,
-           kyc_verified_at = CASE WHEN $8 THEN NOW() ELSE kyc_verified_at END,
-           kyc_reverify_required = CASE WHEN $8 THEN FALSE ELSE kyc_reverify_required END,
-           kyc_reverify_reason = CASE WHEN $8 THEN NULL ELSE kyc_reverify_reason END,
-           last_device_hash = COALESCE($10, last_device_hash),
-           trust_score = $9,
+           last_device_hash = COALESCE($6, last_device_hash),
            updated_at = NOW()
        WHERE id = $1
        RETURNING ${USER_AUTH_COLUMNS}`,
@@ -266,10 +260,6 @@ export class AuthService {
         dto.displayName ?? null,
         dto.gender ?? null,
         dto.kycConsent,
-        dto.kycSelfieUrl ?? null,
-        dto.kycGesture ?? null,
-        willVerifyKyc,
-        nextTrustScore,
         deviceHash,
       ],
     );
@@ -287,7 +277,7 @@ export class AuthService {
       kycReverifyRequired: risk.kycReverifyRequired,
       kycReverifyReason: risk.kycReverifyReason,
       requiresOnboarding: risk.requiresFaceKyc,
-      trustScoreBonusApplied: kycBonus,
+      trustScoreBonusApplied: 0,
     };
   }
 
@@ -395,6 +385,10 @@ export class AuthService {
       faceDetected: dto.faceDetected,
       livenessFramesCount: dto.livenessFramesCount,
       motionScore: dto.motionScore,
+      livenessEngine: dto.livenessEngine,
+      scanDurationMs: dto.scanDurationMs,
+      multipleFacesDetected: dto.multipleFacesDetected,
+      stepEvidence: dto.stepEvidence,
     });
 
     const existingRes = await this.db.query<UserAuthRow>(
@@ -425,11 +419,6 @@ export class AuthService {
       });
     }
 
-    const kycBonus = !existing.is_kyc_verified ? YEMATA_CONSTANTS.KYC_TRUST_BONUS : 0;
-    const nextTrustScore = Math.min(
-      YEMATA_CONSTANTS.MAX_TRUST_SCORE,
-      existing.trust_score + kycBonus,
-    );
     const nextBirthDate = dto.birthDate ?? null;
     if (nextBirthDate && !dto.gpsConsent) {
       throw new BadRequestException({
@@ -439,6 +428,31 @@ export class AuthService {
         detail: 'gpsConsent must be true when verifying age.',
       });
     }
+
+    // Server-side 1:1 biometric enrollment (first scan) or owner face comparison (later scans)
+    let faceMatch: FaceMatchResult;
+    try {
+      faceMatch = await this.faceBiometrics.verifyAgainstEnrollment({
+        userId,
+        selfieUrl: dto.selfieUrl,
+        purpose: 'kyc_liveness',
+        enrollIfMissing: true,
+        throwOnMismatch: true,
+      });
+    } catch (err) {
+      // Consume session on face mismatch so mismatched telemetry cannot be replayed
+      const code = (err as { response?: { code?: string } }).response?.code;
+      if (code === YEMATA_ERROR_CODES.KYC_FACE_MISMATCH) {
+        await this.redis.client.del(key);
+      }
+      throw err;
+    }
+
+    const kycBonus = !existing.is_kyc_verified ? YEMATA_CONSTANTS.KYC_TRUST_BONUS : 0;
+    const nextTrustScore = Math.min(
+      YEMATA_CONSTANTS.MAX_TRUST_SCORE,
+      existing.trust_score + kycBonus,
+    );
 
     const deviceHash = hashDeviceFingerprint(deviceFingerprint);
 
@@ -488,6 +502,7 @@ export class AuthService {
     return {
       livenessPassed: true,
       kycVerified: true,
+      faceMatch,
       requiresAgeVerification,
       requiresFaceKyc: false,
       kycReverifyRequired: false,
@@ -496,6 +511,78 @@ export class AuthService {
       trustScoreBonusApplied: kycBonus,
       ...tokens,
       user: this.sanitizeUser(updatedUser),
+    };
+  }
+
+  /**
+   * Transparent self-service audit view for the logged-in user (Decree 13/2023/ND-CP):
+   * returns enrollment status, threshold %, mismatch count, and recent verification logs
+   * (NEVER exposes the biometric descriptor vector).
+   */
+  async getKycFaceStatus(userId: string) {
+    const [userRes, historyRes] = await Promise.all([
+      this.db.query<{
+        is_kyc_verified: boolean;
+        kyc_verified_at: string | null;
+        kyc_face_enrolled_at: string | null;
+        kyc_face_mismatch_count: number;
+        kyc_reverify_required: boolean;
+        kyc_reverify_reason: string | null;
+        trust_score: number;
+      }>(
+        `SELECT is_kyc_verified, kyc_verified_at::text, kyc_face_enrolled_at::text,
+                kyc_face_mismatch_count, kyc_reverify_required, kyc_reverify_reason, trust_score
+         FROM users WHERE id = $1`,
+        [userId],
+      ),
+      this.db.query<{
+        id: string;
+        purpose: string;
+        outcome: string;
+        distance: number | null;
+        similarity: number | null;
+        detection_score: number | null;
+        reason: string | null;
+        created_at: string;
+      }>(
+        `SELECT id, purpose, outcome, distance, similarity, detection_score, reason, created_at::text
+         FROM kyc_face_verifications
+         WHERE user_id = $1
+         ORDER BY created_at DESC
+         LIMIT 20`,
+        [userId],
+      ),
+    ]);
+
+    const user = userRes.rows[0];
+    if (!user) {
+      throw new UnauthorizedException({
+        code: YEMATA_ERROR_CODES.AUTH_USER_NOT_FOUND,
+        message: 'Không tìm thấy tài khoản.',
+      });
+    }
+    const risk = evaluateKycRisk(user);
+    return {
+      isKycVerified: risk.isKycVerified,
+      kycVerifiedAt: risk.kycVerifiedAt,
+      faceEnrolled: Boolean(user.kyc_face_enrolled_at),
+      faceEnrolledAt: user.kyc_face_enrolled_at,
+      kycReverifyRequired: risk.kycReverifyRequired,
+      kycReverifyReason: risk.kycReverifyReason,
+      mismatchCount: user.kyc_face_mismatch_count,
+      maxMismatchesBeforeLock: YEMATA_CONSTANTS.KYC_FACE_MAX_MISMATCHES,
+      matchThresholdDistance: YEMATA_CONSTANTS.KYC_FACE_MATCH_THRESHOLD,
+      matchThresholdPercent: Math.round((1 - YEMATA_CONSTANTS.KYC_FACE_MATCH_THRESHOLD) * 100),
+      recentVerifications: historyRes.rows.map((r) => ({
+        id: r.id,
+        purpose: r.purpose,
+        outcome: r.outcome,
+        similarity: r.similarity,
+        distance: r.distance,
+        detectionScore: r.detection_score,
+        reason: r.reason,
+        createdAt: r.created_at,
+      })),
     };
   }
 
@@ -653,12 +740,10 @@ export class AuthService {
       });
     }
 
-    if (dto.liveness) {
-      const expectedSteps = record.livenessSteps ?? [
-        { code: record.gesture, order: 1, instruction: record.instruction },
-      ];
-      this.assertLivenessTelemetryValid(expectedSteps, dto.liveness);
-    }
+    const expectedSteps = record.livenessSteps ?? [
+      { code: record.gesture, order: 1, instruction: record.instruction },
+    ];
+    this.assertLivenessTelemetryValid(expectedSteps, dto.liveness);
 
     const existingRes = await this.db.query<UserAuthRow>(
       `SELECT ${USER_AUTH_COLUMNS} FROM users WHERE id = $1`,
@@ -670,6 +755,14 @@ export class AuthService {
         code: YEMATA_ERROR_CODES.AUTH_USER_NOT_FOUND,
         message: 'Không tìm thấy tài khoản.',
         detail: `User ${record.userId} does not exist.`,
+      });
+    }
+
+    if (!dto.kycConsent) {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.KYC_CONSENT_REQUIRED,
+        message: 'Theo Nghị định 13/2023/NĐ-CP, bạn cần đồng ý xác thực khuôn mặt KYC.',
+        detail: 'kycConsent must be true.',
       });
     }
 
@@ -697,79 +790,60 @@ export class AuthService {
       });
     }
 
-    const effectiveBirthDate = dto.birthDate ?? existing.birth_date;
-    let kycResult: {
-      accessToken: string;
-      refreshToken: string;
-      user: ReturnType<AuthService['sanitizeUser']>;
-      kycVerified: boolean;
-      requiresAgeVerification: boolean;
-      trustScoreBonusApplied: number;
+    // Server-side 1:1 biometric enrollment (first scan) or owner comparison (re-scan)
+    const faceMatch = await this.faceBiometrics.verifyAgainstEnrollment({
+      userId: record.userId,
+      selfieUrl: dto.kycSelfieUrl,
+      purpose: 'kyc_handoff',
+      enrollIfMissing: true,
+      throwOnMismatch: true,
+    });
+
+    const kycBonus = !existing.is_kyc_verified ? YEMATA_CONSTANTS.KYC_TRUST_BONUS : 0;
+    const nextTrustScore = Math.min(
+      YEMATA_CONSTANTS.MAX_TRUST_SCORE,
+      existing.trust_score + kycBonus,
+    );
+
+    const updated = await this.db.query<UserAuthRow>(
+      `UPDATE users
+       SET birth_date = COALESCE($2::date, birth_date),
+           display_name = COALESCE($3, display_name),
+           gender = COALESCE($4, gender),
+           gps_consent_at = COALESCE(gps_consent_at, NOW()),
+           kyc_consent_at = COALESCE(kyc_consent_at, NOW()),
+           kyc_selfie_url = $5,
+           kyc_gesture = $6,
+           is_kyc_verified = TRUE,
+           kyc_verified_at = NOW(),
+           kyc_reverify_required = FALSE,
+           kyc_reverify_reason = NULL,
+           trust_score = $7,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING ${USER_AUTH_COLUMNS}`,
+      [
+        record.userId,
+        dto.birthDate ?? null,
+        dto.displayName ?? null,
+        dto.gender ?? null,
+        dto.kycSelfieUrl,
+        record.gesture,
+        nextTrustScore,
+      ],
+    );
+
+    const updatedUser = updated.rows[0];
+    const tokens = await this.issueTokenPair(updatedUser);
+    const requiresAgeVerification = !this.hasVerifiedAdultBirthDate(updatedUser.birth_date);
+    const kycResult = {
+      ...tokens,
+      user: this.sanitizeUser(updatedUser),
+      kycVerified: true,
+      faceMatch,
+      requiresAgeVerification,
+      trustScoreBonusApplied: kycBonus,
     };
-
-    if (this.hasVerifiedAdultBirthDate(effectiveBirthDate)) {
-      const verified = await this.verifyAgeAndKyc(record.userId, {
-        birthDate: effectiveBirthDate,
-        displayName: dto.displayName,
-        gender: dto.gender,
-        gpsConsent: dto.gpsConsent,
-        kycConsent: dto.kycConsent,
-        kycGesture: record.gesture,
-        kycSelfieUrl: dto.kycSelfieUrl,
-      });
-      kycResult = {
-        ...verified,
-        requiresAgeVerification: false,
-      };
-    } else {
-      // Allow Desktop users who have not yet saved their 18+ birthDate on /kyc to finish
-      // mobile Selfie KYC first; Adult18Guard continues to block protected APIs until DOB is verified.
-      const willVerifyKyc = Boolean(dto.kycSelfieUrl && dto.kycConsent);
-      const kycBonus =
-        willVerifyKyc && !existing.is_kyc_verified ? YEMATA_CONSTANTS.KYC_TRUST_BONUS : 0;
-      const nextTrustScore = Math.min(
-        YEMATA_CONSTANTS.MAX_TRUST_SCORE,
-        existing.trust_score + kycBonus,
-      );
-
-      const updated = await this.db.query<UserAuthRow>(
-        `UPDATE users
-         SET display_name = COALESCE($2, display_name),
-             gender = COALESCE($3, gender),
-             gps_consent_at = COALESCE(gps_consent_at, NOW()),
-             kyc_consent_at = CASE WHEN $4 THEN COALESCE(kyc_consent_at, NOW()) ELSE kyc_consent_at END,
-             kyc_selfie_url = COALESCE($5, kyc_selfie_url),
-             kyc_gesture = COALESCE($6, kyc_gesture),
-             is_kyc_verified = CASE WHEN $7 THEN TRUE ELSE is_kyc_verified END,
-             kyc_verified_at = CASE WHEN $7 THEN NOW() ELSE kyc_verified_at END,
-             kyc_reverify_required = CASE WHEN $7 THEN FALSE ELSE kyc_reverify_required END,
-             kyc_reverify_reason = CASE WHEN $7 THEN NULL ELSE kyc_reverify_reason END,
-             trust_score = $8,
-             updated_at = NOW()
-         WHERE id = $1
-         RETURNING ${USER_AUTH_COLUMNS}`,
-        [
-          record.userId,
-          dto.displayName ?? null,
-          dto.gender ?? null,
-          dto.kycConsent,
-          dto.kycSelfieUrl,
-          record.gesture,
-          willVerifyKyc,
-          nextTrustScore,
-        ],
-      );
-
-      const updatedUser = updated.rows[0];
-      const tokens = await this.issueTokenPair(updatedUser);
-      kycResult = {
-        ...tokens,
-        user: this.sanitizeUser(updatedUser),
-        kycVerified: updatedUser.is_kyc_verified,
-        requiresAgeVerification: true,
-        trustScoreBonusApplied: kycBonus,
-      };
-    }
 
     await this.redis.client.set(
       key,
@@ -1019,6 +1093,8 @@ export class AuthService {
       displayName: user.display_name,
       isKycVerified: risk.isKycVerified,
       kycVerifiedAt: risk.kycVerifiedAt,
+      kycFaceEnrolled: Boolean(user.kyc_face_enrolled_at),
+      kycFaceEnrolledAt: user.kyc_face_enrolled_at,
       kycReverifyRequired: risk.kycReverifyRequired,
       kycReverifyReason: risk.kycReverifyReason,
       requiresFaceKyc: risk.requiresFaceKyc,
@@ -1050,13 +1126,7 @@ export class AuthService {
 
   private assertLivenessTelemetryValid(
     expectedSteps: Array<{ code: string; order: number; instruction: string }>,
-    telemetry: {
-      completedSteps: string[];
-      capturedViaCamera: boolean;
-      faceDetected: boolean;
-      livenessFramesCount: number;
-      motionScore: number;
-    },
+    telemetry: LivenessTelemetryDto,
   ) {
     if (!telemetry.capturedViaCamera) {
       throw new BadRequestException({
@@ -1074,14 +1144,27 @@ export class AuthService {
       });
     }
 
-    if (
-      telemetry.livenessFramesCount < YEMATA_CONSTANTS.KYC_LIVENESS_MIN_FRAMES ||
-      telemetry.motionScore < YEMATA_CONSTANTS.KYC_LIVENESS_MIN_MOTION_SCORE
-    ) {
+    if (telemetry.multipleFacesDetected) {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.KYC_FACE_MULTIPLE,
+        message: 'Phát hiện nhiều hơn 1 khuôn mặt trong quá trình quét. Chỉ chủ tài khoản được ở trong khung.',
+        detail: 'multipleFacesDetected is true.',
+      });
+    }
+
+    if (telemetry.livenessFramesCount < YEMATA_CONSTANTS.KYC_LIVENESS_MIN_FRAMES) {
       throw new BadRequestException({
         code: YEMATA_ERROR_CODES.KYC_LIVENESS_FAILED,
-        message: 'Không phát hiện đủ chuyển động khuôn mặt người thật. Vui lòng xoay nhẹ đầu theo hướng dẫn.',
-        detail: `livenessFramesCount=${telemetry.livenessFramesCount} (min ${YEMATA_CONSTANTS.KYC_LIVENESS_MIN_FRAMES}), motionScore=${telemetry.motionScore} (min ${YEMATA_CONSTANTS.KYC_LIVENESS_MIN_MOTION_SCORE}).`,
+        message: 'Không phát hiện đủ khung hình chuyển động người thật. Vui lòng quét lại theo hướng dẫn.',
+        detail: `livenessFramesCount=${telemetry.livenessFramesCount} < ${YEMATA_CONSTANTS.KYC_LIVENESS_MIN_FRAMES}.`,
+      });
+    }
+
+    if (telemetry.scanDurationMs < YEMATA_CONSTANTS.KYC_LIVENESS_MIN_DURATION_MS) {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.KYC_LIVENESS_FAILED,
+        message: 'Thời gian quét quá ngắn, không đủ bằng chứng chuyển động người thật.',
+        detail: `scanDurationMs=${telemetry.scanDurationMs} < ${YEMATA_CONSTANTS.KYC_LIVENESS_MIN_DURATION_MS}.`,
       });
     }
 
@@ -1094,29 +1177,102 @@ export class AuthService {
         detail: `Missing required liveness steps: ${missing.map((s) => s.code).join(', ')}.`,
       });
     }
+
+    // Strictly verify per-step machine-measured evidence against server-issued challenge
+    const evidenceByCode = new Map(telemetry.stepEvidence.map((ev) => [ev.code, ev]));
+    for (const step of expectedSteps) {
+      const ev = evidenceByCode.get(step.code);
+      if (!ev || ev.framesObserved < 2) {
+        throw new BadRequestException({
+          code: YEMATA_ERROR_CODES.KYC_LIVENESS_FAILED,
+          message: `Chưa ghi nhận đủ bằng chứng thực hiện bước "${step.instruction}".`,
+          detail: `Missing or insufficient stepEvidence for step=${step.code}.`,
+        });
+      }
+
+      switch (step.code) {
+        case 'turn_left_right':
+          if (
+            (ev.yawLeftMaxDeg ?? 0) < YEMATA_CONSTANTS.KYC_LIVENESS_MIN_YAW_DEG ||
+            (ev.yawRightMaxDeg ?? 0) < YEMATA_CONSTANTS.KYC_LIVENESS_MIN_YAW_DEG
+          ) {
+            throw new BadRequestException({
+              code: YEMATA_ERROR_CODES.KYC_LIVENESS_FAILED,
+              message: 'Chưa quay đầu rõ sang cả 2 bên trái và phải theo yêu cầu.',
+              detail: `turn_left_right yawLeft=${ev.yawLeftMaxDeg ?? 0}, yawRight=${ev.yawRightMaxDeg ?? 0} (min ${YEMATA_CONSTANTS.KYC_LIVENESS_MIN_YAW_DEG} deg).`,
+            });
+          }
+          break;
+        case 'blink_twice':
+          if ((ev.blinkCount ?? 0) < 2) {
+            throw new BadRequestException({
+              code: YEMATA_ERROR_CODES.KYC_LIVENESS_FAILED,
+              message: 'Chưa phát hiện đủ 2 lần chớp mắt rõ ràng theo yêu cầu.',
+              detail: `blink_twice blinkCount=${ev.blinkCount ?? 0} (min 2).`,
+            });
+          }
+          break;
+        case 'smile_natural':
+          if ((ev.smileScore ?? 0) < YEMATA_CONSTANTS.KYC_LIVENESS_MIN_SMILE_SCORE) {
+            throw new BadRequestException({
+              code: YEMATA_ERROR_CODES.KYC_LIVENESS_FAILED,
+              message: 'Chưa phát hiện nụ cười rõ ràng theo yêu cầu.',
+              detail: `smile_natural smileScore=${ev.smileScore ?? 0} (min ${YEMATA_CONSTANTS.KYC_LIVENESS_MIN_SMILE_SCORE}).`,
+            });
+          }
+          break;
+        case 'thumbs_up':
+        case 'peace_sign':
+        case 'pointing_up':
+          if ((ev.gestureScore ?? 0) < YEMATA_CONSTANTS.KYC_LIVENESS_MIN_GESTURE_SCORE) {
+            throw new BadRequestException({
+              code: YEMATA_ERROR_CODES.KYC_LIVENESS_FAILED,
+              message: `Cử chỉ tay chưa khớp yêu cầu: ${step.instruction}.`,
+              detail: `${step.code} gestureScore=${ev.gestureScore ?? 0} (min ${YEMATA_CONSTANTS.KYC_LIVENESS_MIN_GESTURE_SCORE}).`,
+            });
+          }
+          break;
+        case 'wave_hand':
+          if (
+            (ev.gestureScore ?? 0) < YEMATA_CONSTANTS.KYC_LIVENESS_MIN_GESTURE_SCORE ||
+            (ev.waveAmplitude ?? 0) < 0.06
+          ) {
+            throw new BadRequestException({
+              code: YEMATA_ERROR_CODES.KYC_LIVENESS_FAILED,
+              message: 'Chưa phát hiện bàn tay mở vẫy rõ ràng trước camera.',
+              detail: `wave_hand gestureScore=${ev.gestureScore ?? 0}, waveAmplitude=${ev.waveAmplitude ?? 0}.`,
+            });
+          }
+          break;
+        default:
+          break;
+      }
+    }
   }
 
   private livenessMovementInstruction(movement: string): string {
     switch (movement) {
       case 'turn_left_right':
-        return 'Đưa khuôn mặt vào khung oval, quay nhẹ sang trái rồi sang phải';
+        return 'Quay đầu rõ sang trái rồi quay sang phải trong khung oval';
       case 'blink_twice':
-        return 'Nhìn thẳng vào camera trong khung oval và chớp mắt 2 lần';
+        return 'Nhìn thẳng vào camera và chớp mắt rõ 2 lần';
       default:
-        return 'Nhìn thẳng vào camera trong khung oval và mỉm cười tự nhiên';
+        return 'Nhìn thẳng vào camera và mỉm cười tươi';
     }
   }
 
   private gestureInstruction(gesture: string): string {
     switch (gesture) {
       case 'thumbs_up':
-        return 'Giơ ngón cái 👍 rõ khuôn mặt trước camera';
-      case 'hold_glass':
-        return 'Cầm 1 chiếc ly hoặc chai nước 🍻 rõ khuôn mặt';
+        return 'Giơ ngón cái 👍 rõ cạnh khuôn mặt trước camera';
       case 'peace_sign':
-        return 'Giơ tay chữ V ✌️ rõ khuôn mặt';
+        return 'Giơ 2 ngón tay chữ V ✌️ rõ cạnh khuôn mặt';
+      case 'pointing_up':
+        return 'Giơ 1 ngón trỏ hướng lên ☝️ rõ cạnh khuôn mặt';
+      case 'wave_hand':
+        return 'Mở lòng bàn tay và vẫy chào 👋 rõ trước camera';
       default:
-        return 'Vẫy tay chào 👋 rõ khuôn mặt trước camera';
+        return 'Giơ ngón cái 👍 rõ cạnh khuôn mặt trước camera';
     }
   }
 }
