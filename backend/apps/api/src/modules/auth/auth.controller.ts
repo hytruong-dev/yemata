@@ -94,9 +94,10 @@ export class AuthController {
   @ApiForbiddenResponse({ type: ApiErrorResponseDto, description: 'Tài khoản bị khóa vĩnh viễn' })
   async verifyOtp(
     @Body(new ZodValidationPipe(OtpVerifySchema)) dto: OtpVerifyDto,
+    @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const result = await this.authService.verifyOtp(dto);
+    const result = await this.authService.verifyOtp(dto, this.extractDeviceFingerprint(req));
     this.setAuthCookies(reply, result.accessToken, result.refreshToken);
     return result;
   }
@@ -110,9 +111,10 @@ export class AuthController {
   @ApiForbiddenResponse({ type: ApiErrorResponseDto, description: 'Tài khoản bị khóa vĩnh viễn' })
   async googleLogin(
     @Body(new ZodValidationPipe(GoogleAuthSchema)) dto: GoogleAuthDto,
+    @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const result = await this.authService.loginWithGoogle(dto);
+    const result = await this.authService.loginWithGoogle(dto, this.extractDeviceFingerprint(req));
     this.setAuthCookies(reply, result.accessToken, result.refreshToken);
     return result;
   }
@@ -190,9 +192,14 @@ export class AuthController {
   async verifyKycLiveness(
     @CurrentUser() user: AuthUserPayload,
     @Body(new ZodValidationPipe(VerifyKycLivenessSchema)) dto: VerifyKycLivenessDto,
+    @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const result = await this.authService.verifyKycLiveness(user.sub, dto);
+    const result = await this.authService.verifyKycLiveness(
+      user.sub,
+      dto,
+      this.extractDeviceFingerprint(req),
+    );
     this.setAuthCookies(reply, result.accessToken, result.refreshToken);
     return result;
   }
@@ -275,9 +282,14 @@ export class AuthController {
   async verifyAgeKyc(
     @CurrentUser() user: AuthUserPayload,
     @Body(new ZodValidationPipe(VerifyAgeKycSchema)) dto: VerifyAgeKycDto,
+    @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const result = await this.authService.verifyAgeAndKyc(user.sub, dto);
+    const result = await this.authService.verifyAgeAndKyc(
+      user.sub,
+      dto,
+      this.extractDeviceFingerprint(req),
+    );
     this.setAuthCookies(reply, result.accessToken, result.refreshToken);
     return result;
   }
@@ -298,6 +310,15 @@ export class AuthController {
     reply.clearCookie('access_token', { path: '/' });
     reply.clearCookie('refresh_token', { path: '/api/auth' });
     return this.authService.logout(tokenToRevoke);
+  }
+
+  private extractDeviceFingerprint(req: FastifyRequest): string | undefined {
+    const deviceId = req.headers['x-device-id'];
+    if (typeof deviceId === 'string' && deviceId.trim()) {
+      return deviceId.trim();
+    }
+    const ua = req.headers['user-agent'];
+    return typeof ua === 'string' && ua.trim() ? ua.trim() : undefined;
   }
 
   private setAuthCookies(reply: FastifyReply, accessToken: string, refreshToken: string) {

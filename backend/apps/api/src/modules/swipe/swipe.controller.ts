@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -15,6 +15,7 @@ import {
 } from '@nestjs/swagger';
 import { CreateSwipeDto, CreateSwipeSchema } from '@yemata/shared';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { KycVerifiedGuard } from '../../common/guards/kyc-verified.guard';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   ApiErrorResponseDto,
@@ -45,6 +46,7 @@ export class SwipeController {
     return this.swipeService.getIncomingInvites(user.sub);
   }
 
+  @UseGuards(KycVerifiedGuard)
   @Post()
   @ApiOperation({
     summary:
@@ -69,6 +71,7 @@ export class SwipeController {
     return this.swipeService.swipe(user.sub, user.subscriptionTier, dto);
   }
 
+  @UseGuards(KycVerifiedGuard)
   @Post('rewind')
   @ApiOperation({ summary: 'Hoàn tác thẻ vừa quẹt trái gần nhất (FR-04 BR-04.3)' })
   @ApiCreatedResponse({ type: RewindSwipeResponseDto, description: 'Đã hoàn tác và trả lại hồ sơ vừa quẹt trái' })

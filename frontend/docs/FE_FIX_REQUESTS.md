@@ -129,45 +129,45 @@ if (googleClientId && gisReady && window.google?.accounts?.id) {
 
 ---
 
-## 5. Yêu Cầu Bổ Sung Tính Năng Mới (P0 — Hard Gate): Bước Quét Khuôn Mặt Xác Thực Người Thật (`/kyc` & `/kyc/handoff/[token]`)
+## 5. Yêu Cầu Bổ Sung Tính Năng Mới (P0 — Hybrid Face KYC): Quét Khuôn Mặt 1 Lần + Re-Verify Theo Rủi Ro + Check-in Tối Nay
 
-> **Trạng thái Backend:** **ĐÃ HOÀN TẤT** (`POST /api/auth/kyc-liveness/session`, `POST /api/auth/kyc-liveness/verify`, Hard Gate `403 AUTH_KYC_REQUIRED`, nâng cấp QR Handoff kèm `livenessSteps`). Xem chi tiết API contract tại [BE_UPDATES_FOR_FE.md](./BE_UPDATES_FOR_FE.md) §6 và Swagger `http://localhost:4000/api/docs`.
+> **Trạng thái Backend:** **ĐÃ HOÀN TẤT (2026-12-10)** — Mô hình **Hybrid Face KYC** (cho xem giao diện/hồ sơ bình thường, chỉ chặn `403 AUTH_KYC_REQUIRED` / `403 KYC_REVERIFY_REQUIRED` khi bật Lên Đèn, Quẹt, Ghép bàn, Chat; hỗ trợ thêm tùy chọn `"Chụp check-in tối nay"` gắn huy hiệu `"Vừa xác thực tối nay ✓"`).  
+> **Đặc tả đầy đủ từng trường hợp quét mặt, kỹ thuật Camera Liveness & sơ đồ luồng hoạt động:** 👉 Xem tại [**FACE_KYC_FLOW_FOR_FE.md**](./FACE_KYC_FLOW_FOR_FE.md) (và API contract tại [BE_UPDATES_FOR_FE.md](./BE_UPDATES_FOR_FE.md) §6, Swagger `http://localhost:4000/api/docs`).
 
 ### Vấn đề hiện tại trên FE
-1. Trên `/kyc`, Mobile hiện chỉ mở `<input type="file">` (cho phép chọn ảnh tĩnh có sẵn trong thư viện), còn Desktop chỉ có QR Handoff — **chưa có giao diện mở Camera trực tiếp với khung oval quét khuôn mặt xác thực người thật**.
-2. Nút *"Xác nhận 18+ & Tiếp tục"* hiện cho phép bỏ qua bước quét mặt, nhưng Backend nay đã bật **Hard Gate**: mọi API bên trong app sẽ trả `403 AUTH_KYC_REQUIRED` nếu `user.isKycVerified === false`.
+1. Trên `/kyc`, Mobile hiện chỉ mở `<input type="file">` (chọn ảnh tĩnh từ thư viện), còn Desktop chỉ có QR Handoff — **chưa có giao diện mở Camera trực tiếp với khung oval quét khuôn mặt xác thực người thật**.
+2. Khi API trả `403 AUTH_KYC_REQUIRED` hoặc `403 KYC_REVERIFY_REQUIRED`, FE hiện chỉ hiện toast lỗi đỏ thay vì mở modal/chuyển sang màn quét khuôn mặt.
 
 ### Yêu cầu triển khai cho đội Frontend
-1. **Cập nhật `AuthProvider` (`frontend/src/providers/auth-provider.tsx`):**
-   - Bổ sung theo dõi `requiresFaceKyc = !user?.isKycVerified` (song song `requiresAgeVerification`).
-   - Nếu `error.code === API_ERROR_CODES.AUTH_KYC_REQUIRED` hoặc `requiresAgeVerification || requiresFaceKyc`, điều hướng bắt buộc về `/kyc` cho tới khi hoàn tất cả 18+ lẫn quét khuôn mặt.
-2. **Tạo component `FaceLivenessScanner` (dùng shadcn `Dialog` / `Card` / `Progress` / `Badge` / `Button` theo đúng `shadcn-reuse-first.md`):**
+1. **Xử lý trạng thái Hybrid KYC ở `AuthProvider` & các màn tương tác:**
+   - Đọc `requiresFaceKyc`, `kycReverifyRequired`, `kycReverifyReason` từ `GET /api/profile/me` và response Login.
+   - User đã 18+ nhưng chưa KYC **vẫn vào xem giao diện/hồ sơ bình thường** (không bị redirect gắt hay spam toast lỗi đỏ).
+   - Khi user bấm **Lên Đèn / Quẹt / Tạo bàn / Xin ghép bàn / Gửi tin nhắn** mà `requiresFaceKyc === true` hoặc gặp `403 AUTH_KYC_REQUIRED` / `403 KYC_REVERIFY_REQUIRED` → mở ngay modal **Quét khuôn mặt xác thực người thật** (hiển thị lý do nếu là re-verify: đổi avatar, thiết bị mới, quá 14 ngày, Trust < 80, hoặc kiểm tra an toàn).
+   - *(Tùy chọn gửi header `X-Device-Id` lưu trong `localStorage` ở mọi request đăng nhập OTP/Google để nhận diện thiết bị ổn định hơn User-Agent.)*
+2. **Tạo component `FaceLivenessScanner` (dùng shadcn `Dialog` / `Card` / `Progress` / `Badge` / `Button` theo `shadcn-reuse-first.md`):**
    - Hỗ trợ chạy trên **cả Desktop (Webcam) lẫn Mobile (Camera trước)** bằng `navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } } })`.
    - Giao diện khung oval quét khuôn mặt (Blue Theme `#071124` + vòng scan `#38BDF8`), **KHÔNG cho chọn ảnh tĩnh từ thư viện** khi xác thực người thật.
    - Quy trình 3 bước khi user bấm **"Bắt đầu quét khuôn mặt"**:
-     1. Gọi **`POST /api/auth/kyc-liveness/session`** → nhận `sessionId`, `steps` (2 bước ngẫu nhiên: Bước 1 chuyển động khuôn mặt `turn_left_right` / `blink_twice` / `smile_natural`, Bước 2 cử chỉ tay `thumbs_up` / `hold_glass` / `peace_sign` / `wave_hand`), `minFrames` (3), `minMotionScore` (0.15).
-     2. Chạy vòng lặp phân tích frame từ `<video>` lên `<canvas>` ẩn (mỗi ~200ms):
-        - Kiểm tra khuôn mặt nằm trong vùng oval (dùng `window.FaceDetector` nếu trình duyệt hỗ trợ, hoặc fallback kiểm tra độ sáng + mật độ vùng mặt trung tâm).
-        - Tính `motionScore` (`0..1`) bằng sai khác pixel giữa các khung hình liên tiếp trong vùng oval (đảm bảo là người thật đang cử động, không phải ảnh in đứng yên).
-        - Hướng dẫn user hoàn tất lần lượt **Bước 1 → Bước 2** (chạy progress `0% → 50% → 100%`), sau đó tự chụp 1 frame JPEG sắc nét từ `<video>` → upload lên **`POST /api/media/upload?purpose=kyc`** để lấy `selfieUrl`.
-     3. Gọi **`POST /api/auth/kyc-liveness/verify`** với `{ sessionId, selfieUrl, completedSteps, capturedViaCamera: true, faceDetected: true, livenessFramesCount, motionScore, kycConsent: true, gpsConsent: true }` → lưu `accessToken`/`refreshToken` mới từ response → hiển thị badge **`KYC Đã xác thực ✓ (+15 Trust)`**.
-   - Nếu máy tính Desktop không có Webcam / user từ chối quyền Camera → tự động gợi ý chuyển sang thẻ **QR Handoff sang điện thoại** ngay bên cạnh.
+     1. Gọi **`POST /api/auth/kyc-liveness/session`** → nhận `sessionId`, `steps` (2 bước ngẫu nhiên: chuyển động khuôn mặt + cử chỉ tay), `minFrames` (3), `minMotionScore` (0.15).
+     2. Chạy vòng lặp phân tích frame từ `<video>` lên `<canvas>` ẩn (~200ms/lần) để xác nhận có khuôn mặt + `motionScore >= 0.15` → tự chụp frame JPEG sắc nét từ `<video>` → upload lên **`POST /api/media/upload?purpose=kyc`**.
+     3. Gọi **`POST /api/auth/kyc-liveness/verify`** với `{ sessionId, selfieUrl, completedSteps, capturedViaCamera: true, faceDetected: true, livenessFramesCount, motionScore, kycConsent: true, gpsConsent: true }` → lưu token mới & `refreshProfile()` → hiển thị badge **`KYC Đã xác thực ✓`** và cho tiếp tục thao tác 1 chạm!
+   - Nếu máy tính Desktop không có Webcam / bị từ chối quyền Camera → hiện nút chuyển sang thẻ **QR Handoff sang điện thoại** ngay trong cùng modal.
 3. **Nâng cấp trang `/kyc/handoff/[token]`:**
-   - Đọc `livenessSteps`, `minFrames`, `minMotionScore` từ `GET /api/auth/kyc-handoff/:token/public`.
-   - Dùng chung `FaceLivenessScanner`: chụp ảnh live từ Camera Mobile → upload qua `POST /api/media/kyc-handoff/:token/upload` → gửi kèm object `liveness` vào `POST /api/auth/kyc-handoff/:token/complete`.
-4. **Khóa nút vào app trên `/kyc` (Hard Gate UX — khớp `design-ux-ui/desktop/02-desktop-kyc-qr-handoff.png`):**
-   - Disable nút CTA cuối trang và hiển thị trạng thái **`"Đang chờ quét khuôn mặt xác thực..."`** khi `!kycVerified`.
-   - Sau khi `kycVerified === true` và đã điền đủ ngày sinh 18+ + Hồ sơ Thần Cồn → mở khóa nút **`"Lưu hồ sơ & Tiếp tục"`** gọi `POST /api/auth/verify-age-kyc` + `PATCH /api/profile/me` → vào `/lenden`.
+   - Đọc `livenessSteps`, `minFrames`, `minMotionScore` từ `GET /api/auth/kyc-handoff/:token/public`, dùng chung `FaceLivenessScanner` và gửi kèm object `liveness` vào `POST /api/auth/kyc-handoff/:token/complete`.
+4. **Thêm tùy chọn `"Chụp check-in tối nay (+Live Badge)"` trên màn Lên Đèn (`/lenden`) & hiển thị huy hiệu trên `/discover` + `/radar`:**
+   - Trên màn **Lên Đèn**, bật đèn bình thường vẫn **1 chạm lên ngay** (không bắt chụp ảnh).
+   - Thêm 1 nút phụ không bắt buộc: **"Chụp check-in tối nay (+Huy hiệu)"** → chụp nhanh 1 ảnh → upload `POST /api/media/upload?purpose=kyc` → gửi `tonightSelfieUrl` vào `POST /api/sessions/live`.
+   - Trên thẻ Discovery (`/discover`) và Pin Radar (`/radar`), nếu `card.isVerifiedTonight === true`, hiển thị huy hiệu **`card.liveBadgeLabel`** (`"Vừa xác thực tối nay ✓"`) bên cạnh tích xanh `KYC ✓`.
 
-### Checklist xác minh sau khi FE gắn UI quét mặt
-- [x] **AuthProvider Hard Gate** — theo dõi `requiresFaceKyc` + `requiresOnboarding`; route `/kyc` khi `AGE_VERIFICATION_REQUIRED` hoặc `AUTH_KYC_REQUIRED`.
-- [x] **`FaceLivenessScanner`** — `getUserMedia` oval + motionScore + `POST /auth/kyc-liveness/session|verify` (authenticated) / handoff upload (public).
-- [x] **`/kyc`** — khóa CTA *"Đang chờ quét khuôn mặt xác thực..."* tới khi `kycVerified`; QR Handoff fallback khi không có webcam.
-- [x] **`/kyc/handoff/[token]`** — đọc `livenessSteps` từ public info; quét live + gửi `liveness` trong `complete`.
-- [x] **Login** — OTP/Google truyền `requiresFaceKyc` / `requiresOnboarding` → `/kyc` khi chưa xong Hard Gate.
-- [ ] User mới đăng nhập OTP/Google bị giữ ở `/kyc`, không thể bấm vào `/lenden` hoặc `/discover` khi chưa quét mặt.
-- [ ] Mở Camera trên Desktop/Mobile hiện khung oval + hướng dẫn 2 bước từ server; quét xong tự upload + gọi `POST /api/auth/kyc-liveness/verify` thành công (`201`), hiển thị `KYC Đã xác thực ✓`.
-- [ ] Trường hợp không có webcam trên Desktop: quét QR bằng điện thoại → quét mặt trực tiếp trên `/kyc/handoff/[token]` → Desktop tự động cập nhật trạng thái đã xác thực.
-- [ ] Sau khi quét mặt + điền ngày sinh 18+ + Hồ sơ Thần Cồn → vào `/lenden` và sử dụng đầy đủ mọi tính năng mà không bị `403 AUTH_KYC_REQUIRED`.
+### Checklist xác minh sau khi FE triển khai (Đã xong phần Liveness ở PR #13 + bổ sung Hybrid)
+- [x] **AuthProvider Hard Gate (PR #13)** — theo dõi `requiresFaceKyc` + `requiresOnboarding`; route `/kyc` khi `AGE_VERIFICATION_REQUIRED` hoặc `AUTH_KYC_REQUIRED`.
+- [x] **`FaceLivenessScanner` (PR #13)** — `getUserMedia` oval + `motionScore` + `POST /auth/kyc-liveness/session|verify` (authenticated) / handoff upload (public).
+- [x] **`/kyc` (PR #13)** — khóa CTA *"Đang chờ quét khuôn mặt xác thực..."* tới khi `kycVerified`; QR Handoff fallback khi không có webcam.
+- [x] **`/kyc/handoff/[token]` (PR #13)** — đọc `livenessSteps` từ public info; quét live + gửi `liveness` trong `complete`.
+- [x] **Login (PR #13)** — OTP/Google truyền `requiresFaceKyc` / `requiresOnboarding` → `/kyc` khi chưa xong Hard Gate.
+- [ ] **Hybrid UX**: User đã 18+ nhưng chưa KYC vào xem `/discover`, `/lenden`, `/tables` **không bị spam toast lỗi đỏ**; khi bấm bật Lên Đèn / Quẹt / Tạo bàn / Gửi chat thì mở ngay modal `FaceLivenessScanner`.
+- [ ] **Lên Đèn 1 chạm**: User đã KYC & không có cờ rủi ro bật Lên Đèn bình thường chỉ **1 chạm** (không bị bắt quét lại).
+- [ ] **Risk-Based Re-verify**: Khi user đổi avatar (`PATCH /profile/me`) hoặc đăng nhập thiết bị mới / quá 14 ngày / Trust `< 80`, lần bật Lên Đèn tiếp theo BE trả `403 KYC_REVERIFY_REQUIRED` và FE hiện modal quét nhanh lại kèm lý do; quét xong mở khóa ngay.
+- [ ] **Check-in tối nay (+Live Badge)**: Bật Lên Đèn kèm tùy chọn `"Chụp check-in tối nay"` (`tonightSelfieUrl`) → thẻ trên `/discover` & `/radar` hiển thị huy hiệu **`Vừa xác thực tối nay ✓`**.
 
 

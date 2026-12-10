@@ -7,6 +7,7 @@ import {
   YEMATA_ERROR_CODES,
 } from '@yemata/shared';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
+import { evaluateKycRisk } from '../../common/utils/kyc-risk.util';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 
@@ -26,6 +27,9 @@ interface ProfileRow {
   style_tags: string[];
   earned_badges: Record<string, number>;
   is_kyc_verified: boolean;
+  kyc_verified_at: string | null;
+  kyc_reverify_required: boolean;
+  kyc_reverify_reason: string | null;
   trust_score: number;
   account_status: string;
   subscription_tier: string;
@@ -43,7 +47,8 @@ export class ProfileService {
     const res = await this.db.query<ProfileRow>(
       `SELECT id, phone, email, display_name, birth_date::text, gender, job_title,
               avatar_url, photos, drinking_capacity, fav_drinks, fav_foods, style_tags,
-              earned_badges, is_kyc_verified, trust_score, account_status, subscription_tier,
+              earned_badges, is_kyc_verified, kyc_verified_at::text, kyc_reverify_required,
+              kyc_reverify_reason, trust_score, account_status, subscription_tier,
               created_at::text
        FROM users WHERE id = $1`,
       [userId],
@@ -69,6 +74,16 @@ export class ProfileService {
        SET display_name = COALESCE($2, display_name),
            gender = COALESCE($3, gender),
            job_title = COALESCE($4, job_title),
+           kyc_reverify_required = CASE
+             WHEN $5::text IS NOT NULL AND is_kyc_verified = TRUE AND avatar_url IS DISTINCT FROM $5::text
+             THEN TRUE
+             ELSE kyc_reverify_required
+           END,
+           kyc_reverify_reason = CASE
+             WHEN $5::text IS NOT NULL AND is_kyc_verified = TRUE AND avatar_url IS DISTINCT FROM $5::text
+             THEN 'avatar_changed'
+             ELSE kyc_reverify_reason
+           END,
            avatar_url = COALESCE($5, avatar_url),
            photos = COALESCE($6::jsonb, photos),
            drinking_capacity = COALESCE($7, drinking_capacity),
@@ -79,7 +94,8 @@ export class ProfileService {
        WHERE id = $1
        RETURNING id, phone, email, display_name, birth_date::text, gender, job_title,
                  avatar_url, photos, drinking_capacity, fav_drinks, fav_foods, style_tags,
-                 earned_badges, is_kyc_verified, trust_score, account_status, subscription_tier,
+                 earned_badges, is_kyc_verified, kyc_verified_at::text, kyc_reverify_required,
+                 kyc_reverify_reason, trust_score, account_status, subscription_tier,
                  created_at::text`,
       [
         userId,
@@ -139,6 +155,7 @@ export class ProfileService {
 
   private mapProfile(row: ProfileRow) {
     const hasRealDob = Boolean(row.birth_date && !row.birth_date.startsWith('2099'));
+    const risk = evaluateKycRisk(row);
     return {
       id: row.id,
       phone: row.phone,
@@ -156,7 +173,11 @@ export class ProfileService {
       styleTags: row.style_tags ?? [],
       earnedBadges: row.earned_badges ?? {},
       isAdultVerified: hasRealDob && isAdult(row.birth_date),
-      isKycVerified: row.is_kyc_verified,
+      isKycVerified: risk.isKycVerified,
+      kycVerifiedAt: risk.kycVerifiedAt,
+      kycReverifyRequired: risk.kycReverifyRequired,
+      kycReverifyReason: risk.kycReverifyReason,
+      requiresFaceKyc: risk.requiresFaceKyc,
       trustScore: row.trust_score,
       accountStatus: row.account_status,
       subscriptionTier: row.subscription_tier,

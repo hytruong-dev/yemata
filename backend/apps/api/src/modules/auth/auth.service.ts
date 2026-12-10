@@ -22,6 +22,7 @@ import {
 } from '@yemata/shared';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
 import { AuthUserPayload } from '../../common/decorators/current-user.decorator';
+import { evaluateKycRisk, hashDeviceFingerprint } from '../../common/utils/kyc-risk.util';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import { NotificationService } from '../../infrastructure/notification/notification.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
@@ -33,11 +34,18 @@ interface UserAuthRow {
   display_name: string;
   birth_date: string;
   is_kyc_verified: boolean;
+  kyc_verified_at: string | null;
+  kyc_reverify_required: boolean;
+  kyc_reverify_reason: string | null;
+  last_device_hash: string | null;
   trust_score: number;
   account_status: string;
   subscription_tier: string;
   gps_consent_at: string | null;
 }
+
+const USER_AUTH_COLUMNS =
+  'id, phone, email, display_name, birth_date::text, is_kyc_verified, kyc_verified_at::text, kyc_reverify_required, kyc_reverify_reason, last_device_hash, trust_score, account_status, subscription_tier, gps_consent_at::text';
 
 @Injectable()
 export class AuthService {
@@ -73,7 +81,7 @@ export class AuthService {
     };
   }
 
-  async verifyOtp(dto: OtpVerifyDto) {
+  async verifyOtp(dto: OtpVerifyDto, deviceFingerprint?: string) {
     const normalizedPhone = this.normalizeVnPhone(dto.phone);
     const storedCode = await this.redis.client.get(REDIS_KEYS.otpCode(normalizedPhone));
 
@@ -89,17 +97,25 @@ export class AuthService {
 
     let user = await this.findUserByPhone(normalizedPhone);
     let isNewUser = false;
+    const deviceHash = hashDeviceFingerprint(deviceFingerprint);
 
     if (!user) {
       isNewUser = true;
       // Placeholder birth_date (2099-01-01) forces FR-01 18+ gate before any protected action
       const inserted = await this.db.query<UserAuthRow>(
-        `INSERT INTO users (phone, display_name, birth_date, drinking_capacity, trust_score)
-         VALUES ($1, $2, '2099-01-01', 'moderate', $3)
-         RETURNING id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text`,
-        [normalizedPhone, `Yemata_${normalizedPhone.slice(-4)}`, YEMATA_CONSTANTS.DEFAULT_TRUST_SCORE],
+        `INSERT INTO users (phone, display_name, birth_date, drinking_capacity, trust_score, last_device_hash)
+         VALUES ($1, $2, '2099-01-01', 'moderate', $3, $4)
+         RETURNING ${USER_AUTH_COLUMNS}`,
+        [
+          normalizedPhone,
+          `Yemata_${normalizedPhone.slice(-4)}`,
+          YEMATA_CONSTANTS.DEFAULT_TRUST_SCORE,
+          deviceHash,
+        ],
       );
       user = inserted.rows[0];
+    } else {
+      user = await this.applyLoginDeviceRiskCheck(user, deviceHash);
     }
 
     if (user.account_status === 'banned') {
@@ -112,23 +128,26 @@ export class AuthService {
 
     const tokens = await this.issueTokenPair(user);
     const requiresAgeVerification = !this.hasVerifiedAdultBirthDate(user.birth_date);
-    const requiresFaceKyc = !user.is_kyc_verified;
+    const risk = evaluateKycRisk(user);
     return {
       ...tokens,
       isNewUser,
       requiresAgeVerification,
-      requiresFaceKyc,
-      requiresOnboarding: requiresAgeVerification || requiresFaceKyc,
+      requiresFaceKyc: risk.requiresFaceKyc,
+      kycReverifyRequired: risk.kycReverifyRequired,
+      kycReverifyReason: risk.kycReverifyReason,
+      requiresOnboarding: requiresAgeVerification || risk.requiresFaceKyc,
       user: this.sanitizeUser(user),
       legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18,
     };
   }
 
-  async loginWithGoogle(dto: GoogleAuthDto) {
+  async loginWithGoogle(dto: GoogleAuthDto, deviceFingerprint?: string) {
     const { googleSub, email, displayName } = await this.resolveGoogleIdentity(dto);
+    const deviceHash = hashDeviceFingerprint(deviceFingerprint);
 
     let result = await this.db.query<UserAuthRow>(
-      `SELECT id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text
+      `SELECT ${USER_AUTH_COLUMNS}
        FROM users WHERE google_id = $1 OR email = $2 LIMIT 1`,
       [googleSub, email],
     );
@@ -139,12 +158,14 @@ export class AuthService {
     if (!user) {
       isNewUser = true;
       result = await this.db.query<UserAuthRow>(
-        `INSERT INTO users (google_id, email, display_name, birth_date, drinking_capacity, trust_score)
-         VALUES ($1, $2, $3, '2099-01-01', 'moderate', $4)
-         RETURNING id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text`,
-        [googleSub, email, displayName, YEMATA_CONSTANTS.DEFAULT_TRUST_SCORE],
+        `INSERT INTO users (google_id, email, display_name, birth_date, drinking_capacity, trust_score, last_device_hash)
+         VALUES ($1, $2, $3, '2099-01-01', 'moderate', $4, $5)
+         RETURNING ${USER_AUTH_COLUMNS}`,
+        [googleSub, email, displayName, YEMATA_CONSTANTS.DEFAULT_TRUST_SCORE, deviceHash],
       );
       user = result.rows[0];
+    } else {
+      user = await this.applyLoginDeviceRiskCheck(user, deviceHash);
     }
 
     if (user.account_status === 'banned') {
@@ -157,19 +178,21 @@ export class AuthService {
 
     const tokens = await this.issueTokenPair(user);
     const requiresAgeVerification = !this.hasVerifiedAdultBirthDate(user.birth_date);
-    const requiresFaceKyc = !user.is_kyc_verified;
+    const risk = evaluateKycRisk(user);
     return {
       ...tokens,
       isNewUser,
       requiresAgeVerification,
-      requiresFaceKyc,
-      requiresOnboarding: requiresAgeVerification || requiresFaceKyc,
+      requiresFaceKyc: risk.requiresFaceKyc,
+      kycReverifyRequired: risk.kycReverifyRequired,
+      kycReverifyReason: risk.kycReverifyReason,
+      requiresOnboarding: requiresAgeVerification || risk.requiresFaceKyc,
       user: this.sanitizeUser(user),
       legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18,
     };
   }
 
-  async verifyAgeAndKyc(userId: string, dto: VerifyAgeKycDto) {
+  async verifyAgeAndKyc(userId: string, dto: VerifyAgeKycDto, deviceFingerprint?: string) {
     if (!dto.gpsConsent) {
       throw new BadRequestException({
         code: YEMATA_ERROR_CODES.AUTH_GPS_CONSENT_REQUIRED,
@@ -180,8 +203,7 @@ export class AuthService {
     }
 
     const existingRes = await this.db.query<UserAuthRow>(
-      `SELECT id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text
-       FROM users WHERE id = $1`,
+      `SELECT ${USER_AUTH_COLUMNS} FROM users WHERE id = $1`,
       [userId],
     );
     const existing = existingRes.rows[0];
@@ -209,22 +231,16 @@ export class AuthService {
       });
     }
 
+    // Hybrid KYC model: allow 18+ age verification so user can view UI/profile cleanly;
+    // interactive actions (Lên Đèn, Swipe, Group Tables, Chat) strictly enforce KycVerifiedGuard!
     const willVerifyKyc = Boolean(dto.kycSelfieUrl && dto.kycConsent);
-    if (!existing.is_kyc_verified && !willVerifyKyc) {
-      throw new ForbiddenException({
-        code: YEMATA_ERROR_CODES.AUTH_KYC_REQUIRED,
-        message:
-          'Bạn cần hoàn tất bước quét khuôn mặt xác thực người thật (KYC) trước khi vào YÊMATA.',
-        detail:
-          'Hard Gate enabled: complete POST /api/auth/kyc-liveness/verify (or QR handoff) or provide kycSelfieUrl + kycConsent=true.',
-      });
-    }
     const kycBonus =
       willVerifyKyc && !existing.is_kyc_verified ? YEMATA_CONSTANTS.KYC_TRUST_BONUS : 0;
     const nextTrustScore = Math.min(
       YEMATA_CONSTANTS.MAX_TRUST_SCORE,
       existing.trust_score + kycBonus,
     );
+    const deviceHash = hashDeviceFingerprint(deviceFingerprint);
 
     const updated = await this.db.query<UserAuthRow>(
       `UPDATE users
@@ -236,10 +252,14 @@ export class AuthService {
            kyc_selfie_url = COALESCE($6, kyc_selfie_url),
            kyc_gesture = COALESCE($7, kyc_gesture),
            is_kyc_verified = CASE WHEN $8 THEN TRUE ELSE is_kyc_verified END,
+           kyc_verified_at = CASE WHEN $8 THEN NOW() ELSE kyc_verified_at END,
+           kyc_reverify_required = CASE WHEN $8 THEN FALSE ELSE kyc_reverify_required END,
+           kyc_reverify_reason = CASE WHEN $8 THEN NULL ELSE kyc_reverify_reason END,
+           last_device_hash = COALESCE($10, last_device_hash),
            trust_score = $9,
            updated_at = NOW()
        WHERE id = $1
-       RETURNING id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text`,
+       RETURNING ${USER_AUTH_COLUMNS}`,
       [
         userId,
         dto.birthDate,
@@ -250,19 +270,23 @@ export class AuthService {
         dto.kycGesture ?? null,
         willVerifyKyc,
         nextTrustScore,
+        deviceHash,
       ],
     );
 
     const user = updated.rows[0];
     const tokens = await this.issueTokenPair(user);
+    const risk = evaluateKycRisk(user);
 
     return {
       ...tokens,
       user: this.sanitizeUser(user),
       kycVerified: user.is_kyc_verified,
       requiresAgeVerification: false,
-      requiresFaceKyc: !user.is_kyc_verified,
-      requiresOnboarding: !user.is_kyc_verified,
+      requiresFaceKyc: risk.requiresFaceKyc,
+      kycReverifyRequired: risk.kycReverifyRequired,
+      kycReverifyReason: risk.kycReverifyReason,
+      requiresOnboarding: risk.requiresFaceKyc,
       trustScoreBonusApplied: kycBonus,
     };
   }
@@ -318,7 +342,11 @@ export class AuthService {
    * Verifies a live camera Face Liveness capture against the server-issued Redis challenge session.
    * Rejects static photos, replayed sessions, wrong user ownership, and missing movements.
    */
-  async verifyKycLiveness(userId: string, dto: VerifyKycLivenessDto) {
+  async verifyKycLiveness(
+    userId: string,
+    dto: VerifyKycLivenessDto,
+    deviceFingerprint?: string,
+  ) {
     if (!dto.kycConsent) {
       throw new BadRequestException({
         code: YEMATA_ERROR_CODES.KYC_CONSENT_REQUIRED,
@@ -370,8 +398,7 @@ export class AuthService {
     });
 
     const existingRes = await this.db.query<UserAuthRow>(
-      `SELECT id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text
-       FROM users WHERE id = $1`,
+      `SELECT ${USER_AUTH_COLUMNS} FROM users WHERE id = $1`,
       [userId],
     );
     const existing = existingRes.rows[0];
@@ -413,6 +440,8 @@ export class AuthService {
       });
     }
 
+    const deviceHash = hashDeviceFingerprint(deviceFingerprint);
+
     const updated = await this.db.query<UserAuthRow>(
       `UPDATE users
        SET birth_date = COALESCE($2::date, birth_date),
@@ -423,10 +452,14 @@ export class AuthService {
            kyc_selfie_url = $6,
            kyc_gesture = $7,
            is_kyc_verified = TRUE,
+           kyc_verified_at = NOW(),
+           kyc_reverify_required = FALSE,
+           kyc_reverify_reason = NULL,
+           last_device_hash = COALESCE($9, last_device_hash),
            trust_score = $8,
            updated_at = NOW()
        WHERE id = $1
-       RETURNING id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text`,
+       RETURNING ${USER_AUTH_COLUMNS}`,
       [
         userId,
         nextBirthDate,
@@ -436,6 +469,7 @@ export class AuthService {
         dto.selfieUrl,
         session.gesture,
         nextTrustScore,
+        deviceHash,
       ],
     );
 
@@ -456,6 +490,8 @@ export class AuthService {
       kycVerified: true,
       requiresAgeVerification,
       requiresFaceKyc: false,
+      kycReverifyRequired: false,
+      kycReverifyReason: null,
       requiresOnboarding: requiresAgeVerification,
       trustScoreBonusApplied: kycBonus,
       ...tokens,
@@ -625,8 +661,7 @@ export class AuthService {
     }
 
     const existingRes = await this.db.query<UserAuthRow>(
-      `SELECT id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text
-       FROM users WHERE id = $1`,
+      `SELECT ${USER_AUTH_COLUMNS} FROM users WHERE id = $1`,
       [record.userId],
     );
     const existing = existingRes.rows[0];
@@ -706,10 +741,13 @@ export class AuthService {
              kyc_selfie_url = COALESCE($5, kyc_selfie_url),
              kyc_gesture = COALESCE($6, kyc_gesture),
              is_kyc_verified = CASE WHEN $7 THEN TRUE ELSE is_kyc_verified END,
+             kyc_verified_at = CASE WHEN $7 THEN NOW() ELSE kyc_verified_at END,
+             kyc_reverify_required = CASE WHEN $7 THEN FALSE ELSE kyc_reverify_required END,
+             kyc_reverify_reason = CASE WHEN $7 THEN NULL ELSE kyc_reverify_reason END,
              trust_score = $8,
              updated_at = NOW()
          WHERE id = $1
-         RETURNING id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text`,
+         RETURNING ${USER_AUTH_COLUMNS}`,
         [
           record.userId,
           dto.displayName ?? null,
@@ -796,8 +834,7 @@ export class AuthService {
     ]);
 
     const userRes = await this.db.query<UserAuthRow>(
-      `SELECT id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text
-       FROM users WHERE id = $1`,
+      `SELECT ${USER_AUTH_COLUMNS} FROM users WHERE id = $1`,
       [record.user_id],
     );
     const user = userRes.rows[0];
@@ -929,11 +966,31 @@ export class AuthService {
 
   private async findUserByPhone(phone: string): Promise<UserAuthRow | undefined> {
     const res = await this.db.query<UserAuthRow>(
-      `SELECT id, phone, email, display_name, birth_date::text, is_kyc_verified, trust_score, account_status, subscription_tier, gps_consent_at::text
-       FROM users WHERE phone = $1 LIMIT 1`,
+      `SELECT ${USER_AUTH_COLUMNS} FROM users WHERE phone = $1 LIMIT 1`,
       [phone],
     );
     return res.rows[0];
+  }
+
+  private async applyLoginDeviceRiskCheck(
+    user: UserAuthRow,
+    deviceHash: string | null,
+  ): Promise<UserAuthRow> {
+    if (!deviceHash) return user;
+    const isNewDeviceForVerifiedUser =
+      user.is_kyc_verified && Boolean(user.last_device_hash) && user.last_device_hash !== deviceHash;
+
+    const updated = await this.db.query<UserAuthRow>(
+      `UPDATE users
+       SET last_device_hash = $2,
+           kyc_reverify_required = CASE WHEN $3 THEN TRUE ELSE kyc_reverify_required END,
+           kyc_reverify_reason = CASE WHEN $3 THEN 'new_device' ELSE kyc_reverify_reason END,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING ${USER_AUTH_COLUMNS}`,
+      [user.id, deviceHash, isNewDeviceForVerifiedUser],
+    );
+    return updated.rows[0] ?? user;
   }
 
   private hasVerifiedAdultBirthDate(birthDate: string): boolean {
@@ -954,12 +1011,17 @@ export class AuthService {
   }
 
   private sanitizeUser(user: UserAuthRow) {
+    const risk = evaluateKycRisk(user);
     return {
       id: user.id,
       phone: user.phone,
       email: user.email,
       displayName: user.display_name,
-      isKycVerified: user.is_kyc_verified,
+      isKycVerified: risk.isKycVerified,
+      kycVerifiedAt: risk.kycVerifiedAt,
+      kycReverifyRequired: risk.kycReverifyRequired,
+      kycReverifyReason: risk.kycReverifyReason,
+      requiresFaceKyc: risk.requiresFaceKyc,
       trustScore: user.trust_score,
       accountStatus: user.account_status,
       subscriptionTier: user.subscription_tier,

@@ -388,6 +388,18 @@ export class SafetyService {
       );
     }
 
+    // Risk-based Face KYC re-verification trigger on severe/suspicious reports (Uber/Grab pattern)
+    if ((YEMATA_CONSTANTS.SEVERE_REPORT_REASONS as readonly string[]).includes(dto.reason)) {
+      await this.db.query(
+        `UPDATE users
+         SET kyc_reverify_required = TRUE,
+             kyc_reverify_reason = 'reported_suspicious',
+             updated_at = NOW()
+         WHERE id = $1 AND is_kyc_verified = TRUE`,
+        [dto.reportedUserId],
+      );
+    }
+
     const permanentlyBanned = await this.trustScoreService.evaluateSevereReportsAndBan(
       dto.reportedUserId,
     );

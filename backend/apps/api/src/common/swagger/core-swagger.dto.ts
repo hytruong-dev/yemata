@@ -124,6 +124,22 @@ export class UserProfileResponseDto {
   @ApiProperty({ example: true })
   isKycVerified!: boolean;
 
+  @ApiPropertyOptional({ nullable: true, example: '2026-12-10T03:00:00.000Z' })
+  kycVerifiedAt?: string | null;
+
+  @ApiProperty({ example: false, description: 'true nếu hệ thống yêu cầu quét mặt nhanh lại theo rủi ro' })
+  kycReverifyRequired!: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['avatar_changed', 'new_device', 'inactivity_14d', 'low_trust_score', 'reported_suspicious'],
+    example: null,
+  })
+  kycReverifyReason?: string | null;
+
+  @ApiProperty({ example: false, description: 'true nếu chưa KYC lần đầu hoặc đang bị yêu cầu re-verify' })
+  requiresFaceKyc!: boolean;
+
   @ApiProperty({ example: 95 })
   trustScore!: number;
 
@@ -190,9 +206,16 @@ export class UpsertLiveSessionSwaggerDto {
     minimum: 1000,
     maximum: 15000,
     default: 3000,
-    description: 'Bán kính tìm kiếm (mét). Free tối đa 5.000m, Plus tối đa 15.000m.',
+    description: 'Bán kính tìm kiếm (mét). Free tối đa 10.000m, Plus tối đa 15.000m.',
   })
   searchRadiusMeters?: number;
+
+  @ApiPropertyOptional({
+    example: 'http://localhost:4000/uploads/kyc/550e8400-e29b-41d4-a716-446655440000.jpg',
+    format: 'uri',
+    description: 'Tùy chọn "Chụp check-in tối nay" để gắn huy hiệu "Vừa xác thực tối nay ✓" trên Discovery/Radar',
+  })
+  tonightSelfieUrl?: string;
 }
 
 export class LiveSessionResponseDto {
@@ -225,6 +248,15 @@ export class LiveSessionResponseDto {
     description: 'Tọa độ đã làm mờ (200-400m) để hiển thị công khai trên Radar',
   })
   radarLocation!: CoordinatesDto;
+
+  @ApiProperty({ example: true, description: 'true nếu user có chụp check-in tối nay khi bật Lên Đèn' })
+  isVerifiedTonight!: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: '2026-12-10T12:30:00.000Z' })
+  tonightVerifiedAt?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Vừa xác thực tối nay ✓' })
+  liveBadgeLabel?: string | null;
 
   @ApiProperty({ example: '2026-11-30T22:00:00.000Z' })
   expiresAt!: string;
@@ -340,6 +372,15 @@ export class DiscoveryCandidateDto {
 
   @ApiProperty({ example: true })
   isKycVerified!: boolean;
+
+  @ApiProperty({ example: true, description: 'true nếu user vừa chụp check-in tối nay khi Lên Đèn' })
+  isVerifiedTonight!: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: '2026-12-10T12:30:00.000Z' })
+  tonightVerifiedAt?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Vừa xác thực tối nay ✓' })
+  liveBadgeLabel?: string | null;
 
   @ApiProperty({ example: 92 })
   trustScore!: number;

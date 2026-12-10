@@ -79,6 +79,7 @@ export const UpsertLiveSessionSchema = z.object({
   lng: z.number().min(-180).max(180),
   districtName: z.string().trim().max(100).optional(),
   searchRadiusMeters: z.number().int().min(1000).max(15000).default(3000),
+  tonightSelfieUrl: z.string().url('URL ảnh check-in tối nay không hợp lệ').optional(),
 });
 export type UpsertLiveSessionDto = z.infer<typeof UpsertLiveSessionSchema>;
 

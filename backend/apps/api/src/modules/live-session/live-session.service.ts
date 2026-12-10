@@ -67,6 +67,8 @@ export class LiveSessionService {
       [userId],
     );
 
+    const tonightVerifiedAt = dto.tonightSelfieUrl ? new Date().toISOString() : null;
+
     const inserted = await this.db.query<{
       id: string;
       time_slot: string;
@@ -75,21 +77,24 @@ export class LiveSessionService {
       status_quote: string | null;
       district_name: string | null;
       search_radius_meters: number;
+      tonight_verified_at: string | null;
       expires_at: string;
       created_at: string;
     }>(
       `INSERT INTO live_sessions (
         id, user_id, time_slot, vibe_category, bill_policy, status_quote,
         exact_location, fuzzed_location, district_name, search_radius_meters,
+        tonight_verified_at, tonight_selfie_url,
         is_active, expires_at
       ) VALUES (
         $1, $2, $3, $4, $5, $6,
         ST_SetSRID(ST_MakePoint($7, $8), 4326)::geography,
         ST_SetSRID(ST_MakePoint($9, $10), 4326)::geography,
-        $11, $12, TRUE, $13
+        $11, $12, $13::timestamptz, $14, TRUE, $15
       )
       RETURNING id, time_slot, vibe_category, bill_policy, status_quote,
-                district_name, search_radius_meters, expires_at::text, created_at::text`,
+                district_name, search_radius_meters, tonight_verified_at::text,
+                expires_at::text, created_at::text`,
       [
         sessionId,
         userId,
@@ -103,6 +108,8 @@ export class LiveSessionService {
         fuzzed.lat,
         dto.districtName ?? null,
         clampedRadius,
+        tonightVerifiedAt,
+        dto.tonightSelfieUrl ?? null,
         expiresAt.toISOString(),
       ],
     );
@@ -123,6 +130,7 @@ export class LiveSessionService {
         exactLng: String(exact.lng),
         districtName: dto.districtName ?? '',
         searchRadiusMeters: String(clampedRadius),
+        tonightVerifiedAt: tonightVerifiedAt ?? '',
         expiresAt: expiresAt.toISOString(),
       })
       .expire(REDIS_KEYS.liveSessionMeta(userId), ttlSeconds)
@@ -131,6 +139,7 @@ export class LiveSessionService {
     await this.scheduleSessionLifecycleJobs(sessionId, userId, ttlMs);
 
     const row = inserted.rows[0];
+    const isVerifiedTonight = Boolean(row.tonight_verified_at);
     return {
       sessionId: row.id,
       isActive: true,
@@ -141,6 +150,9 @@ export class LiveSessionService {
       districtName: row.district_name,
       searchRadiusMeters: row.search_radius_meters,
       radarLocation: fuzzed,
+      isVerifiedTonight,
+      tonightVerifiedAt: row.tonight_verified_at,
+      liveBadgeLabel: isVerifiedTonight ? YEMATA_CONSTANTS.TONIGHT_LIVE_BADGE_LABEL : null,
       expiresAt: row.expires_at,
       createdAt: row.created_at,
     };
@@ -239,6 +251,7 @@ export class LiveSessionService {
       search_radius_meters: number;
       fuzzed_lat: number;
       fuzzed_lng: number;
+      tonight_verified_at: string | null;
       expires_at: string;
       created_at: string;
     }>(
@@ -246,6 +259,7 @@ export class LiveSessionService {
               search_radius_meters,
               ST_Y(fuzzed_location::geometry) AS fuzzed_lat,
               ST_X(fuzzed_location::geometry) AS fuzzed_lng,
+              tonight_verified_at::text,
               expires_at::text, created_at::text
        FROM live_sessions
        WHERE user_id = $1 AND is_active = TRUE AND expires_at > NOW()
@@ -258,6 +272,7 @@ export class LiveSessionService {
       return { isActive: false, session: null };
     }
 
+    const isVerifiedTonight = Boolean(row.tonight_verified_at);
     return {
       isActive: true,
       session: {
@@ -269,6 +284,9 @@ export class LiveSessionService {
         districtName: row.district_name,
         searchRadiusMeters: row.search_radius_meters,
         radarLocation: { lat: Number(row.fuzzed_lat), lng: Number(row.fuzzed_lng) },
+        isVerifiedTonight,
+        tonightVerifiedAt: row.tonight_verified_at,
+        liveBadgeLabel: isVerifiedTonight ? YEMATA_CONSTANTS.TONIGHT_LIVE_BADGE_LABEL : null,
         expiresAt: row.expires_at,
         createdAt: row.created_at,
       },
