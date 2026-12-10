@@ -23,8 +23,10 @@ import {
   type VenueRecommendation,
 } from "@/lib/api";
 import { getCurrentPosition } from "@/lib/geo";
+import { isFaceKycGateError } from "@/lib/kyc-messages";
 import { readMatchResult } from "@/components/organisms/discovery-swipe-view";
 import { useAuth } from "@/providers/auth-provider";
+import { useFaceKycGate } from "@/providers/face-kyc-gate-provider";
 
 function mapVenueItems(list: VenueRecommendation[]): MidpointVenueItem[] {
   return list.map((v, i) => ({
@@ -50,6 +52,7 @@ export function MatchMidpointView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const { ensureFaceKyc } = useFaceKycGate();
   const stored = React.useMemo(() => readMatchResult(), []);
   const matchId = searchParams.get("matchId") || stored?.matchId || "";
   const partnerName = stored?.partnerName || "đối phương";
@@ -97,16 +100,33 @@ export function MatchMidpointView() {
     }
     setConfirming(true);
     try {
+      const ok = await ensureFaceKyc();
+      if (!ok) return;
+
       const scheduledTime = new Date(
         Date.now() + 2 * 60 * 60 * 1000,
       ).toISOString();
-      await matchesApi.confirmVenue(matchId, {
+      const payload = {
         venueId: selectedId,
         scheduledTime,
-      });
+      };
+
+      try {
+        await matchesApi.confirmVenue(matchId, payload);
+      } catch (error) {
+        if (!isFaceKycGateError(error)) throw error;
+        const retried = await ensureFaceKyc({
+          force: true,
+          message: error.message,
+        });
+        if (!retried) return;
+        await matchesApi.confirmVenue(matchId, payload);
+      }
+
       toast.success("Đã đề xuất quán & giờ hẹn");
       router.push(`/chat?matchId=${matchId}`);
     } catch (error) {
+      if (isFaceKycGateError(error)) return;
       toast.error(
         error instanceof ApiError ? error.message : "Không chốt quán được",
       );

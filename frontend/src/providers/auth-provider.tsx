@@ -9,7 +9,11 @@ import {
   authUserFromAccessToken,
   profileApi,
 } from "@/lib/api";
-import type { AuthUser, UserProfile } from "@/lib/api/types";
+import type {
+  AuthUser,
+  KycReverifyReason,
+  UserProfile,
+} from "@/lib/api/types";
 import { ApiError } from "@/lib/api/types";
 import { connectSocket, disconnectSocket } from "@/lib/socket";
 
@@ -19,16 +23,22 @@ type AuthContextValue = {
   status: AuthStatus;
   user: AuthUser | null;
   profile: UserProfile | null;
+  /** Hard redirect to /kyc — birth date 18+ only (Hybrid Layer 1). */
   requiresAgeVerification: boolean;
-  /** Face Liveness Hard Gate — true when !user.isKycVerified */
+  /**
+   * Soft Face KYC flag: !isKycVerified || kycReverifyRequired.
+   * Does NOT redirect — interactive actions open FaceKyc modal.
+   */
   requiresFaceKyc: boolean;
-  /** Age gate || Face KYC — must stay on /kyc */
-  requiresOnboarding: boolean;
+  kycReverifyRequired: boolean;
+  kycReverifyReason: KycReverifyReason | null;
   refreshProfile: () => Promise<void>;
   setSessionFromAuth: (input: {
     user: AuthUser;
     requiresAgeVerification?: boolean;
     requiresFaceKyc?: boolean;
+    kycReverifyRequired?: boolean;
+    kycReverifyReason?: KycReverifyReason | null;
     /** Skip immediate /profile/me refresh (caller will update/refresh). */
     skipProfileRefresh?: boolean;
   }) => void;
@@ -43,8 +53,16 @@ function needsAgeVerification(user: AuthUser, flag?: boolean) {
   return flag ?? !user.isAdultVerified;
 }
 
-function needsFaceKyc(user: AuthUser, flag?: boolean) {
-  return flag ?? !user.isKycVerified;
+function deriveRequiresFaceKyc(
+  user: Pick<
+    AuthUser,
+    "isKycVerified" | "kycReverifyRequired" | "requiresFaceKyc"
+  >,
+  flag?: boolean,
+) {
+  if (typeof flag === "boolean") return flag;
+  if (typeof user.requiresFaceKyc === "boolean") return user.requiresFaceKyc;
+  return !user.isKycVerified || Boolean(user.kycReverifyRequired);
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -56,15 +74,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [requiresAgeVerification, setRequiresAgeVerification] =
     React.useState(false);
   const [requiresFaceKyc, setRequiresFaceKyc] = React.useState(false);
-
-  const requiresOnboarding = requiresAgeVerification || requiresFaceKyc;
+  const [kycReverifyRequired, setKycReverifyRequired] = React.useState(false);
+  const [kycReverifyReason, setKycReverifyReason] =
+    React.useState<KycReverifyReason | null>(null);
 
   const refreshProfile = React.useCallback(async () => {
     const me = await profileApi.me();
-    // Adult18Guard only allows GET /profile/me when both age + face KYC pass.
     const isAdultVerified =
       typeof me.isAdultVerified === "boolean" ? me.isAdultVerified : true;
     const isKycVerified = Boolean(me.isKycVerified);
+    const reverify = Boolean(me.kycReverifyRequired);
+    const reason = me.kycReverifyReason ?? null;
+    const faceGate =
+      typeof me.requiresFaceKyc === "boolean"
+        ? me.requiresFaceKyc
+        : !isKycVerified || reverify;
+
     setProfile({ ...me, isAdultVerified });
     setUser({
       id: me.id,
@@ -76,16 +101,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       accountStatus: me.accountStatus as AuthUser["accountStatus"],
       subscriptionTier: me.subscriptionTier as AuthUser["subscriptionTier"],
       isAdultVerified,
+      kycVerifiedAt: me.kycVerifiedAt ?? null,
+      kycReverifyRequired: reverify,
+      kycReverifyReason: reason,
+      requiresFaceKyc: faceGate,
     });
     setRequiresAgeVerification(!isAdultVerified);
-    setRequiresFaceKyc(!isKycVerified);
+    setRequiresFaceKyc(faceGate);
+    setKycReverifyRequired(reverify);
+    setKycReverifyReason(reason);
     setStatus("authenticated");
-    if (isAdultVerified && isKycVerified) {
+
+    // Hybrid: browse + socket after 18+ even if Face KYC pending
+    if (isAdultVerified) {
       try {
         connectSocket();
       } catch {
         // socket optional until token ready
       }
+    } else {
+      disconnectSocket();
     }
   }, []);
 
@@ -94,20 +129,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user: AuthUser;
       requiresAgeVerification?: boolean;
       requiresFaceKyc?: boolean;
+      kycReverifyRequired?: boolean;
+      kycReverifyReason?: KycReverifyReason | null;
       skipProfileRefresh?: boolean;
     }) => {
       const ageGate = needsAgeVerification(
         input.user,
         input.requiresAgeVerification,
       );
-      const faceGate = needsFaceKyc(input.user, input.requiresFaceKyc);
-      setUser(input.user);
+      const reverify =
+        input.kycReverifyRequired ??
+        Boolean(input.user.kycReverifyRequired);
+      const reason =
+        input.kycReverifyReason !== undefined
+          ? input.kycReverifyReason
+          : (input.user.kycReverifyReason ?? null);
+      const faceGate = deriveRequiresFaceKyc(input.user, input.requiresFaceKyc);
+
+      setUser({
+        ...input.user,
+        kycReverifyRequired: reverify,
+        kycReverifyReason: reason,
+        requiresFaceKyc: faceGate,
+      });
       setRequiresAgeVerification(ageGate);
       setRequiresFaceKyc(faceGate);
+      setKycReverifyRequired(reverify);
+      setKycReverifyReason(reason);
       setStatus("authenticated");
 
-      // Guard blocks /profile/me until both age + face KYC complete
-      if (ageGate || faceGate) {
+      // Only age gate blocks /profile/me (Hard Gate 18+)
+      if (ageGate) {
         setProfile(null);
         disconnectSocket();
         return;
@@ -138,6 +190,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(null);
     setRequiresAgeVerification(false);
     setRequiresFaceKyc(false);
+    setKycReverifyRequired(false);
+    setKycReverifyReason(null);
     setStatus("anonymous");
     router.replace("/login");
   }, [router]);
@@ -173,28 +227,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setProfile(null);
             setRequiresAgeVerification(false);
             setRequiresFaceKyc(false);
+            setKycReverifyRequired(false);
+            setKycReverifyReason(null);
             setStatus("anonymous");
           }
           return;
         }
 
-        // Hard Gate: age and/or face KYC missing — hydrate from JWT claims
-        if (
-          error.code === API_ERROR_CODES.AGE_VERIFICATION_REQUIRED ||
-          error.code === API_ERROR_CODES.AUTH_KYC_REQUIRED
-        ) {
+        // Only age gate blocks GET /profile/me now (Hybrid Face KYC)
+        if (error.code === API_ERROR_CODES.AGE_VERIFICATION_REQUIRED) {
           const fallbackUser = authUserFromAccessToken(token);
           if (!cancelled) {
             setUser(fallbackUser);
             setProfile(null);
-            setRequiresAgeVerification(
-              error.code === API_ERROR_CODES.AGE_VERIFICATION_REQUIRED ||
-                !fallbackUser?.isAdultVerified,
-            );
+            setRequiresAgeVerification(true);
             setRequiresFaceKyc(
-              error.code === API_ERROR_CODES.AUTH_KYC_REQUIRED ||
-                !fallbackUser?.isKycVerified,
+              !fallbackUser?.isKycVerified ||
+                Boolean(fallbackUser?.kycReverifyRequired),
             );
+            setKycReverifyRequired(
+              Boolean(fallbackUser?.kycReverifyRequired),
+            );
+            setKycReverifyReason(fallbackUser?.kycReverifyReason ?? null);
             setStatus("authenticated");
             disconnectSocket();
           }
@@ -226,9 +280,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    // Hybrid Layer 1: only 18+ hard-redirects to /kyc — Face KYC is soft
     if (
       status === "authenticated" &&
-      requiresOnboarding &&
+      requiresAgeVerification &&
       pathname !== "/kyc" &&
       !isKycHandoff
     ) {
@@ -238,12 +293,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (
       status === "authenticated" &&
-      !requiresOnboarding &&
+      !requiresAgeVerification &&
       pathname === "/login"
     ) {
       router.replace("/discover");
     }
-  }, [status, requiresOnboarding, pathname, router]);
+  }, [status, requiresAgeVerification, pathname, router]);
 
   const value = React.useMemo<AuthContextValue>(
     () => ({
@@ -252,7 +307,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       profile,
       requiresAgeVerification,
       requiresFaceKyc,
-      requiresOnboarding,
+      kycReverifyRequired,
+      kycReverifyReason,
       refreshProfile,
       setSessionFromAuth,
       logout,
@@ -263,7 +319,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       profile,
       requiresAgeVerification,
       requiresFaceKyc,
-      requiresOnboarding,
+      kycReverifyRequired,
+      kycReverifyReason,
       refreshProfile,
       setSessionFromAuth,
       logout,

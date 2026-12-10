@@ -1,6 +1,7 @@
 import { env } from "@/lib/env";
 import { authStorage } from "@/lib/api/auth-storage";
 import { ApiError, type ApiErrorBody } from "@/lib/api/types";
+import { getOrCreateDeviceId } from "@/lib/device-id";
 
 type RequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
@@ -64,6 +65,10 @@ export async function apiFetch<T>(
   if (auth) {
     const token = authStorage.getAccessToken();
     if (token) finalHeaders.set("Authorization", `Bearer ${token}`);
+  }
+  // Hybrid Face KYC — stable device fingerprint for new_device re-verify
+  if (typeof window !== "undefined" && !finalHeaders.has("X-Device-Id")) {
+    finalHeaders.set("X-Device-Id", getOrCreateDeviceId());
   }
 
   const res = await fetch(url, {

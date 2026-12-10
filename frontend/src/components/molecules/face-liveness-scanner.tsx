@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { ApiError, authApi, mediaApi } from "@/lib/api";
+import { API_ERROR_CODES, ApiError, authApi, mediaApi } from "@/lib/api";
 import type {
   AuthUser,
   KycLivenessStep,
@@ -405,8 +405,19 @@ export function FaceLivenessScanner({
       toast.success("Đã quét khuôn mặt — sẵn sàng gửi về Web");
     } catch (error) {
       finalizingRef.current = false;
-      setPhase("idle");
       stopCamera();
+
+      if (
+        error instanceof ApiError &&
+        error.code === API_ERROR_CODES.KYC_LIVENESS_SESSION_EXPIRED
+      ) {
+        toast.message("Phiên quét hết hạn — đang tạo phiên mới...");
+        setPhase("idle");
+        void handleStart();
+        return;
+      }
+
+      setPhase("idle");
       toast.error(
         error instanceof ApiError
           ? error.message

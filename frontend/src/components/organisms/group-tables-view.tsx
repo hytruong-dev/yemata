@@ -34,7 +34,9 @@ import {
   type GroupTableListItem,
 } from "@/lib/api";
 import { getCurrentPosition } from "@/lib/geo";
+import { isFaceKycGateError } from "@/lib/kyc-messages";
 import { useAuth } from "@/providers/auth-provider";
+import { useFaceKycGate } from "@/providers/face-kyc-gate-provider";
 
 const FILTERS = [
   { label: "Tất cả", icon: "⊞" },
@@ -66,6 +68,7 @@ function mapTable(item: GroupTableListItem): GroupTableItem {
 
 export function GroupTablesView() {
   const { user } = useAuth();
+  const { ensureFaceKyc } = useFaceKycGate();
   const queryClient = useQueryClient();
   const [filter, setFilter] = React.useState("Tất cả");
   const [selectedId, setSelectedId] = React.useState("");
@@ -127,12 +130,27 @@ export function GroupTablesView() {
   });
 
   const joinMutation = useMutation({
-    mutationFn: (id: string) => tablesApi.requestJoin(id),
+    mutationFn: async (id: string) => {
+      const ok = await ensureFaceKyc();
+      if (!ok) throw new Error("Cần xác thực khuôn mặt để xin vào bàn");
+      try {
+        return await tablesApi.requestJoin(id);
+      } catch (error) {
+        if (!isFaceKycGateError(error)) throw error;
+        const retried = await ensureFaceKyc({
+          force: true,
+          message: error.message,
+        });
+        if (!retried) throw error;
+        return tablesApi.requestJoin(id);
+      }
+    },
     onSuccess: (_data, id) => {
       setPendingIds((prev) => new Set(prev).add(id));
       toast.success("Đã gửi yêu cầu vào bàn");
     },
     onError: (error) => {
+      if (isFaceKycGateError(error)) return;
       toast.error(
         error instanceof ApiError ? error.message : "Không xin được vào bàn",
       );
@@ -141,9 +159,11 @@ export function GroupTablesView() {
 
   const createMutation = useMutation({
     mutationFn: async () => {
+      const ok = await ensureFaceKyc();
+      if (!ok) throw new Error("Cần xác thực khuôn mặt để tạo bàn");
       const geo = await getCurrentPosition();
       const selectedVenue = nearbyVenues.find((v) => v.id === createVenueId);
-      return tablesApi.create({
+      const body = {
         title: `Bàn của ${user?.displayName || "Yemata"}`,
         venueId: selectedVenue?.id,
         venueNameCustom: selectedVenue?.name || "Quán gần đây",
@@ -151,16 +171,28 @@ export function GroupTablesView() {
         lng: geo.lng,
         maxSlots: 4,
         vibeCategory: selectedVenue?.vibeCategory || "craft_beer",
-        billPolicy: "campuchia",
+        billPolicy: "campuchia" as const,
         currentMembers: 1,
         description: "Mời anh em gần đây ghép bàn",
-      });
+      };
+      try {
+        return await tablesApi.create(body);
+      } catch (error) {
+        if (!isFaceKycGateError(error)) throw error;
+        const retried = await ensureFaceKyc({
+          force: true,
+          message: error.message,
+        });
+        if (!retried) throw error;
+        return tablesApi.create(body);
+      }
     },
     onSuccess: () => {
       toast.success("Đã tạo bàn mới");
       void queryClient.invalidateQueries({ queryKey: ["tables"] });
     },
     onError: (error) => {
+      if (isFaceKycGateError(error)) return;
       toast.error(
         error instanceof ApiError ? error.message : "Không tạo được bàn",
       );

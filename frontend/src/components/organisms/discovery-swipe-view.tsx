@@ -25,7 +25,9 @@ import {
   type SwipeAction,
   type VenueRecommendation,
 } from "@/lib/api";
+import { isFaceKycGateError } from "@/lib/kyc-messages";
 import { useLiveSession } from "@/hooks/use-live-session";
+import { useFaceKycGate } from "@/providers/face-kyc-gate-provider";
 import { GeoRadarPanel } from "./geo-radar-panel";
 
 const MATCH_STORAGE_KEY = "yemata.lastMatch";
@@ -73,6 +75,10 @@ function toCard(candidate: DiscoveryCandidate) {
       DEMO_MEDIA.avatars.minhAnh,
     isKycVerified: candidate.isKycVerified,
     districtName: candidate.districtName,
+    isVerifiedTonight: Boolean(candidate.isVerifiedTonight),
+    liveBadgeLabel:
+      candidate.liveBadgeLabel ||
+      (candidate.isVerifiedTonight ? "Vừa xác thực tối nay ✓" : null),
   };
 }
 
@@ -80,6 +86,7 @@ export function DiscoverySwipeView() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const live = useLiveSession();
+  const { ensureFaceKyc } = useFaceKycGate();
   const [index, setIndex] = React.useState(0);
   const [canRewind, setCanRewind] = React.useState(false);
 
@@ -98,8 +105,19 @@ export function DiscoverySwipeView() {
   const current = currentCandidate ? toCard(currentCandidate) : null;
 
   const swipeMutation = useMutation({
-    mutationFn: (input: { targetId: string; action: SwipeAction }) =>
-      swipesApi.create(input),
+    mutationFn: async (input: { targetId: string; action: SwipeAction }) => {
+      try {
+        return await swipesApi.create(input);
+      } catch (error) {
+        if (!isFaceKycGateError(error)) throw error;
+        const ok = await ensureFaceKyc({
+          force: true,
+          message: error.message,
+        });
+        if (!ok) throw error;
+        return swipesApi.create(input);
+      }
+    },
     onSuccess: (result, vars) => {
       if (result.isMatch && result.matchId) {
         persistMatchResult({
@@ -121,6 +139,7 @@ export function DiscoverySwipeView() {
       void queryClient.invalidateQueries({ queryKey: ["discovery", "feed"] });
     },
     onError: (error) => {
+      if (isFaceKycGateError(error)) return;
       if (
         error instanceof ApiError &&
         error.code === API_ERROR_CODES.LIVE_SESSION_REQUIRED_FOR_DISCOVERY
@@ -136,7 +155,19 @@ export function DiscoverySwipeView() {
   });
 
   const rewindMutation = useMutation({
-    mutationFn: () => swipesApi.rewind(),
+    mutationFn: async () => {
+      try {
+        return await swipesApi.rewind();
+      } catch (error) {
+        if (!isFaceKycGateError(error)) throw error;
+        const ok = await ensureFaceKyc({
+          force: true,
+          message: error.message,
+        });
+        if (!ok) throw error;
+        return swipesApi.rewind();
+      }
+    },
     onSuccess: () => {
       toast.success("Đã rewind lượt pass gần nhất");
       setCanRewind(false);
@@ -144,6 +175,7 @@ export function DiscoverySwipeView() {
       void queryClient.invalidateQueries({ queryKey: ["discovery", "feed"] });
     },
     onError: (error) => {
+      if (isFaceKycGateError(error)) return;
       toast.error(
         error instanceof ApiError ? error.message : "Không rewind được",
       );
@@ -245,12 +277,17 @@ export function DiscoverySwipeView() {
                   />
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#050D1E]/55 via-transparent to-[#050D1E]/95" />
 
-                  <div className="absolute inset-x-4 top-4 flex items-center justify-between">
-                    {current.isKycVerified ? (
-                      <KycBadge label="KYC ✓" className="px-3 py-1 text-xs" />
-                    ) : (
-                      <span />
-                    )}
+                  <div className="absolute inset-x-4 top-4 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {current.isKycVerified ? (
+                        <KycBadge label="KYC ✓" className="px-3 py-1 text-xs" />
+                      ) : null}
+                      {current.isVerifiedTonight ? (
+                        <Badge className="rounded-full border border-emerald-400/45 bg-emerald-950/55 px-2.5 py-1 text-[10px] font-semibold text-emerald-300">
+                          {current.liveBadgeLabel}
+                        </Badge>
+                      ) : null}
+                    </div>
                     <Badge className="rounded-full bg-gradient-to-r from-[#3B82F6] to-[#6366F1] px-3 py-1 text-xs font-bold text-white shadow-[0_0_16px_rgba(99,102,241,0.55)]">
                       <Sparkles className="size-3 text-amber-300" />
                       <span>{current.compatibility}</span>

@@ -63,6 +63,13 @@ export class ApiError extends Error {
   }
 }
 
+export type KycReverifyReason =
+  | "avatar_changed"
+  | "new_device"
+  | "inactivity_14d"
+  | "low_trust_score"
+  | "reported_suspicious";
+
 export interface AuthUser {
   id: string;
   phone?: string | null;
@@ -73,6 +80,11 @@ export interface AuthUser {
   accountStatus: "active" | "shadowbanned" | "banned";
   subscriptionTier: "free" | "plus";
   isAdultVerified: boolean;
+  kycVerifiedAt?: string | null;
+  kycReverifyRequired?: boolean;
+  kycReverifyReason?: KycReverifyReason | null;
+  /** = !isKycVerified || kycReverifyRequired */
+  requiresFaceKyc?: boolean;
 }
 
 export interface AuthTokensResponse {
@@ -80,9 +92,14 @@ export interface AuthTokensResponse {
   refreshToken: string;
   isNewUser: boolean;
   requiresAgeVerification: boolean;
-  /** true when user.isKycVerified === false (Face Liveness Hard Gate). */
+  /**
+   * Hybrid Face KYC: !isKycVerified || kycReverifyRequired.
+   * Does NOT block browsing — only interactive actions.
+   */
   requiresFaceKyc?: boolean;
-  /** requiresAgeVerification || requiresFaceKyc */
+  kycReverifyRequired?: boolean;
+  kycReverifyReason?: KycReverifyReason | null;
+  /** Age gate only for hard redirect to /kyc; face KYC is soft. */
   requiresOnboarding?: boolean;
   user: AuthUser;
   legalWarning: string;
@@ -120,6 +137,7 @@ export interface KycLivenessVerifyResponse {
   requiresAgeVerification: boolean;
   requiresFaceKyc: boolean;
   requiresOnboarding: boolean;
+  kycReverifyRequired?: boolean;
   trustScoreBonusApplied: number;
   accessToken: string;
   refreshToken: string;
@@ -153,6 +171,11 @@ export interface UserProfile {
   /** Omitted by current BE profile map — FE infers from Adult18Guard success. */
   isAdultVerified?: boolean;
   birthDate?: string | null;
+  kycVerifiedAt?: string | null;
+  kycReverifyRequired?: boolean;
+  kycReverifyReason?: KycReverifyReason | null;
+  /** = !isKycVerified || kycReverifyRequired */
+  requiresFaceKyc?: boolean;
 }
 
 export interface Coordinates {
@@ -172,6 +195,9 @@ export interface LiveSession {
   radarLocation?: Coordinates | null;
   expiresAt?: string | null;
   remainingSeconds?: number | null;
+  isVerifiedTonight?: boolean;
+  tonightVerifiedAt?: string | null;
+  liveBadgeLabel?: string | null;
 }
 
 export interface VenueRecommendation {
@@ -211,6 +237,9 @@ export interface DiscoveryCandidate {
   districtName?: string | null;
   radarLocation: Coordinates;
   distanceMeters: number;
+  isVerifiedTonight?: boolean;
+  tonightVerifiedAt?: string | null;
+  liveBadgeLabel?: string | null;
 }
 
 export interface RadarTablePin {

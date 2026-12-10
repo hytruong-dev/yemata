@@ -10,6 +10,8 @@ import {
   type UpsertLiveSessionInput,
 } from "@/lib/api";
 import { getCurrentPosition } from "@/lib/geo";
+import { isFaceKycGateError } from "@/lib/kyc-messages";
+import { useFaceKycGate } from "@/providers/face-kyc-gate-provider";
 
 function remainingFromExpiresAt(expiresAt?: string | null) {
   if (!expiresAt) return null;
@@ -23,7 +25,6 @@ function normalizeLiveSession(data: unknown): LiveSession | null {
 
   const record = data as Record<string, unknown>;
 
-  // GET /sessions/live → { isActive, session }
   if ("session" in record) {
     if (record.isActive === false || !record.session) return null;
     const session = record.session as Record<string, unknown>;
@@ -51,6 +52,7 @@ function normalizeLiveSession(data: unknown): LiveSession | null {
 
 export function useLiveSession() {
   const queryClient = useQueryClient();
+  const { ensureFaceKyc } = useFaceKycGate();
 
   const query = useQuery({
     queryKey: ["sessions", "live"],
@@ -74,8 +76,20 @@ export function useLiveSession() {
         lng: partial?.lng ?? geo.lng,
         districtName: partial?.districtName ?? "TP.HCM",
         searchRadiusMeters: partial?.searchRadiusMeters ?? 3000,
+        tonightSelfieUrl: partial?.tonightSelfieUrl,
       };
-      return sessionsApi.upsert(body);
+
+      try {
+        return await sessionsApi.upsert(body);
+      } catch (error) {
+        if (!isFaceKycGateError(error)) throw error;
+        const ok = await ensureFaceKyc({
+          force: true,
+          message: error.message,
+        });
+        if (!ok) throw error;
+        return sessionsApi.upsert(body);
+      }
     },
     onSuccess: (data) => {
       const prev = queryClient.getQueryData<LiveSession | null>([
@@ -86,12 +100,16 @@ export function useLiveSession() {
         ["sessions", "live"],
         normalizeLiveSession({ ...data, isActive: true }),
       );
-      // Only celebrate turn-on; vibe/bill updates while already live stay quiet
       if (!prev?.isActive) {
-        toast.success("Đã bật Lên Đèn!");
+        toast.success(
+          data.isVerifiedTonight
+            ? "Đã bật Lên Đèn kèm check-in tối nay!"
+            : "Đã bật Lên Đèn!",
+        );
       }
     },
     onError: (error) => {
+      if (isFaceKycGateError(error)) return;
       toast.error(
         error instanceof ApiError ? error.message : "Không bật được Lên Đèn",
       );
@@ -112,9 +130,20 @@ export function useLiveSession() {
   });
 
   const extend = useMutation({
-    mutationFn: () => sessionsApi.extend(),
+    mutationFn: async () => {
+      try {
+        return await sessionsApi.extend();
+      } catch (error) {
+        if (!isFaceKycGateError(error)) throw error;
+        const ok = await ensureFaceKyc({
+          force: true,
+          message: error.message,
+        });
+        if (!ok) throw error;
+        return sessionsApi.extend();
+      }
+    },
     onSuccess: async (data: ExtendLiveSessionResponse) => {
-      // Extend payload is partial — keep session active and merge expiresAt.
       queryClient.setQueryData(
         ["sessions", "live"],
         (prev: LiveSession | null | undefined) => {
@@ -142,6 +171,7 @@ export function useLiveSession() {
       toast.success("Đã gia hạn thêm 2 giờ");
     },
     onError: (error) => {
+      if (isFaceKycGateError(error)) return;
       toast.error(
         error instanceof ApiError
           ? error.message

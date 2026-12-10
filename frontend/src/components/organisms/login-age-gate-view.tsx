@@ -52,8 +52,9 @@ export function LoginAgeGateView() {
 
         <div className="mx-auto w-full max-w-sm lg:max-w-md">
           <PhoneOtpForm
-            onSuccess={({ requiresOnboarding }) => {
-              router.push(requiresOnboarding ? "/kyc" : "/discover");
+            onSuccess={({ requiresAgeVerification }) => {
+              // Hybrid: only 18+ hard-redirects to /kyc; Face KYC is soft modal later
+              router.push(requiresAgeVerification ? "/kyc" : "/discover");
             }}
           />
         </div>
