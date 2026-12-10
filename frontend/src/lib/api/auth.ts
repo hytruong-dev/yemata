@@ -2,6 +2,7 @@ import { apiFetch } from "@/lib/api/client";
 import { authStorage } from "@/lib/api/auth-storage";
 import type {
   AuthTokensResponse,
+  KycFaceStatusResponse,
   KycHandoffCreateResponse,
   KycHandoffPublicInfo,
   KycHandoffStatusResponse,
@@ -86,6 +87,10 @@ export const authApi = {
     );
     authStorage.setTokens(result.accessToken, result.refreshToken);
     return result;
+  },
+
+  getKycFaceStatus() {
+    return apiFetch<KycFaceStatusResponse>("/auth/kyc-face/status");
   },
 
   async verifyAgeKyc(body: {

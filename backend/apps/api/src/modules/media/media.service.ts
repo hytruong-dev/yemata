@@ -9,7 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { YEMATA_ERROR_CODES } from '@yemata/shared';
 import { randomUUID } from 'crypto';
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, readFile, writeFile } from 'fs/promises';
 import * as path from 'path';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
 import { RedisService } from '../../infrastructure/redis/redis.service';
@@ -41,6 +41,70 @@ export class MediaService {
 
   getUploadRoot(): string {
     return this.uploadRoot;
+  }
+
+  /**
+   * Reads back an image that WE stored (local disk or Supabase Storage) from its public URL.
+   * SSRF-safe: the URL is never fetched as-is. Only the trailing `<purpose>/<uuid>.<ext>`
+   * object key is extracted and then read from our own storage backend.
+   */
+  async readStoredImage(
+    publicUrl: string,
+    expectedPurpose: MediaPurpose,
+  ): Promise<{ buffer: Buffer; ext: string }> {
+    let pathname = '';
+    try {
+      pathname = new URL(publicUrl).pathname;
+    } catch {
+      pathname = '';
+    }
+    const match = /(kyc|avatars|chat)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(jpg|png|webp)$/i.exec(
+      pathname,
+    );
+    if (!match || match[1].toLowerCase() !== expectedPurpose) {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.MEDIA_INVALID_TYPE,
+        message: 'Ảnh xác thực phải được tải lên qua hệ thống YÊMATA (Camera trực tiếp).',
+        detail: `URL is not a ${expectedPurpose} object stored by YEMATA.`,
+      });
+    }
+    const relativePath = `${match[1].toLowerCase()}/${match[2].toLowerCase()}.${match[3].toLowerCase()}`;
+    const ext = match[3].toLowerCase();
+
+    const localPath = path.resolve(this.uploadRoot, relativePath);
+    if (localPath.startsWith(this.uploadRoot + path.sep)) {
+      const local = await readFile(localPath).catch(() => null);
+      if (local) return { buffer: local, ext };
+    }
+
+    const rawUrl = (this.configService.get<string>('SUPABASE_URL') ?? '').trim().replace(/\/+$/, '');
+    const serviceRoleKey = (this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
+    if (rawUrl.startsWith('https://') && serviceRoleKey) {
+      const bucket = (
+        this.configService.get<string>('SUPABASE_STORAGE_BUCKET') ||
+        this.configService.get<string>('S3_BUCKET') ||
+        'zomate-media'
+      )
+        .trim()
+        .replace(/[^a-zA-Z0-9._-]/g, '');
+      const res = await fetch(
+        `${rawUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${relativePath}`,
+        {
+          headers: { Authorization: `Bearer ${serviceRoleKey}`, apikey: serviceRoleKey },
+          signal: AbortSignal.timeout(15_000),
+        },
+      ).catch(() => null);
+      if (res?.ok) {
+        const buffer = Buffer.from(await res.arrayBuffer());
+        if (buffer.length > 0 && buffer.length <= MAX_UPLOAD_BYTES) return { buffer, ext };
+      }
+    }
+
+    throw new NotFoundException({
+      code: YEMATA_ERROR_CODES.MEDIA_UPLOAD_REQUIRED,
+      message: 'Không tìm thấy ảnh quét khuôn mặt đã tải lên. Vui lòng quét lại.',
+      detail: `Stored object ${relativePath} not found.`,
+    });
   }
 
   /**

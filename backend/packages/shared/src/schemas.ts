@@ -222,9 +222,32 @@ export const CreateReviewSchema = z.object({
 });
 export type CreateReviewDto = z.infer<typeof CreateReviewSchema>;
 
-export const VerifyKycLivenessSchema = z.object({
-  sessionId: z.string().trim().min(16).max(128),
-  selfieUrl: z.string().url('URL ảnh quét khuôn mặt không hợp lệ'),
+/**
+ * Per-step machine-measured evidence from the on-device liveness engine (MediaPipe).
+ * The server re-checks these numbers against the challenge it issued so that a
+ * client which merely "waits" or performs the wrong gesture can never pass.
+ */
+export const LivenessStepEvidenceSchema = z.object({
+  code: z.string().trim().min(2).max(50),
+  durationMs: z.coerce.number().int().min(0).max(120_000),
+  framesObserved: z.coerce.number().int().min(0).max(5_000),
+  /** turn_left_right: max yaw reached to each side (degrees, absolute). */
+  yawLeftMaxDeg: z.coerce.number().min(0).max(90).optional(),
+  yawRightMaxDeg: z.coerce.number().min(0).max(90).optional(),
+  /** blink_twice: number of full close→open blink cycles detected. */
+  blinkCount: z.coerce.number().int().min(0).max(50).optional(),
+  /** smile_natural: peak mouthSmile blendshape (0..1). */
+  smileScore: z.coerce.number().min(0).max(1).optional(),
+  /** Hand gestures: peak classifier confidence for the REQUIRED gesture (0..1). */
+  gestureScore: z.coerce.number().min(0).max(1).optional(),
+  /** wave_hand: horizontal wrist travel normalised to frame width (0..1). */
+  waveAmplitude: z.coerce.number().min(0).max(1).optional(),
+  /** Frames where a DIFFERENT gesture/action than required was detected. */
+  wrongActionFrames: z.coerce.number().int().min(0).max(5_000).optional(),
+});
+export type LivenessStepEvidence = z.infer<typeof LivenessStepEvidenceSchema>;
+
+const LivenessTelemetryShape = {
   completedSteps: z
     .array(z.string().trim().min(2).max(50))
     .min(2, 'Cần hoàn tất đủ các bước quét khuôn mặt theo hướng dẫn')
@@ -239,11 +262,27 @@ export const VerifyKycLivenessSchema = z.object({
     .number()
     .int()
     .min(3, 'Cần tối thiểu 3 khung hình chuyển động liên tiếp từ Camera.')
-    .max(300),
-  motionScore: z.coerce
-    .number()
-    .min(0.15, 'Chuyển động khuôn mặt chưa đạt ngưỡng xác thực người thật.')
-    .max(1),
+    .max(5_000),
+  motionScore: z.coerce.number().min(0).max(1),
+  /** Identifier of the on-device engine, e.g. "mediapipe-tasks-vision@0.10". */
+  livenessEngine: z.string().trim().min(2).max(60),
+  /** Total wall-clock duration of the scan (ms). */
+  scanDurationMs: z.coerce.number().int().min(0).max(600_000),
+  /** True if more than one face was ever seen during the scan. */
+  multipleFacesDetected: z.boolean().default(false),
+  stepEvidence: z
+    .array(LivenessStepEvidenceSchema)
+    .min(2, 'Thiếu bằng chứng từng bước quét khuôn mặt.')
+    .max(6),
+};
+
+export const LivenessTelemetrySchema = z.object(LivenessTelemetryShape);
+export type LivenessTelemetryDto = z.infer<typeof LivenessTelemetrySchema>;
+
+export const VerifyKycLivenessSchema = z.object({
+  sessionId: z.string().trim().min(16).max(128),
+  selfieUrl: z.string().url('URL ảnh quét khuôn mặt không hợp lệ'),
+  ...LivenessTelemetryShape,
   kycConsent: z.boolean().default(true),
   gpsConsent: z.boolean().default(true),
   birthDate: z
@@ -265,15 +304,8 @@ export const CompleteKycHandoffSchema = z.object({
   gpsConsent: z.boolean().default(true),
   kycConsent: z.boolean().default(true),
   kycSelfieUrl: z.string().url('URL ảnh Selfie KYC không hợp lệ'),
-  liveness: z
-    .object({
-      completedSteps: z.array(z.string().trim().min(2).max(50)).min(2).max(6),
-      capturedViaCamera: z.boolean(),
-      faceDetected: z.boolean(),
-      livenessFramesCount: z.coerce.number().int().min(1).max(300),
-      motionScore: z.coerce.number().min(0).max(1),
-    })
-    .optional(),
+  /** REQUIRED: on-device liveness evidence (a bare selfie URL can no longer grant KYC). */
+  liveness: LivenessTelemetrySchema,
 });
 export type CompleteKycHandoffDto = z.infer<typeof CompleteKycHandoffSchema>;
 

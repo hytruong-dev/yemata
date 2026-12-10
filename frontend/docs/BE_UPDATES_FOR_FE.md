@@ -1,9 +1,10 @@
 # YÊMATA — Nhật Ký Cập Nhật Backend Cho Frontend
 
-> **Cập nhật:** 2026-12-10 *(Đã nâng cấp **Hybrid Face KYC**: Hard Gate cho tính năng tương tác + Risk-Based Re-verify + Huy hiệu "Vừa xác thực tối nay ✓")*  
+> **Cập nhật:** 2026-12-10 *(Đã nâng cấp **Face KYC v2**: Nhận diện cử chỉ thật MediaPipe + Viền đỏ cảnh báo + Đối chiếu sinh trắc 1:1 phía server + Audit `GET /api/auth/kyc-face/status`)*  
+> **Danh sách việc FE cần cập nhật tiếp:** Xem chi tiết tại **[FE_ACTION_PLAN_AFTER_KYC_V2.md](./FE_ACTION_PLAN_AFTER_KYC_V2.md)** và **[FACE_KYC_FLOW_FOR_FE.md](./FACE_KYC_FLOW_FOR_FE.md)**.  
 > **Swagger UI:** `http://localhost:4000/api/docs`  
-> **OpenAPI 3.0 JSON:** `http://localhost:4000/api/docs-json` (**40 paths**, **76 schemas**)  
-> **Kiểm thử xác minh:** `13/13` Unit Tests & `34/34` E2E Test Cases (`backend/apps/api/test/api-e2e.ts`) — **Passed 100%**.
+> **OpenAPI 3.0 JSON:** `http://localhost:4000/api/docs-json`  
+> **Kiểm thử xác minh:** `14/14` Unit Tests + Live HTTPS E2E (enrolled / matched / mismatch `403 KYC_FACE_MISMATCH`) — **Passed 100%**.
 
 Tài liệu này tổng hợp toàn bộ các điểm **đồng bộ Contract FE ↔ BE** và **API mới bổ sung** theo backlog trong [API_UI_GAP.md](./API_UI_GAP.md) để đội Frontend sử dụng trực tiếp (không cần work-around ở client).
 

@@ -6,7 +6,9 @@ export type KycReverifyReason =
   | 'new_device'
   | 'inactivity_14d'
   | 'low_trust_score'
-  | 'reported_suspicious';
+  | 'reported_suspicious'
+  | 'face_mismatch'
+  | 'face_enrollment_required';
 
 export interface KycRiskUserInput {
   is_kyc_verified: boolean;
@@ -14,6 +16,11 @@ export interface KycRiskUserInput {
   kyc_reverify_required?: boolean;
   kyc_reverify_reason?: string | null;
   trust_score: number;
+  /**
+   * Face biometric enrollment timestamp. `null` = verified before biometric matching existed
+   * (legacy) -> one quick re-scan is required to enroll. `undefined` = column not selected.
+   */
+  kyc_face_enrolled_at?: string | null;
 }
 
 export interface KycRiskEvaluation {
@@ -30,6 +37,8 @@ const VALID_REASONS = new Set<KycReverifyReason>([
   'inactivity_14d',
   'low_trust_score',
   'reported_suspicious',
+  'face_mismatch',
+  'face_enrollment_required',
 ]);
 
 export function hashDeviceFingerprint(rawFingerprint?: string | null): string | null {
@@ -60,6 +69,16 @@ export function evaluateKycRisk(user: KycRiskUserInput, now: Date = new Date()):
       kycVerifiedAt,
       kycReverifyRequired: true,
       kycReverifyReason: reason,
+      requiresFaceKyc: true,
+    };
+  }
+
+  if (user.kyc_face_enrolled_at === null) {
+    return {
+      isKycVerified: true,
+      kycVerifiedAt,
+      kycReverifyRequired: true,
+      kycReverifyReason: 'face_enrollment_required',
       requiresFaceKyc: true,
     };
   }
@@ -99,6 +118,10 @@ export function evaluateKycRisk(user: KycRiskUserInput, now: Date = new Date()):
 
 export function reverifyReasonMessage(reason: KycReverifyReason): string {
   switch (reason) {
+    case 'face_mismatch':
+      return 'Khuôn mặt quét gần đây không khớp với khuôn mặt đã xác thực của chủ tài khoản. Chủ tài khoản vui lòng quét lại để mở khóa.';
+    case 'face_enrollment_required':
+      return 'YÊMATA vừa nâng cấp xác thực sinh trắc khuôn mặt. Vui lòng quét nhanh 1 lần để đăng ký khuôn mặt chủ tài khoản.';
     case 'avatar_changed':
       return 'Bạn vừa thay đổi ảnh đại diện. Vui lòng quét khuôn mặt nhanh để xác thực lại tài khoản.';
     case 'new_device':

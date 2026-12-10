@@ -68,7 +68,9 @@ export type KycReverifyReason =
   | "new_device"
   | "inactivity_14d"
   | "low_trust_score"
-  | "reported_suspicious";
+  | "reported_suspicious"
+  | "face_mismatch"
+  | "face_enrollment_required";
 
 export interface AuthUser {
   id: string;
@@ -76,15 +78,17 @@ export interface AuthUser {
   email?: string | null;
   displayName: string;
   isKycVerified: boolean;
-  trustScore: number;
-  accountStatus: "active" | "shadowbanned" | "banned";
-  subscriptionTier: "free" | "plus";
-  isAdultVerified: boolean;
   kycVerifiedAt?: string | null;
+  kycFaceEnrolled?: boolean;
+  kycFaceEnrolledAt?: string | null;
   kycReverifyRequired?: boolean;
   kycReverifyReason?: KycReverifyReason | null;
   /** = !isKycVerified || kycReverifyRequired */
   requiresFaceKyc?: boolean;
+  trustScore: number;
+  accountStatus: "active" | "shadowbanned" | "banned";
+  subscriptionTier: "free" | "plus";
+  isAdultVerified: boolean;
 }
 
 export interface AuthTokensResponse {
@@ -123,21 +127,76 @@ export interface KycLivenessSessionResponse {
   trustBonus: number;
 }
 
+export interface LivenessStepEvidence {
+  code: string;
+  durationMs: number;
+  framesObserved: number;
+  yawLeftMaxDeg?: number;
+  yawRightMaxDeg?: number;
+  blinkCount?: number;
+  smileScore?: number;
+  gestureScore?: number;
+  waveAmplitude?: number;
+  wrongActionFrames?: number;
+}
+
 export interface KycLivenessTelemetry {
   completedSteps: string[];
   capturedViaCamera: boolean;
   faceDetected: boolean;
   livenessFramesCount: number;
   motionScore: number;
+  livenessEngine: string;
+  scanDurationMs: number;
+  multipleFacesDetected: boolean;
+  stepEvidence: LivenessStepEvidence[];
+}
+
+export interface FaceMatchResult {
+  status: "enrolled" | "matched" | "mismatch" | "not_enrolled";
+  matched: boolean;
+  similarity: number | null;
+  distance: number | null;
+  threshold: number;
+  detectionScore: number;
+  enrolledAt: string | null;
+  mismatchCount: number;
+}
+
+export interface KycFaceAuditItem {
+  id: string;
+  purpose: "kyc_liveness" | "kyc_handoff" | "tonight_checkin" | string;
+  outcome: "enrolled" | "matched" | "mismatch" | "rejected" | string;
+  similarity: number | null;
+  distance: number | null;
+  detectionScore: number | null;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface KycFaceStatusResponse {
+  isKycVerified: boolean;
+  kycVerifiedAt: string | null;
+  faceEnrolled: boolean;
+  faceEnrolledAt: string | null;
+  kycReverifyRequired: boolean;
+  kycReverifyReason: string | null;
+  mismatchCount: number;
+  maxMismatchesBeforeLock: number;
+  matchThresholdDistance: number;
+  matchThresholdPercent: number;
+  recentVerifications: KycFaceAuditItem[];
 }
 
 export interface KycLivenessVerifyResponse {
   livenessPassed: boolean;
   kycVerified: boolean;
+  faceMatch?: FaceMatchResult;
   requiresAgeVerification: boolean;
   requiresFaceKyc: boolean;
-  requiresOnboarding: boolean;
   kycReverifyRequired?: boolean;
+  kycReverifyReason?: KycReverifyReason | null;
+  requiresOnboarding: boolean;
   trustScoreBonusApplied: number;
   accessToken: string;
   refreshToken: string;
@@ -165,17 +224,19 @@ export interface UserProfile {
   favFoods: string[];
   styleTags: string[];
   isKycVerified: boolean;
+  kycVerifiedAt?: string | null;
+  kycFaceEnrolled?: boolean;
+  kycFaceEnrolledAt?: string | null;
+  kycReverifyRequired?: boolean;
+  kycReverifyReason?: KycReverifyReason | null;
+  /** = !isKycVerified || kycReverifyRequired */
+  requiresFaceKyc?: boolean;
   trustScore: number;
   accountStatus: string;
   subscriptionTier: string;
   /** Omitted by current BE profile map — FE infers from Adult18Guard success. */
   isAdultVerified?: boolean;
   birthDate?: string | null;
-  kycVerifiedAt?: string | null;
-  kycReverifyRequired?: boolean;
-  kycReverifyReason?: KycReverifyReason | null;
-  /** = !isKycVerified || kycReverifyRequired */
-  requiresFaceKyc?: boolean;
 }
 
 export interface Coordinates {
@@ -198,6 +259,7 @@ export interface LiveSession {
   isVerifiedTonight?: boolean;
   tonightVerifiedAt?: string | null;
   liveBadgeLabel?: string | null;
+  faceMatch?: FaceMatchResult;
 }
 
 export interface VenueRecommendation {
@@ -412,6 +474,7 @@ export interface KycHandoffStatusResponse {
   refreshToken?: string;
   user?: AuthUser;
   kycVerified?: boolean;
+  faceMatch?: FaceMatchResult;
   trustScoreBonusApplied?: number;
   gesture?: string;
   instruction?: string;

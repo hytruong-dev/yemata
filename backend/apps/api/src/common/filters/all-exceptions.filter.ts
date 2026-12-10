@@ -46,6 +46,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message: resolved.message,
       ...(resolved.detail ? { detail: resolved.detail } : {}),
       ...(resolved.errors ? { errors: resolved.errors } : {}),
+      ...(resolved.faceMatch ? { faceMatch: resolved.faceMatch } : {}),
       ...(requestId ? { requestId } : {}),
       timestamp: new Date().toISOString(),
       path: request.url,
@@ -83,6 +84,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     message: string;
     detail?: string;
     errors?: Array<{ path: string; code?: string; message: string }>;
+    /** Transparent face-match numbers for KYC_FACE_MISMATCH (never contains biometrics). */
+    faceMatch?: Record<string, unknown>;
     internalMeta?: Record<string, unknown>;
   } {
     // 1. NestJS HttpException (business errors, guards, validation pipes, ThrottlerException)
@@ -122,6 +125,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
           errors: Array.isArray(obj.errors)
             ? (obj.errors as Array<{ path: string; code?: string; message: string }>)
             : undefined,
+          faceMatch:
+            typeof obj.faceMatch === 'object' && obj.faceMatch !== null
+              ? (obj.faceMatch as Record<string, unknown>)
+              : undefined,
         };
       }
     }

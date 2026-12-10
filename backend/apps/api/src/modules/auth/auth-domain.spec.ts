@@ -7,6 +7,7 @@ import {
   VerifyKycLivenessSchema,
 } from '@yemata/shared';
 import { evaluateKycRisk } from '../../common/utils/kyc-risk.util';
+import { FaceBiometricsService } from '../face-biometrics/face-biometrics.service';
 
 describe('YÊMATA Shared Domain Rules (18+, Moderation, VietQR)', () => {
   it('enforces Vietnam Law 44/2019/QH14 >= 18 years old gate', () => {
@@ -42,15 +43,33 @@ describe('YÊMATA Shared Domain Rules (18+, Moderation, VietQR)', () => {
     expect(split.vietQrUrl).toContain('amount=167000');
   });
 
-  it('validates Face Liveness telemetry and blocks static/gallery spoof attempts', () => {
+  it('validates Face Liveness telemetry + stepEvidence and blocks spoof attempts', () => {
     const valid = VerifyKycLivenessSchema.safeParse({
       sessionId: '1234567890abcdef12345678',
       selfieUrl: 'http://localhost:4000/uploads/kyc/test.jpg',
       completedSteps: ['turn_left_right', 'thumbs_up'],
       capturedViaCamera: true,
       faceDetected: true,
-      livenessFramesCount: 8,
-      motionScore: 0.35,
+      livenessFramesCount: 24,
+      motionScore: 0.42,
+      livenessEngine: 'mediapipe-tasks-vision@0.10',
+      scanDurationMs: 5200,
+      multipleFacesDetected: false,
+      stepEvidence: [
+        {
+          code: 'turn_left_right',
+          durationMs: 2400,
+          framesObserved: 14,
+          yawLeftMaxDeg: 22.1,
+          yawRightMaxDeg: 23.4,
+        },
+        {
+          code: 'thumbs_up',
+          durationMs: 1800,
+          framesObserved: 10,
+          gestureScore: 0.89,
+        },
+      ],
       kycConsent: true,
       gpsConsent: true,
     });
@@ -63,22 +82,45 @@ describe('YÊMATA Shared Domain Rules (18+, Moderation, VietQR)', () => {
       completedSteps: ['turn_left_right', 'thumbs_up'],
       capturedViaCamera: false,
       faceDetected: true,
-      livenessFramesCount: 8,
+      livenessFramesCount: 10,
       motionScore: 0.35,
+      livenessEngine: 'mediapipe-tasks-vision@0.10',
+      scanDurationMs: 4000,
+      stepEvidence: [
+        { code: 'turn_left_right', durationMs: 2000, framesObserved: 5, yawLeftMaxDeg: 20, yawRightMaxDeg: 20 },
+        { code: 'thumbs_up', durationMs: 1500, framesObserved: 5, gestureScore: 0.8 },
+      ],
     });
     expect(gallerySpoof.success).toBe(false);
 
-    // Reject flat/static printed photo (motionScore < 0.15)
-    const staticPhotoSpoof = VerifyKycLivenessSchema.safeParse({
+    // Reject payloads missing per-step machine-measured evidence
+    const missingEvidence = VerifyKycLivenessSchema.safeParse({
       sessionId: '1234567890abcdef12345678',
       selfieUrl: 'http://localhost:4000/uploads/kyc/test.jpg',
       completedSteps: ['turn_left_right', 'thumbs_up'],
       capturedViaCamera: true,
       faceDetected: true,
       livenessFramesCount: 8,
-      motionScore: 0.05,
+      motionScore: 0.4,
     });
-    expect(staticPhotoSpoof.success).toBe(false);
+    expect(missingEvidence.success).toBe(false);
+  });
+
+  it('compares 128-d face descriptors accurately with strict 0.50 threshold', () => {
+    const svc = new FaceBiometricsService(null as never, null as never, null as never);
+    const owner = Array.from({ length: 128 }, (_, i) => Math.sin(i) * 0.1);
+    // Slight lighting/pose noise -> euclidean distance ~0.23 <= 0.50 -> matched
+    const samePerson = owner.map((v, i) => v + ((i % 2 === 0 ? 1 : -1) * 0.02));
+    const sameCmp = svc.compareDescriptors(owner, samePerson);
+    expect(sameCmp.matched).toBe(true);
+    expect(sameCmp.distance).toBeLessThanOrEqual(0.5);
+    expect(sameCmp.similarity).toBeGreaterThanOrEqual(70);
+
+    // Different person -> euclidean distance ~0.79 > 0.50 -> rejected
+    const otherPerson = owner.map((v, i) => v + ((i % 3 === 0 ? 1 : -1) * 0.07));
+    const diffCmp = svc.compareDescriptors(owner, otherPerson);
+    expect(diffCmp.matched).toBe(false);
+    expect(diffCmp.distance).toBeGreaterThan(0.5);
   });
 
   it('evaluates Hybrid Risk-Based Re-verification triggers (avatar, new_device, >14d, low trust)', () => {
@@ -138,6 +180,36 @@ describe('YÊMATA Shared Domain Rules (18+, Moderation, VietQR)', () => {
         now,
       ),
     ).toMatchObject({ kycReverifyRequired: true, kycReverifyReason: 'avatar_changed' });
+
+    // Legacy verified account without biometric face enrollment -> requires 1-time enrollment
+    expect(
+      evaluateKycRisk(
+        {
+          is_kyc_verified: true,
+          kyc_verified_at: '2026-12-09T10:00:00Z',
+          kyc_face_enrolled_at: null,
+          kyc_reverify_required: false,
+          kyc_reverify_reason: null,
+          trust_score: 100,
+        },
+        now,
+      ),
+    ).toMatchObject({ kycReverifyRequired: true, kycReverifyReason: 'face_enrollment_required' });
+
+    // Face mismatch lock flag -> requires owner re-verify
+    expect(
+      evaluateKycRisk(
+        {
+          is_kyc_verified: true,
+          kyc_verified_at: '2026-12-09T10:00:00Z',
+          kyc_face_enrolled_at: '2026-12-09T10:00:00Z',
+          kyc_reverify_required: true,
+          kyc_reverify_reason: 'face_mismatch',
+          trust_score: 100,
+        },
+        now,
+      ),
+    ).toMatchObject({ kycReverifyRequired: true, kycReverifyReason: 'face_mismatch' });
   });
 });
 

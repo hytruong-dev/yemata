@@ -22,6 +22,7 @@ export default function KycHandoffPage() {
   const [liveness, setLiveness] = React.useState<KycLivenessTelemetry | null>(
     null,
   );
+  const [handoffError, setHandoffError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
   const publicQuery = useQuery({
@@ -67,9 +68,14 @@ export default function KycHandoffPage() {
       toast.success("Đã hoàn tất KYC trên điện thoại");
       router.replace("/kyc");
     } catch (error) {
-      toast.error(
-        error instanceof ApiError ? error.message : "Không hoàn tất được KYC",
-      );
+      const msg =
+        error instanceof ApiError ? error.message : "Không hoàn tất được KYC";
+      setHandoffError(msg);
+      // Reset captured photo so user can immediately re-scan if face mismatched or quality failed
+      setSelfieUrl(null);
+      setPreview(null);
+      setLiveness(null);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -121,6 +127,13 @@ export default function KycHandoffPage() {
               </p>
             ) : null}
 
+            {handoffError ? (
+              <div className="rounded-xl border border-red-500/65 bg-red-950/50 p-3 text-xs leading-relaxed text-red-100">
+                <p className="font-bold text-red-200">Xác thực khuôn mặt không hợp lệ</p>
+                <p className="mt-1">{handoffError}</p>
+              </div>
+            ) : null}
+
             {!alreadyDone && !publicQuery.isError && handoff ? (
               <>
                 {selfieUrl && preview ? (
@@ -154,6 +167,7 @@ export default function KycHandoffPage() {
                     presetMinMotionScore={minMotionScore}
                     disabled={publicQuery.isLoading}
                     onSuccess={(result) => {
+                      setHandoffError(null);
                       setSelfieUrl(result.selfieUrl);
                       setPreview(result.previewUrl);
                       setLiveness(result.telemetry);

@@ -12,6 +12,10 @@ export const KYC_REVERIFY_COPY: Record<KycReverifyReason, string> = {
     "Điểm uy tín dưới 80. Vui lòng xác thực lại khuôn mặt người thật để tiếp tục tương tác.",
   reported_suspicious:
     "Vì an toàn cộng đồng, vui lòng quét khuôn mặt nhanh để xác thực lại tài khoản.",
+  face_mismatch:
+    "Khuôn mặt quét gần đây không khớp với chủ tài khoản. Chính chủ vui lòng quét lại để mở khóa.",
+  face_enrollment_required:
+    "YÊMATA vừa nâng cấp đối chiếu khuôn mặt 1:1. Vui lòng quét nhanh 1 lần để đăng ký khuôn mặt gốc.",
 };
 
 export const KYC_FIRST_TIME_COPY =
