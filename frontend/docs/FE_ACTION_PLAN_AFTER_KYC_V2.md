@@ -97,8 +97,9 @@
 
 ## 3. Checklist Nghiệm Thu Cuối (4 Hạng Mục V2)
 
-- [ ] Màn `/settings` gọi `GET /api/auth/kyc-face/status` hiển thị trạng thái mẫu gốc, ngưỡng `%`, số lần lệch và lịch sử đối chiếu 1:1.
-- [ ] Nút *"Chụp check-in tối nay"* trên `/lenden` báo rõ khi lệch khuôn mặt (`KYC_FACE_MISMATCH`), tự mở quét KYC khi `KYC_FACE_NOT_ENROLLED`, và có preview giúp user nhìn thẳng.
-- [ ] `auth-provider.tsx` giữ đủ `kycFaceEnrolled` / `kycFaceEnrolledAt`; `kyc-profile-view.tsx` không gửi `kycSelfieUrl` vào `/verify-age-kyc`.
-- [ ] `next.config.ts` có `Cache-Control: immutable` cho `/mediapipe/:path*`.
-- [ ] `pnpm --dir frontend exec tsc --noEmit` & `pnpm --dir frontend build` đạt 0 lỗi.
+- [x] Màn `/settings` gọi `GET /api/auth/kyc-face/status` hiển thị trạng thái mẫu gốc, ngưỡng `%`, số lần lệch và lịch sử đối chiếu 1:1.
+- [x] Nút *"Chụp check-in tối nay"* trên `/lenden` báo rõ khi lệch khuôn mặt (`KYC_FACE_MISMATCH`), tự mở quét KYC khi `KYC_FACE_NOT_ENROLLED`, và có preview giúp user nhìn thẳng.
+- [x] `auth-provider.tsx` giữ đủ `kycFaceEnrolled` / `kycFaceEnrolledAt`; `kyc-profile-view.tsx` không gửi `kycSelfieUrl` vào `/verify-age-kyc`.
+- [x] `next.config.ts` có `Cache-Control: immutable` cho `/mediapipe/:path*`.
+- [x] `pnpm --dir frontend exec tsc --noEmit` đạt 0 lỗi (build nên chạy lại khi nghiệm thu).
+

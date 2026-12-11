@@ -24,11 +24,14 @@ import {
   ClinkingBeersSvg,
   TrustScoreBadge,
 } from "@/components/atoms";
-import { LenDenHeroCard } from "@/components/molecules";
+import { LenDenHeroCard, TonightCheckInDialog } from "@/components/molecules";
 import { DEMO_MEDIA } from "@/lib/demo-media";
-import { captureTonightSelfieUrl } from "@/lib/capture-tonight-selfie";
 import { cn } from "@/lib/utils";
-import { ApiError, swipesApi } from "@/lib/api";
+import { API_ERROR_CODES, ApiError, swipesApi } from "@/lib/api";
+import {
+  faceMismatchToastMessage,
+  isFaceKycGateError,
+} from "@/lib/kyc-messages";
 import { useLiveSession } from "@/hooks/use-live-session";
 import { useAuth } from "@/providers/auth-provider";
 import { useFaceKycGate } from "@/providers/face-kyc-gate-provider";
@@ -41,12 +44,13 @@ const MOODS: { id: string; label: string; vibe: VibeCategory }[] = [
 ];
 
 export function LenDenHomeView() {
-  const { user, profile, requiresFaceKyc } = useAuth();
+  const { user, profile, requiresFaceKyc, refreshProfile } = useAuth();
   const { ensureFaceKyc } = useFaceKycGate();
   const live = useLiveSession();
   const [selectedMood, setSelectedMood] = React.useState("buddy");
   const [fuzzLocation, setFuzzLocation] = React.useState(true);
   const [checkingIn, setCheckingIn] = React.useState(false);
+  const [checkInOpen, setCheckInOpen] = React.useState(false);
   const displayName = profile?.displayName || user?.displayName || "Yemata";
 
   async function handleToggleLive(next: boolean) {
@@ -61,24 +65,57 @@ export function LenDenHomeView() {
     );
   }
 
-  async function handleTonightCheckIn() {
+  async function openTonightCheckIn() {
+    if (checkingIn || live.upsert.isPending) return;
+    if (requiresFaceKyc) {
+      const ok = await ensureFaceKyc();
+      if (!ok) return;
+    }
+    setCheckInOpen(true);
+  }
+
+  async function submitTonightCheckIn(tonightSelfieUrl: string) {
     if (checkingIn || live.upsert.isPending) return;
     setCheckingIn(true);
     try {
-      if (requiresFaceKyc) {
-        const ok = await ensureFaceKyc();
-        if (!ok) return;
-      }
-      const tonightSelfieUrl = await captureTonightSelfieUrl();
       const mood = MOODS.find((m) => m.id === selectedMood);
-      await live.upsert.mutateAsync({
+      const body = {
         vibeCategory: mood?.vibe,
         tonightSelfieUrl,
-      });
+      };
+
+      try {
+        await live.upsert.mutateAsync(body);
+        return;
+      } catch (error) {
+        if (
+          error instanceof ApiError &&
+          (error.code === API_ERROR_CODES.KYC_FACE_NOT_ENROLLED ||
+            isFaceKycGateError(error))
+        ) {
+          const ok = await ensureFaceKyc({
+            force: true,
+            message: error.message,
+          });
+          if (!ok) return;
+          await live.upsert.mutateAsync(body);
+          return;
+        }
+        throw error;
+      }
     } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.code === API_ERROR_CODES.KYC_FACE_MISMATCH
+      ) {
+        toast.error(faceMismatchToastMessage(error));
+        await refreshProfile().catch(() => undefined);
+        return;
+      }
+
       toast.error(
         error instanceof ApiError
-          ? error.message
+          ? faceMismatchToastMessage(error)
           : error instanceof Error
             ? error.message
             : "Không chụp được check-in tối nay",
@@ -162,7 +199,7 @@ export function LenDenHomeView() {
             type="button"
             variant="outline"
             disabled={checkingIn || live.upsert.isPending}
-            onClick={() => void handleTonightCheckIn()}
+            onClick={() => void openTonightCheckIn()}
             className="yemata-glass h-10 flex-1 rounded-full text-xs font-semibold text-[#F8FAFC]"
           >
             {checkingIn ? (
@@ -186,6 +223,14 @@ export function LenDenHomeView() {
           </Button>
         ) : null}
       </div>
+
+      <TonightCheckInDialog
+        open={checkInOpen}
+        onOpenChange={setCheckInOpen}
+        onCaptured={(url) => {
+          void submitTonightCheckIn(url);
+        }}
+      />
 
       {/* Mood Selector */}
       <div className="flex flex-col gap-3">

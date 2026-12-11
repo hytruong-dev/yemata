@@ -47,6 +47,8 @@ export interface ApiErrorBody {
   requestId?: string;
   timestamp?: string;
   path?: string;
+  /** Present on KYC_FACE_MISMATCH / related face check failures. */
+  faceMatch?: FaceMatchResult;
 }
 
 export class ApiError extends Error {

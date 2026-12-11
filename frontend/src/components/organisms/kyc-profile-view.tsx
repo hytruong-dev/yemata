@@ -123,7 +123,6 @@ export function KycProfileView() {
           displayName,
           gpsConsent: true,
           kycConsent: true,
-          kycSelfieUrl: selfieUrl || undefined,
         });
         setSessionFromAuth({
           user: ageResult.user,
