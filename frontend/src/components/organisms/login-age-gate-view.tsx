@@ -9,6 +9,7 @@ import {
   LoginWelcomeStep,
 } from "@/components/molecules";
 import { useLoginAuth } from "@/hooks/use-login-auth";
+import { cn } from "@/lib/utils";
 
 type LoginStep = "welcome" | "phone" | "otp";
 
@@ -40,16 +41,32 @@ export function LoginAgeGateView() {
     if (ok) setStep("otp");
   }
 
-  return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#050D1E] px-4 py-8">
-      <div
-        className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-35"
-        style={{ backgroundImage: "url(/brand/login-hero.png)" }}
-      />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#050D1E]/80 via-[#050D1E]/92 to-[#050D1E]" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#2563EB]/25 via-[#38BDF8]/10 to-transparent blur-2xl" />
+  const isWelcome = step === "welcome";
 
-      <div className="relative z-10 flex w-full max-w-sm flex-col gap-4">
+  return (
+    <div
+      className={cn(
+        "relative min-h-[100dvh] overflow-hidden bg-[#020617]",
+        !isWelcome && "flex justify-center",
+      )}
+    >
+      {!isWelcome ? (
+        <>
+          <div
+            className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-25"
+            style={{ backgroundImage: "url(/brand/login-hero.png)" }}
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#020617]/85 via-[#020617]/95 to-[#020617]" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(ellipse_at_top,_rgba(56,189,248,0.18),_transparent_70%)]" />
+        </>
+      ) : null}
+
+      <div
+        className={cn(
+          "relative z-10 w-full",
+          !isWelcome && "mx-auto max-w-md",
+        )}
+      >
         {step === "welcome" ? (
           <LoginWelcomeStep
             adultConfirmed={adultConfirmed}
@@ -105,7 +122,7 @@ export function LoginAgeGateView() {
         ) : null}
 
         {step === "welcome" ? (
-          <div className="hidden pt-1 lg:block">
+          <div className="relative z-10 mx-auto hidden max-w-md px-5 pb-6 lg:block">
             <LegalComplianceBanner />
           </div>
         ) : null}

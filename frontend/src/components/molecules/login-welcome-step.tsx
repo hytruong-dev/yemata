@@ -4,27 +4,17 @@ import * as React from "react";
 import { ArrowRight, MapPin, ShieldCheck, Users } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  LoginAgeShield,
+  LoginBrandMark,
   NoDrinkDriveSvg,
   PrimaryGradientButton,
-  SaigonSkylineSvg,
-  YemataLogo,
 } from "@/components/atoms";
 import { LoginGoogleButton } from "@/components/molecules/login-google-button";
-import { cn } from "@/lib/utils";
 
 const FEATURES = [
-  {
-    icon: MapPin,
-    label: "Tìm bạn nhậu gần bạn",
-  },
-  {
-    icon: Users,
-    label: "Ghép bàn thông minh",
-  },
-  {
-    icon: ShieldCheck,
-    label: "An toàn & Văn minh",
-  },
+  { icon: MapPin, label: "Tìm bạn nhậu gần bạn" },
+  { icon: Users, label: "Ghép bàn thông minh" },
+  { icon: ShieldCheck, label: "An toàn & Văn minh" },
 ] as const;
 
 export function LoginWelcomeStep({
@@ -53,131 +43,132 @@ export function LoginWelcomeStep({
   onDevGoogleLogin: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-5">
-      <header className="flex flex-col items-center gap-1.5 text-center">
-        <YemataLogo size="lg" showIcon />
-        <p className="text-sm font-medium text-[#94A3B8]">
-          Đi nhậu dễ hơn. Gặp bạn thật hơn.
-        </p>
-      </header>
-
-      <div className="relative overflow-hidden rounded-2xl border border-[#1E3A6E]/80">
+    <div className="relative flex min-h-[100dvh] w-full flex-col overflow-y-auto">
+      {/* Full-bleed hero */}
+      <div className="absolute inset-0">
         <div
-          className="absolute inset-0 bg-cover bg-center"
+          className="absolute inset-0 bg-cover bg-[center_20%]"
           style={{ backgroundImage: "url(/brand/login-hero.png)" }}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#050D1E] via-[#050D1E]/75 to-[#050D1E]/25" />
-        <div className="relative flex min-h-40 flex-col justify-end px-4 pb-4 pt-16">
-          <p className="text-lg font-bold leading-snug text-[#F8FAFC]">
-            Kết nối bạn nhậu.
+        <div className="absolute inset-0 bg-gradient-to-b from-[#020617]/55 via-[#020617]/35 to-[#020617]" />
+        <div className="absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-[#020617] via-[#020617]/95 to-transparent" />
+      </div>
+
+      <div className="relative z-10 flex flex-1 flex-col px-5 pb-6 pt-4">
+        {/* Top bar: logo left + slogan right */}
+        <header className="flex items-start justify-between gap-3">
+          <LoginBrandMark size="sm" />
+          <p className="max-w-[9.5rem] text-right text-[11px] font-medium leading-snug text-[#E2E8F0]/90">
+            Đi nhậu dễ hơn.
             <br />
-            Mọi cuộc vui bắt đầu từ đây!
+            Gặp bạn thật hơn.
           </p>
-        </div>
-      </div>
+        </header>
 
-      <div className="grid grid-cols-3 gap-2">
-        {FEATURES.map(({ icon: Icon, label }) => (
-          <div
-            key={label}
-            className="yemata-glass flex flex-col items-center gap-2 rounded-2xl px-2 py-3 text-center"
+        {/* Hero copy + features over image */}
+        <div className="mt-6 flex flex-1 flex-col justify-end gap-5 pb-3">
+          <h1 className="max-w-[17.5rem] text-[1.55rem] font-extrabold leading-[1.28] tracking-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)]">
+            <span className="text-[#38BDF8]">YÊMATA</span> Kết nối bạn nhậu.
+            <br />
+            Mọi cuộc vui{" "}
+            <span className="text-[#38BDF8]">bắt đầu từ đây!</span>
+          </h1>
+
+          <div className="grid grid-cols-3 gap-2">
+            {FEATURES.map(({ icon: Icon, label }) => (
+              <div
+                key={label}
+                className="flex flex-col items-center gap-1.5 text-center"
+              >
+                <div className="flex size-10 items-center justify-center rounded-full border border-[#38BDF8]/50 bg-[#0B1B36]/55 text-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.4)] backdrop-blur-md">
+                  <Icon className="size-[18px]" strokeWidth={2.25} />
+                </div>
+                <span className="text-[10px] font-semibold leading-tight text-[#F1F5F9] drop-shadow">
+                  {label}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Age gate glass card — CTA/Google/footer inside card per mock */}
+        <div className="mt-1 rounded-[1.75rem] border border-[#38BDF8]/55 bg-[#0B1528]/85 px-4 pb-3.5 pt-4 shadow-[0_0_40px_rgba(56,189,248,0.22)] backdrop-blur-xl">
+          <LoginAgeShield className="mb-1 size-12" />
+          <h2 className="text-center text-[15px] font-bold text-white">
+            Xác nhận độ tuổi
+          </h2>
+          <p className="mt-1 text-center text-[11px] leading-relaxed text-[#94A3B8]">
+            Bạn cần đủ 18 tuổi để sử dụng YÊMATA và tuân thủ quy định pháp luật
+            Việt Nam.
+            <span className="mt-0.5 block text-[10px] text-[#64748B]">
+              Cam kết trước OTP — ngày sinh xác minh sau đăng nhập.
+            </span>
+          </p>
+
+          <label className="mt-3 flex cursor-pointer items-start gap-2.5">
+            <Checkbox
+              checked={adultConfirmed}
+              onCheckedChange={(checked) =>
+                onAdultConfirmedChange(checked === true)
+              }
+              aria-label="Cam kết đủ 18 tuổi trước khi đăng nhập"
+              className="mt-0.5 size-[18px] shrink-0 border-[#38BDF8]/80 data-checked:border-[#38BDF8] data-checked:bg-[#2563EB]"
+            />
+            <span className="text-[11px] leading-relaxed text-[#E2E8F0]">
+              Tôi xác nhận mình đã đủ 18 tuổi và đồng ý với{" "}
+              <span className="font-semibold text-[#38BDF8]">
+                Điều khoản sử dụng
+              </span>
+            </span>
+          </label>
+
+          <PrimaryGradientButton
+            type="button"
+            onClick={onContinue}
+            className="yemata-cta mt-3.5 h-11 w-full rounded-full text-sm font-bold"
           >
-            <div className="flex size-9 items-center justify-center rounded-xl border border-[#38BDF8]/40 bg-[#071633] text-[#38BDF8] shadow-[0_0_12px_rgba(56,189,248,0.25)]">
-              <Icon className="size-4" />
-            </div>
-            <span className="text-[11px] font-semibold leading-tight text-[#CBD5E1]">
-              {label}
-            </span>
-          </div>
-        ))}
-      </div>
+            <span className="flex-1 text-center">Tiếp tục</span>
+            <ArrowRight className="size-4" />
+          </PrimaryGradientButton>
 
-      <div
-        className={cn(
-          "yemata-glass flex flex-col gap-3 rounded-2xl border px-4 py-4",
-          "border-[#38BDF8]/45 shadow-[0_0_24px_rgba(56,189,248,0.18)]",
-        )}
-      >
-        <div className="flex items-start gap-3">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-[#38BDF8]/60 bg-[#071633] text-xs font-black text-[#38BDF8] shadow-[0_0_14px_rgba(56,189,248,0.3)]">
-            18+
+          <div className="my-2.5 flex items-center gap-3">
+            <span className="h-px flex-1 bg-[#1E3A6E]" />
+            <span className="text-[11px] font-medium text-[#64748B]">Hoặc</span>
+            <span className="h-px flex-1 bg-[#1E3A6E]" />
           </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-sm font-bold text-[#F8FAFC]">
-              Xác nhận độ tuổi
-            </span>
-            <span className="text-[11px] leading-relaxed text-[#94A3B8]">
-              Bạn cần đủ 18 tuổi để sử dụng YÊMATA theo Luật phòng chống tác hại
-              của rượu, bia. Cam kết trước khi nhận OTP — ngày sinh xác minh sau
-              đăng nhập.
-            </span>
-          </div>
-        </div>
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#1E3A6E] bg-[#071633]/70 px-3 py-3">
-          <Checkbox
-            checked={adultConfirmed}
-            onCheckedChange={(checked) =>
-              onAdultConfirmedChange(checked === true)
-            }
-            aria-label="Cam kết đủ 18 tuổi trước khi đăng nhập"
-            className="mt-0.5 size-5 border-[#38BDF8]/70 data-checked:border-[#38BDF8] data-checked:bg-[#2563EB]"
+          <LoginGoogleButton
+            googleClientId={googleClientId}
+            showOfficialGoogleButton={showOfficialGoogleButton}
+            gisReady={gisReady}
+            verifying={verifying}
+            adultConfirmed={adultConfirmed}
+            googleBtnRef={googleBtnRef}
+            onBlockedClick={onGoogleBlocked}
+            onDevGoogleLogin={onDevGoogleLogin}
           />
-          <span className="text-xs leading-relaxed text-[#E2E8F0]">
-            Tôi xác nhận mình đã đủ 18 tuổi và đồng ý với{" "}
-            <span className="font-semibold text-[#38BDF8]">
-              Điều khoản sử dụng
-            </span>
-          </span>
-        </label>
-      </div>
 
-      <div className="yemata-glass relative flex items-center gap-3 overflow-hidden rounded-2xl px-4 py-3">
-        <NoDrinkDriveSvg className="size-9" />
-        <div className="relative z-10 h-6 w-px bg-[#1E3A6E]" />
-        <div className="relative z-10 text-xs font-semibold text-[#F8FAFC]">
-          Đã uống rượu, bia —{" "}
-          <span className="font-extrabold text-[#38BDF8]">Không lái xe</span>
+          <p className="mt-2.5 text-center text-[11px] text-[#94A3B8]">
+            Đã có tài khoản?{" "}
+            <button
+              type="button"
+              onClick={onGoToLogin}
+              className="font-semibold text-[#38BDF8] underline-offset-2 hover:underline"
+            >
+              Đăng nhập
+            </button>
+          </p>
+
+          {/* Parity Law 44 — compact footer inside card */}
+          <div className="mt-2 flex items-center justify-center gap-1.5">
+            <NoDrinkDriveSvg className="size-4 opacity-80" />
+            <p className="text-[9px] font-medium text-[#64748B]">
+              Đã uống rượu, bia —{" "}
+              <span className="font-bold text-[#38BDF8]">Không lái xe</span>
+            </p>
+          </div>
         </div>
-        <SaigonSkylineSvg className="absolute bottom-0 right-0 h-11 w-32 opacity-75" />
       </div>
-
-      <PrimaryGradientButton
-        type="button"
-        onClick={onContinue}
-        className="yemata-cta h-12 w-full rounded-full text-sm font-bold"
-      >
-        <span className="flex-1 text-center">Tiếp tục</span>
-        <ArrowRight className="size-4" />
-      </PrimaryGradientButton>
-
-      <div className="flex items-center gap-3">
-        <span className="h-px flex-1 bg-[#1E3A6E]" />
-        <span className="text-[11px] font-medium text-[#64748B]">Hoặc</span>
-        <span className="h-px flex-1 bg-[#1E3A6E]" />
-      </div>
-
-      <LoginGoogleButton
-        googleClientId={googleClientId}
-        showOfficialGoogleButton={showOfficialGoogleButton}
-        gisReady={gisReady}
-        verifying={verifying}
-        adultConfirmed={adultConfirmed}
-        googleBtnRef={googleBtnRef}
-        onBlockedClick={onGoogleBlocked}
-        onDevGoogleLogin={onDevGoogleLogin}
-      />
-
-      <p className="text-center text-xs text-[#94A3B8]">
-        Đã có tài khoản?{" "}
-        <button
-          type="button"
-          onClick={onGoToLogin}
-          className="font-semibold text-[#38BDF8] underline-offset-2 hover:underline"
-        >
-          Đăng nhập
-        </button>
-      </p>
     </div>
   );
 }
