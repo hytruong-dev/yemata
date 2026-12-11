@@ -1,4 +1,7 @@
-export * from "./phone-otp-form";
+export * from "./login-welcome-step";
+export * from "./login-phone-step";
+export * from "./login-otp-step";
+export * from "./login-google-button";
 export * from "./kyc-qr-handoff-card";
 export * from "./face-liveness-scanner";
 export * from "./tonight-checkin-dialog";
@@ -10,4 +13,3 @@ export * from "./group-table-card";
 export * from "./chot-keo-action-card";
 export * from "./vietqr-payment-card";
 export * from "./ride-home-card";
-
