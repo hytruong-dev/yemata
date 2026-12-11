@@ -43,7 +43,7 @@ export function LoginWelcomeStep({
   onDevGoogleLogin: () => void;
 }) {
   return (
-    <div className="relative flex min-h-[100dvh] w-full flex-col overflow-y-auto">
+    <div className="relative flex min-h-dvh w-full flex-col">
       {/* Full-bleed hero */}
       <div className="absolute inset-0">
         <div

@@ -46,8 +46,8 @@ export function LoginAgeGateView() {
   return (
     <div
       className={cn(
-        "relative min-h-[100dvh] overflow-hidden bg-[#020617]",
-        !isWelcome && "flex justify-center",
+        "relative min-h-dvh overflow-x-hidden bg-[#020617]",
+        isWelcome ? "overflow-y-auto" : "flex justify-center overflow-y-auto",
       )}
     >
       {!isWelcome ? (

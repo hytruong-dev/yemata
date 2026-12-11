@@ -42,7 +42,7 @@ export function LoginPhoneStep({
   onDevGoogleLogin: () => void;
 }) {
   return (
-    <div className="flex min-h-[100dvh] w-full flex-col px-5 pb-8 pt-4">
+    <div className="flex min-h-dvh w-full flex-col px-5 pb-8 pt-4">
       <header className="flex items-center justify-between">
         <LoginBrandMark size="sm" />
         <span className="size-8" aria-hidden />
