@@ -24,7 +24,7 @@ export function LoginGoogleButton({
   onDevGoogleLogin: () => void;
 }) {
   const shellClass =
-    "h-12 w-full rounded-full border border-white/25 bg-[#070F1C]/90 text-sm font-semibold text-white hover:bg-[#0C1A36]";
+    "h-12 w-full rounded-full border border-white/30 bg-[#050B18] text-sm font-semibold text-white hover:bg-[#0C1A36]";
 
   if (!googleClientId) {
     return (
