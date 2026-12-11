@@ -10,6 +10,23 @@ import {
 } from "@/components/atoms";
 import { LoginGoogleButton } from "@/components/molecules/login-google-button";
 
+function VietnamFlagIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 16"
+      className={className}
+      aria-hidden
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <rect width="24" height="16" rx="2" fill="#DA251D" />
+      <polygon
+        fill="#FF0"
+        points="12,2.4 13.1,5.8 16.8,5.8 13.8,7.9 14.9,11.3 12,9.2 9.1,11.3 10.2,7.9 7.2,5.8 10.9,5.8"
+      />
+    </svg>
+  );
+}
+
 export function LoginPhoneStep({
   phone,
   onPhoneChange,
@@ -42,42 +59,39 @@ export function LoginPhoneStep({
   onDevGoogleLogin: () => void;
 }) {
   return (
-    <div className="flex min-h-dvh w-full flex-col px-5 pb-8 pt-4">
-      <header className="flex items-center justify-between">
+    <div className="flex min-h-dvh w-full flex-col px-5 pb-8 pt-3">
+      <header className="flex items-center">
         <LoginBrandMark size="sm" />
-        <span className="size-8" aria-hidden />
       </header>
 
       <button
         type="button"
         onClick={onBack}
-        className="mt-4 flex size-10 items-center justify-center rounded-full border border-[#1E3A6E]/80 bg-[#0C1A36]/80 text-[#F8FAFC] backdrop-blur-sm hover:bg-[#13284D]"
+        className="mt-5 flex size-10 items-center justify-center rounded-full border border-[#38BDF8]/35 bg-[#0C1A36]/75 text-[#E2E8F0] shadow-[0_0_16px_rgba(56,189,248,0.15)] backdrop-blur-sm hover:bg-[#13284D]"
         aria-label="Quay lại"
       >
         <ArrowLeft className="size-4" />
       </button>
 
-      <div className="mt-6 flex flex-1 flex-col">
-        <LoginPhoneIllustration />
+      <div className="mt-5 flex flex-1 flex-col">
+        <LoginPhoneIllustration className="h-40 w-40" />
 
-        <div className="mt-2 flex flex-col gap-2 text-center">
-          <h2 className="text-[1.35rem] font-bold text-white">
+        <div className="mt-1 flex flex-col gap-2 text-center">
+          <h2 className="text-[1.4rem] font-bold tracking-tight text-white">
             Nhập số điện thoại
           </h2>
-          <p className="mx-auto max-w-[17rem] text-[13px] leading-relaxed text-[#94A3B8]">
+          <p className="mx-auto max-w-[17.5rem] text-[13px] leading-relaxed text-[#94A3B8]">
             Chúng tôi sẽ gửi mã OTP đến số điện thoại của bạn để xác thực
           </p>
         </div>
 
-        <div className="mt-6 flex items-center gap-2 rounded-2xl border border-[#1E3A6E] bg-[#0C1A36]/90 px-3 py-2.5 shadow-[0_0_20px_rgba(56,189,248,0.08)]">
+        <div className="mt-6 flex items-center gap-2 rounded-2xl border border-[#38BDF8]/40 bg-[#0C1A36]/85 px-3 py-2.5 shadow-[0_0_24px_rgba(56,189,248,0.18)]">
           <button
             type="button"
             className="flex shrink-0 items-center gap-1.5 border-r border-[#1E3A6E] pr-2.5"
             aria-label="Mã quốc gia Việt Nam +84"
           >
-            <span className="text-base leading-none" aria-hidden>
-              🇻🇳
-            </span>
+            <VietnamFlagIcon className="h-3.5 w-[21px] rounded-[2px]" />
             <span className="text-sm font-bold text-white">+84</span>
             <ChevronDown className="size-3.5 text-[#64748B]" />
           </button>
@@ -105,12 +119,12 @@ export function LoginPhoneStep({
           type="button"
           disabled={sending || !phone.trim() || !canResend}
           onClick={onContinue}
-          className="yemata-cta mt-5 h-12 w-full rounded-full text-sm font-bold"
+          className="yemata-cta mt-5 h-12 w-full rounded-full text-[15px] font-bold"
         >
           <span className="flex-1 text-center">
             {sending ? "Đang gửi..." : "Tiếp tục"}
           </span>
-          <ArrowRight className="size-4" />
+          <ArrowRight className="size-4 shrink-0" />
         </PrimaryGradientButton>
 
         <div className="my-4 flex items-center gap-3">

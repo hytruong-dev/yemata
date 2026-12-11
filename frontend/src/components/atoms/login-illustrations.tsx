@@ -43,16 +43,16 @@ export function LoginPhoneIllustration({
   return (
     <div
       className={cn(
-        "relative mx-auto flex h-36 w-36 items-center justify-center",
+        "relative mx-auto flex h-40 w-40 items-center justify-center",
         className,
       )}
     >
-      <div className="absolute size-28 rounded-full bg-[#38BDF8]/20 blur-3xl" />
+      <div className="absolute size-32 rounded-full bg-[#38BDF8]/25 blur-3xl" />
       <img
         src="/brand/login-phone.webp"
         alt=""
         aria-hidden
-        className="relative h-36 w-36 object-contain mix-blend-screen drop-shadow-[0_0_28px_rgba(56,189,248,0.5)]"
+        className="relative h-full w-full object-contain mix-blend-screen drop-shadow-[0_0_36px_rgba(56,189,248,0.65)]"
       />
     </div>
   );
@@ -62,16 +62,16 @@ export function LoginOtpIllustration({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "relative mx-auto flex h-36 w-36 items-center justify-center",
+        "relative mx-auto flex h-40 w-40 items-center justify-center",
         className,
       )}
     >
-      <div className="absolute size-28 rounded-full bg-[#38BDF8]/20 blur-3xl" />
+      <div className="absolute size-32 rounded-full bg-[#38BDF8]/25 blur-3xl" />
       <img
         src="/brand/login-otp.webp"
         alt=""
         aria-hidden
-        className="relative h-36 w-36 object-contain mix-blend-screen drop-shadow-[0_0_28px_rgba(56,189,248,0.5)]"
+        className="relative h-full w-full object-contain mix-blend-screen drop-shadow-[0_0_36px_rgba(56,189,248,0.65)]"
       />
     </div>
   );
@@ -83,7 +83,7 @@ export function LoginAgeShield({ className }: { className?: string }) {
       src="/brand/login-18plus.webp"
       alt="18+"
       className={cn(
-        "mx-auto size-14 object-contain mix-blend-screen drop-shadow-[0_0_22px_rgba(56,189,248,0.65)]",
+        "mx-auto size-14 object-contain mix-blend-screen drop-shadow-[0_0_28px_rgba(56,189,248,0.85)]",
         className,
       )}
     />

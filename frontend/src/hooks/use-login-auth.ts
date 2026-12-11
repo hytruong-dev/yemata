@@ -182,8 +182,9 @@ export function useLoginAuth({
     parent.innerHTML = "";
 
     const width = Math.max(parent.offsetWidth || parent.clientWidth || 320, 240);
+    // Invisible click target over our design shell (filled_black avoids white flash)
     window.google.accounts.id.renderButton(parent, {
-      theme: "outline",
+      theme: "filled_black",
       size: "large",
       shape: "pill",
       text: "signin_with",

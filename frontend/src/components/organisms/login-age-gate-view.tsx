@@ -52,12 +52,10 @@ export function LoginAgeGateView() {
     >
       {!isWelcome ? (
         <>
-          <div
-            className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-25"
-            style={{ backgroundImage: "url(/brand/login-hero.png)" }}
-          />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#020617]/85 via-[#020617]/95 to-[#020617]" />
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(ellipse_at_top,_rgba(56,189,248,0.18),_transparent_70%)]" />
+          {/* Dark neon stage — soft hero haze, not a second lifestyle screen */}
+          <div className="pointer-events-none absolute inset-0 bg-[#020617]" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(ellipse_at_top,_rgba(56,189,248,0.22),_transparent_68%)]" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-[radial-gradient(ellipse_at_bottom,_rgba(37,99,235,0.12),_transparent_70%)]" />
         </>
       ) : null}
 

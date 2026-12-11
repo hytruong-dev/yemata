@@ -10,7 +10,7 @@ export function PrimaryGradientButton({
   return (
     <Button
       className={cn(
-        "h-11 rounded-xl border border-[#38BDF8]/50 bg-gradient-to-r from-[#2563EB] via-[#3B82F6] to-[#0EA5E9] font-semibold text-[#F8FAFC] shadow-[0_0_26px_rgba(56,189,248,0.45)] transition-all hover:brightness-110 active:scale-[0.99]",
+        "h-11 rounded-xl border border-[#38BDF8]/40 bg-gradient-to-r from-[#1E40AF] via-[#2563EB] to-[#38BDF8] font-semibold text-[#F8FAFC] shadow-[0_10px_28px_rgba(37,99,235,0.5)] transition-all hover:brightness-110 active:scale-[0.99]",
         className,
       )}
       {...props}
