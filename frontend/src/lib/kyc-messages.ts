@@ -43,3 +43,37 @@ export function isFaceKycGateError(error: unknown): error is ApiError {
       error.code === API_ERROR_CODES.KYC_REVERIFY_REQUIRED)
   );
 }
+
+export function isFaceBiometricError(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    (error.code === API_ERROR_CODES.KYC_FACE_MISMATCH ||
+      error.code === API_ERROR_CODES.KYC_FACE_NOT_ENROLLED ||
+      error.code === API_ERROR_CODES.KYC_FACE_NOT_DETECTED ||
+      error.code === API_ERROR_CODES.KYC_FACE_MULTIPLE ||
+      error.code === API_ERROR_CODES.KYC_FACE_LOW_QUALITY)
+  );
+}
+
+export function faceMismatchToastMessage(error: ApiError): string {
+  const faceMatch = error.body?.faceMatch;
+  if (error.code === API_ERROR_CODES.KYC_FACE_MISMATCH && faceMatch) {
+    const similarity =
+      faceMatch.similarity != null ? `${faceMatch.similarity}%` : "—";
+    const attempts = `${faceMatch.mismatchCount}/3`;
+    return `Khuôn mặt không khớp chủ tài khoản (độ giống ${similarity}, lần lệch ${attempts}). Hãy nhìn thẳng camera và chụp lại.`;
+  }
+  if (error.code === API_ERROR_CODES.KYC_FACE_NOT_ENROLLED) {
+    return "Chưa đăng ký khuôn mặt gốc. Vui lòng quét KYC trước khi check-in tối nay.";
+  }
+  if (error.code === API_ERROR_CODES.KYC_FACE_LOW_QUALITY) {
+    return "Ảnh check-in chưa đạt (mờ / nghiêng / quá xa). Nhìn thẳng camera rồi chụp lại.";
+  }
+  if (error.code === API_ERROR_CODES.KYC_FACE_MULTIPLE) {
+    return "Phát hiện nhiều khuôn mặt trong khung. Chỉ để một người nhìn thẳng camera.";
+  }
+  if (error.code === API_ERROR_CODES.KYC_FACE_NOT_DETECTED) {
+    return "Không nhận diện được khuôn mặt. Đưa mặt vào khung rồi chụp lại.";
+  }
+  return error.message;
+}

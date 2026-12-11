@@ -102,6 +102,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       subscriptionTier: me.subscriptionTier as AuthUser["subscriptionTier"],
       isAdultVerified,
       kycVerifiedAt: me.kycVerifiedAt ?? null,
+      kycFaceEnrolled: me.kycFaceEnrolled,
+      kycFaceEnrolledAt: me.kycFaceEnrolledAt ?? null,
       kycReverifyRequired: reverify,
       kycReverifyReason: reason,
       requiresFaceKyc: faceGate,

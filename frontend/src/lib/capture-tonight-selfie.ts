@@ -1,6 +1,11 @@
+/**
+ * @deprecated Prefer `TonightCheckInDialog` so the user can frame their face
+ * before capture (avoids KYC_FACE_LOW_QUALITY from silent grabs).
+ *
+ * Kept for one-shot programmatic capture fallbacks.
+ */
 import { mediaApi } from "@/lib/api";
 
-/** One-shot front camera capture for optional "check-in tối nay" Live Badge. */
 export async function captureTonightSelfieUrl(): Promise<string> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error("Trình duyệt không hỗ trợ Camera.");
@@ -22,7 +27,6 @@ export async function captureTonightSelfieUrl(): Promise<string> {
     video.srcObject = stream;
     await video.play();
 
-    // Wait for a frame to be ready
     await new Promise<void>((resolve) => {
       if (video.readyState >= 2) {
         resolve();
@@ -30,7 +34,7 @@ export async function captureTonightSelfieUrl(): Promise<string> {
       }
       video.onloadeddata = () => resolve();
     });
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 400));
 
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth || 720;

@@ -110,6 +110,17 @@ export function useLiveSession() {
     },
     onError: (error) => {
       if (isFaceKycGateError(error)) return;
+      // Face check-in mismatches are handled by LenDenHomeView (richer copy).
+      if (
+        error instanceof ApiError &&
+        (error.code === "KYC_FACE_MISMATCH" ||
+          error.code === "KYC_FACE_NOT_ENROLLED" ||
+          error.code === "KYC_FACE_NOT_DETECTED" ||
+          error.code === "KYC_FACE_MULTIPLE" ||
+          error.code === "KYC_FACE_LOW_QUALITY")
+      ) {
+        return;
+      }
       toast.error(
         error instanceof ApiError ? error.message : "Không bật được Lên Đèn",
       );
