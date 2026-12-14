@@ -90,7 +90,7 @@ export function LoginAgeGateView() {
             onBack={() => setStep("welcome")}
             onContinue={() => void sendOtpAndGo()}
             sending={auth.sending}
-            canResend={auth.secondsLeft <= 0}
+            canResend={!auth.sending}
             adultConfirmed={adultConfirmed}
             googleClientId={auth.googleClientId}
             showOfficialGoogleButton={auth.showOfficialGoogleButton}
@@ -114,6 +114,7 @@ export function LoginAgeGateView() {
             onResend={() => void auth.handleSendOtp()}
             onConfirm={() => void auth.handleVerify()}
             secondsLeft={auth.secondsLeft}
+            resendSecondsLeft={auth.resendSecondsLeft}
             sending={auth.sending}
             verifying={auth.verifying}
           />

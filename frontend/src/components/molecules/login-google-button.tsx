@@ -49,19 +49,23 @@ export function LoginGoogleButton({
 
   return (
     <div className="relative h-12 w-full">
-      {/* Design shell always visible — GIS iframe is invisible click overlay */}
+      {/* Design shell — decorative when GIS overlay is the real control */}
       <Button
         type="button"
         variant="outline"
         disabled={verifying || !gisReady}
         onClick={showOfficialGoogleButton ? undefined : onBlockedClick}
-        className={cn(shellClass, showOfficialGoogleButton && "pointer-events-none")}
+        className={cn(
+          shellClass,
+          showOfficialGoogleButton && "pointer-events-none",
+        )}
         tabIndex={showOfficialGoogleButton ? -1 : 0}
-        aria-hidden={showOfficialGoogleButton}
+        aria-hidden={showOfficialGoogleButton || undefined}
       >
         <GoogleGlyph />
         <span className="ml-2">{label}</span>
       </Button>
+      {/* GIS iframe: interactive when ready — never aria-hidden while focusable */}
       <div
         ref={googleBtnRef}
         className={cn(
@@ -71,8 +75,8 @@ export function LoginGoogleButton({
           "opacity-[0.001]",
           !showOfficialGoogleButton && "pointer-events-none opacity-0",
         )}
-        aria-hidden
-        tabIndex={-1}
+        // Block focus/interaction only when overlay is inactive (not aria-hidden)
+        inert={!showOfficialGoogleButton ? true : undefined}
       />
     </div>
   );

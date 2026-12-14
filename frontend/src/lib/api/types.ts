@@ -208,6 +208,10 @@ export interface KycLivenessVerifyResponse {
 export interface OtpRequestResponse {
   message: string;
   expiresInSeconds: number;
+  /** Cooldown before resend is allowed (60 for real SMS, 0 for console). */
+  resendAfterSeconds?: number;
+  deliveryChannel?: "android_gateway" | "esms" | "speedsms" | "console";
+  /** Only present when deliveryChannel === "console" in development. */
   devOtp?: string;
 }
 
