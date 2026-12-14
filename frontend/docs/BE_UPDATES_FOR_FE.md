@@ -1,7 +1,7 @@
 # YÊMATA — Nhật Ký Cập Nhật Backend Cho Frontend
 
-> **Cập nhật:** 2026-12-10 *(Đã nâng cấp **Face KYC v2**: Nhận diện cử chỉ thật MediaPipe + Viền đỏ cảnh báo + Đối chiếu sinh trắc 1:1 phía server + Audit `GET /api/auth/kyc-face/status`)*  
-> **Danh sách việc FE cần cập nhật tiếp:** Xem chi tiết tại **[FE_ACTION_PLAN_AFTER_KYC_V2.md](./FE_ACTION_PLAN_AFTER_KYC_V2.md)** và **[FACE_KYC_FLOW_FOR_FE.md](./FACE_KYC_FLOW_FOR_FE.md)**.  
+> **Cập nhật:** 2026-12-14 *(Bổ sung SMS OTP Gateway thật + cooldown 60s + giới hạn 5 lần sai OTP + CORS `X-Device-Id`)*  
+> **Danh sách việc FE cần làm tiếp theo:** Xem chi tiết tại **[FE_NEXT_STEPS.md](./FE_NEXT_STEPS.md)**, **[FE_ACTION_PLAN_AFTER_KYC_V2.md](./FE_ACTION_PLAN_AFTER_KYC_V2.md)** và **[FACE_KYC_FLOW_FOR_FE.md](./FACE_KYC_FLOW_FOR_FE.md)**.  
 > **Swagger UI:** `http://localhost:4000/api/docs`  
 > **OpenAPI 3.0 JSON:** `http://localhost:4000/api/docs-json`  
 > **Kiểm thử xác minh:** `14/14` Unit Tests + Live HTTPS E2E (enrolled / matched / mismatch `403 KYC_FACE_MISMATCH`) — **Passed 100%**.
@@ -278,6 +278,17 @@ Toàn bộ 6 hạng mục Frontend gửi trong mục **E** của [API_UI_GAP.md]
 - `POST /api/auth/kyc-handoff` và `GET /api/auth/kyc-handoff/:token/public` giờ trả thêm **`livenessSteps`**, **`minFrames`**, **`minMotionScore`**.
 - `POST /api/auth/kyc-handoff/:token/complete` nhận thêm object tùy chọn **`liveness`** (`{ completedSteps, capturedViaCamera, faceDetected, livenessFramesCount, motionScore }`) — khi FE gửi kèm sẽ được BE kiểm tra chặt y như endpoint `kyc-liveness/verify`.
 - Chi tiết hướng dẫn gắn UI Camera Oval + Liveness Detection xem tại [FE_FIX_REQUESTS.md](./FE_FIX_REQUESTS.md) Mục 5.
+
+---
+
+## 10. Cập Nhật Ngày 2026-12-14 — SMS OTP Thật & Bảo Vệ Chống Spam OTP
+
+- **CORS `X-Device-Id` (`backend/apps/api/src/main.ts`):** Đã thêm `'X-Device-Id'`, `'Origin'`, `'Cache-Control'` vào `allowedHeaders` của `fastifyCors` để mọi browser request kèm `X-Device-Id` không bị chặn preflight `OPTIONS`.
+- **Gửi OTP qua cổng SMS thật (`SmsOtpService`):**
+  - Hỗ trợ `SMS_DRIVER=auto | android_gateway | esms | speedsms | console` (`SMS_REQUIRE_REAL=true` fail-closed `503` nếu thiếu gateway).
+  - `POST /api/auth/otp/request` trả thêm `resendAfterSeconds` (`60` với SMS thật, `0` với `console`) và `deliveryChannel` (`"android_gateway" | "esms" | "speedsms" | "console"`). Khi dùng gateway thật, Backend **không** trả về `devOtp`.
+  - Chặn spam: cooldown **60 giây/SĐT** (`429 THROTTLE_RATE_LIMITED`), IP rate limit (`5/phút` prod, `30/phút` dev), và hủy OTP nếu nhập sai quá **5 lần** tại `POST /api/auth/otp/verify` (`401 AUTH_OTP_INVALID`).
+- **Đầu việc FE cần cập nhật tiếp:** Đã tổng hợp chi tiết từng file và độ ưu tiên tại **[FE_NEXT_STEPS.md](./FE_NEXT_STEPS.md)**.
 
 
 

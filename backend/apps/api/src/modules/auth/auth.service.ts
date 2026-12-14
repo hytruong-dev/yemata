@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -31,6 +33,7 @@ import {
   FaceBiometricsService,
   FaceMatchResult,
 } from '../face-biometrics/face-biometrics.service';
+import { SmsOtpService } from './sms-otp.service';
 
 interface UserAuthRow {
   id: string;
@@ -62,6 +65,7 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly notificationService: NotificationService,
     private readonly faceBiometrics: FaceBiometricsService,
+    private readonly smsOtpService: SmsOtpService,
   ) {}
 
   async requestOtp(dto: OtpRequestDto) {
@@ -77,14 +81,59 @@ export class AuthService {
       });
     }
 
+    const provider = this.smsOtpService.resolveProvider();
+    const cooldownSeconds =
+      provider === 'console'
+        ? 0
+        : Math.max(0, Number(this.configService.get<number>('SMS_OTP_COOLDOWN_SECONDS') ?? 60));
+
+    if (cooldownSeconds > 0) {
+      const remaining = await this.redis.client.ttl(REDIS_KEYS.otpCooldown(normalizedPhone));
+      if (remaining > 0) {
+        throw new HttpException(
+          {
+            code: YEMATA_ERROR_CODES.THROTTLE_RATE_LIMITED,
+            message: `Vui lòng chờ ${remaining} giây trước khi gửi lại mã OTP.`,
+            detail: `OTP resend cooldown active for ${normalizedPhone} (${remaining}s left).`,
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+
     const code = String(randomInt(100000, 999999));
     await this.redis.client.set(REDIS_KEYS.otpCode(normalizedPhone), code, 'EX', 300);
+    await this.redis.client.del(REDIS_KEYS.otpAttempts(normalizedPhone));
+
+    let delivery;
+    try {
+      delivery = await this.smsOtpService.sendOtp(normalizedPhone, code);
+    } catch (error) {
+      await this.redis.client.del(REDIS_KEYS.otpCode(normalizedPhone));
+      throw error;
+    }
+
+    if (cooldownSeconds > 0) {
+      await this.redis.client.set(
+        REDIS_KEYS.otpCooldown(normalizedPhone),
+        '1',
+        'EX',
+        cooldownSeconds,
+      );
+    }
 
     const isDev = (this.configService.get<string>('NODE_ENV') ?? 'development') !== 'production';
+    const exposeDevOtp = delivery.provider === 'console' && isDev;
+
     return {
-      message: 'Mã OTP đã được gửi tới số điện thoại của bạn.',
+      message:
+        delivery.provider === 'console'
+          ? 'Mã OTP đã được tạo (chế độ dev — chưa cấu hình SMS gateway).'
+          : 'Mã OTP đã được gửi qua SMS tới số điện thoại của bạn.',
       expiresInSeconds: 300,
-      ...(isDev ? { devOtp: code } : {}),
+      resendAfterSeconds: cooldownSeconds,
+      deliveryChannel: delivery.provider,
+      ...(exposeDevOtp ? { devOtp: code } : {}),
     };
   }
 
@@ -93,6 +142,21 @@ export class AuthService {
     const storedCode = await this.redis.client.get(REDIS_KEYS.otpCode(normalizedPhone));
 
     if (!storedCode || storedCode !== dto.code) {
+      if (storedCode) {
+        const attempts = await this.redis.client.incr(REDIS_KEYS.otpAttempts(normalizedPhone));
+        await this.redis.client.expire(REDIS_KEYS.otpAttempts(normalizedPhone), 300);
+        if (attempts >= 5) {
+          await this.redis.client.del(
+            REDIS_KEYS.otpCode(normalizedPhone),
+            REDIS_KEYS.otpAttempts(normalizedPhone),
+          );
+          throw new UnauthorizedException({
+            code: YEMATA_ERROR_CODES.AUTH_OTP_INVALID,
+            message: 'Bạn đã nhập sai OTP quá 5 lần. Vui lòng yêu cầu mã mới.',
+            detail: 'Maximum OTP verification attempts exceeded; OTP invalidated.',
+          });
+        }
+      }
       throw new UnauthorizedException({
         code: YEMATA_ERROR_CODES.AUTH_OTP_INVALID,
         message: 'Mã OTP không chính xác hoặc đã hết hạn.',
@@ -100,7 +164,11 @@ export class AuthService {
       });
     }
 
-    await this.redis.client.del(REDIS_KEYS.otpCode(normalizedPhone));
+    await this.redis.client.del(
+      REDIS_KEYS.otpCode(normalizedPhone),
+      REDIS_KEYS.otpAttempts(normalizedPhone),
+      REDIS_KEYS.otpCooldown(normalizedPhone),
+    );
 
     let user = await this.findUserByPhone(normalizedPhone);
     let isNewUser = false;
