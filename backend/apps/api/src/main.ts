@@ -76,7 +76,15 @@ async function bootstrap() {
   await app.register(fastifyCors, {
     origin: corsOrigin.split(',').map((o) => o.trim()),
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Accept',
+      'X-Requested-With',
+      'X-Device-Id',
+      'Origin',
+      'Cache-Control',
+    ],
     credentials: true,
   });
   await app.register(fastifyMultipart, {

@@ -12,15 +12,29 @@ export class OtpRequestSwaggerDto {
 }
 
 export class OtpRequestResponseDto {
-  @ApiProperty({ example: 'Mã OTP đã được gửi tới số điện thoại của bạn.' })
+  @ApiProperty({ example: 'Mã OTP đã được gửi qua SMS tới số điện thoại của bạn.' })
   message!: string;
 
   @ApiProperty({ example: 300, description: 'Thời gian hiệu lực OTP (giây)' })
   expiresInSeconds!: number;
 
   @ApiPropertyOptional({
+    example: 60,
+    description: 'Số giây tối thiểu trước khi gửi lại OTP (0 trong chế độ dev console)',
+  })
+  resendAfterSeconds?: number;
+
+  @ApiPropertyOptional({
+    enum: ['android_gateway', 'esms', 'speedsms', 'console'],
+    example: 'android_gateway',
+    description:
+      'Kênh gửi OTP đã sử dụng (`android_gateway`, `esms`, `speedsms`, hoặc `console` khi chưa cấu hình gateway)',
+  })
+  deliveryChannel?: 'android_gateway' | 'esms' | 'speedsms' | 'console';
+
+  @ApiPropertyOptional({
     example: '482910',
-    description: 'Chỉ trả về ở môi trường development để Frontend/Swagger test nhanh',
+    description: 'Chỉ trả về ở chế độ `console` (dev chưa cấu hình SMS gateway); khi gửi SMS thật sẽ không trả về trường này',
   })
   devOtp?: string;
 }

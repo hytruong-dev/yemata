@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post, Req, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -65,10 +66,16 @@ export class AuthController {
 
   @Public()
   @Post('otp/request')
+  @Throttle({
+    default: {
+      limit: process.env.NODE_ENV === 'production' ? 5 : 30,
+      ttl: 60_000,
+    },
+  })
   @ApiOperation({
     summary: 'Gửi mã OTP đăng nhập qua số điện thoại (FR-01)',
     description:
-      'Gửi mã OTP 6 chữ số tới SĐT Việt Nam (hiệu lực 5 phút). Trong môi trường dev sẽ trả về thêm trường `devOtp` để tiện test.',
+      'Gửi mã OTP 6 chữ số tới SĐT Việt Nam (hiệu lực 5 phút) qua Android SMS Gateway miễn phí (`sms-gate.app`) hoặc eSMS.vn / SpeedSMS.vn khi đã cấu hình. Nếu chưa cấu hình ở môi trường dev sẽ trả về `devOtp` để test.',
   })
   @ApiBody({ type: OtpRequestSwaggerDto })
   @ApiCreatedResponse({ type: OtpRequestResponseDto, description: 'Đã tạo và gửi mã OTP thành công' })
@@ -83,6 +90,12 @@ export class AuthController {
 
   @Public()
   @Post('otp/verify')
+  @Throttle({
+    default: {
+      limit: process.env.NODE_ENV === 'production' ? 10 : 60,
+      ttl: 60_000,
+    },
+  })
   @ApiOperation({
     summary: 'Xác thực mã OTP và cấp JWT + HttpOnly Cookie (FR-01)',
     description:

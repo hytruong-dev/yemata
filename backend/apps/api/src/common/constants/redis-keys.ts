@@ -20,6 +20,8 @@ export const REDIS_KEYS = {
 
   // OTP & KYC Handoff / Face Liveness storage
   otpCode: (phone: string) => `zomate:auth:otp:${phone}`,
+  otpCooldown: (phone: string) => `zomate:auth:otp_cooldown:${phone}`,
+  otpAttempts: (phone: string) => `zomate:auth:otp_attempts:${phone}`,
   underageBlockedSession: (identifier: string) => `zomate:auth:underage:${identifier}`,
   bannedUserFlag: (userId: string) => `zomate:auth:banned:${userId}`,
   kycHandoff: (token: string) => `zomate:auth:kyc_handoff:${token}`,
