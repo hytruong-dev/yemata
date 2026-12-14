@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { ApiError, authApi } from "@/lib/api";
+import { API_ERROR_CODES, ApiError, authApi } from "@/lib/api";
 import { env } from "@/lib/env";
 import { useAuth } from "@/providers/auth-provider";
 
@@ -77,6 +77,7 @@ export function useLoginAuth({
   const { setSessionFromAuth } = useAuth();
   const googleClientId = env.googleClientId;
   const [secondsLeft, setSecondsLeft] = React.useState(0);
+  const [resendSecondsLeft, setResendSecondsLeft] = React.useState(0);
   const [otpSent, setOtpSent] = React.useState(false);
   const [sending, setSending] = React.useState(false);
   const [verifying, setVerifying] = React.useState(false);
@@ -94,6 +95,15 @@ export function useLoginAuth({
     );
     return () => clearInterval(timer);
   }, [secondsLeft]);
+
+  React.useEffect(() => {
+    if (resendSecondsLeft <= 0) return;
+    const timer = setInterval(
+      () => setResendSecondsLeft((s) => Math.max(0, s - 1)),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, [resendSecondsLeft]);
 
   React.useEffect(() => {
     if (!googleClientId) return;
@@ -219,10 +229,14 @@ export function useLoginAuth({
       const res = await authApi.requestOtp(phone);
       setOtpSent(true);
       setSecondsLeft(res.expiresInSeconds || 300);
+      setResendSecondsLeft(
+        res.resendAfterSeconds ?? (res.devOtp ? 0 : 60),
+      );
       if (res.devOtp) {
         setOtp(res.devOtp);
         toast.success(`OTP (dev): ${res.devOtp}`);
       } else {
+        setOtp("");
         toast.success(res.message);
       }
       return true;
@@ -259,6 +273,12 @@ export function useLoginAuth({
         requiresOnboarding,
       });
     } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.code === API_ERROR_CODES.AUTH_OTP_INVALID
+      ) {
+        setOtp("");
+      }
       const message =
         error instanceof ApiError
           ? error.message
@@ -280,6 +300,7 @@ export function useLoginAuth({
   return {
     googleClientId,
     secondsLeft,
+    resendSecondsLeft,
     otpSent,
     sending,
     verifying,

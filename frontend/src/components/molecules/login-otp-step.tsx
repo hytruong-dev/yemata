@@ -25,6 +25,7 @@ export function LoginOtpStep({
   onResend,
   onConfirm,
   secondsLeft,
+  resendSecondsLeft,
   sending,
   verifying,
 }: {
@@ -36,10 +37,11 @@ export function LoginOtpStep({
   onResend: () => void;
   onConfirm: () => void;
   secondsLeft: number;
+  resendSecondsLeft: number;
   sending: boolean;
   verifying: boolean;
 }) {
-  const canResend = secondsLeft <= 0 && !sending;
+  const canResend = resendSecondsLeft <= 0 && !sending;
 
   return (
     <div className="flex min-h-dvh w-full flex-col px-5 pb-8 pt-3">
@@ -107,7 +109,11 @@ export function LoginOtpStep({
                 onClick={onResend}
                 className="font-semibold text-[#38BDF8] underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {sending ? "Đang gửi..." : "Gửi lại mã"}
+                {sending
+                  ? "Đang gửi..."
+                  : resendSecondsLeft > 0
+                    ? `Gửi lại (${resendSecondsLeft}s)`
+                    : "Gửi lại mã"}
               </button>
             </span>
           </div>
