@@ -1,63 +1,129 @@
 "use client";
 
+import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Badge } from "@/components/ui/badge";
+import { LegalComplianceBanner } from "@/components/atoms";
 import {
-  LegalComplianceBanner,
-  YemataMascot,
-} from "@/components/atoms";
-import { PhoneOtpForm } from "@/components/molecules";
+  LoginOtpStep,
+  LoginPhoneStep,
+  LoginWelcomeStep,
+} from "@/components/molecules";
+import { useLoginAuth } from "@/hooks/use-login-auth";
+import { cn } from "@/lib/utils";
+
+type LoginStep = "welcome" | "phone" | "otp";
 
 export function LoginAgeGateView() {
   const router = useRouter();
+  const [step, setStep] = React.useState<LoginStep>("welcome");
+  const [adultConfirmed, setAdultConfirmed] = React.useState(false);
+  const [phone, setPhone] = React.useState("");
+  const [otp, setOtp] = React.useState("");
+
+  const auth = useLoginAuth({
+    adultConfirmed,
+    phone,
+    otp,
+    setOtp,
+    googleMountKey: step,
+    onSuccess: ({ requiresAgeVerification }) => {
+      router.push(requiresAgeVerification ? "/kyc" : "/discover");
+    },
+  });
+
+  function goToPhoneIfAdult() {
+    if (!auth.requireAdult()) return;
+    setStep("phone");
+  }
+
+  async function sendOtpAndGo() {
+    const ok = await auth.handleSendOtp();
+    if (ok) setStep("otp");
+  }
+
+  const isWelcome = step === "welcome";
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#050D1E] px-4 py-8">
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#2563EB]/25 via-[#38BDF8]/10 to-transparent blur-2xl" />
+    <div
+      className={cn(
+        "relative min-h-dvh overflow-x-hidden bg-[#020617]",
+        isWelcome ? "overflow-y-auto" : "flex justify-center overflow-y-auto",
+      )}
+    >
+      {!isWelcome ? (
+        <>
+          {/* Dark neon stage — soft hero haze, not a second lifestyle screen */}
+          <div className="pointer-events-none absolute inset-0 bg-[#020617]" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(ellipse_at_top,_rgba(56,189,248,0.22),_transparent_68%)]" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-[radial-gradient(ellipse_at_bottom,_rgba(37,99,235,0.12),_transparent_70%)]" />
+        </>
+      ) : null}
 
-      <div className="relative z-10 grid w-full max-w-5xl grid-cols-1 items-center gap-6 lg:grid-cols-2 lg:gap-12">
-        <div className="flex flex-col items-center gap-2 text-center lg:items-start lg:text-left">
-          <YemataMascot />
-          <div className="flex flex-col items-center lg:items-start">
-            <h1 className="bg-gradient-to-b from-[#FFFFFF] via-[#7DD3FC] to-[#2563EB] bg-clip-text text-5xl font-black italic tracking-tight text-transparent drop-shadow-[0_0_24px_rgba(56,189,248,0.55)]">
-              YÊMATA
-            </h1>
-            <div className="mt-1 h-1 w-40 rounded-full bg-gradient-to-r from-transparent via-[#38BDF8] to-transparent" />
-          </div>
+      <div
+        className={cn(
+          "relative z-10 w-full",
+          !isWelcome && "mx-auto max-w-md",
+        )}
+      >
+        {step === "welcome" ? (
+          <LoginWelcomeStep
+            adultConfirmed={adultConfirmed}
+            onAdultConfirmedChange={setAdultConfirmed}
+            onContinue={goToPhoneIfAdult}
+            onGoToLogin={goToPhoneIfAdult}
+            googleClientId={auth.googleClientId}
+            showOfficialGoogleButton={auth.showOfficialGoogleButton}
+            gisReady={auth.gisReady}
+            verifying={auth.verifying}
+            googleBtnRef={auth.googleBtnRef}
+            onGoogleBlocked={() => {
+              void auth.requireAdult();
+            }}
+            onDevGoogleLogin={() => void auth.handleDevGoogleLogin()}
+          />
+        ) : null}
 
-          <div className="mt-2 flex w-full max-w-xs items-center gap-3">
-            <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#1E3A6E]" />
-            <span className="text-xs font-semibold text-[#E2E8F0]">
-              Kết nối bàn nhậu văn minh
-            </span>
-            <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#1E3A6E]" />
-          </div>
+        {step === "phone" ? (
+          <LoginPhoneStep
+            phone={phone}
+            onPhoneChange={setPhone}
+            onBack={() => setStep("welcome")}
+            onContinue={() => void sendOtpAndGo()}
+            sending={auth.sending}
+            canResend={auth.secondsLeft <= 0}
+            adultConfirmed={adultConfirmed}
+            googleClientId={auth.googleClientId}
+            showOfficialGoogleButton={auth.showOfficialGoogleButton}
+            gisReady={auth.gisReady}
+            verifying={auth.verifying}
+            googleBtnRef={auth.googleBtnRef}
+            onGoogleBlocked={() => {
+              void auth.requireAdult();
+            }}
+            onDevGoogleLogin={() => void auth.handleDevGoogleLogin()}
+          />
+        ) : null}
 
-          <div className="hidden flex-wrap gap-2 pt-3 lg:flex">
-            {["KYC 100%", "Ẩn vị trí 300m", "VietQR Campuchia"].map((pill) => (
-              <Badge
-                key={pill}
-                variant="outline"
-                className="border-[#1E3A6E] bg-[#0C1A36] px-3 py-1 text-xs text-[#CBD5E1]"
-              >
-                {pill}
-              </Badge>
-            ))}
-          </div>
+        {step === "otp" ? (
+          <LoginOtpStep
+            phone={phone}
+            otp={otp}
+            onOtpChange={setOtp}
+            onBack={() => setStep("phone")}
+            onChangePhone={() => setStep("phone")}
+            onResend={() => void auth.handleSendOtp()}
+            onConfirm={() => void auth.handleVerify()}
+            secondsLeft={auth.secondsLeft}
+            sending={auth.sending}
+            verifying={auth.verifying}
+          />
+        ) : null}
 
-          <div className="hidden w-full max-w-md pt-2 lg:block">
+        {step === "welcome" ? (
+          <div className="relative z-10 mx-auto hidden max-w-md px-5 pb-6 lg:block">
             <LegalComplianceBanner />
           </div>
-        </div>
-
-        <div className="mx-auto w-full max-w-sm lg:max-w-md">
-          <PhoneOtpForm
-            onSuccess={({ requiresAgeVerification }) => {
-              // Hybrid: only 18+ hard-redirects to /kyc; Face KYC is soft modal later
-              router.push(requiresAgeVerification ? "/kyc" : "/discover");
-            }}
-          />
-        </div>
+        ) : null}
       </div>
     </div>
   );
