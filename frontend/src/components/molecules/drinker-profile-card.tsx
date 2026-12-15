@@ -42,20 +42,48 @@ export type DrinkerProfileValues = {
 export function DrinkerProfileCard({
   initialDisplayName = "",
   initialBirthDate = "",
+  initialFavDrinks = [],
+  initialDrinkingCapacity = null,
+  initialStyleTags = [],
   onChange,
 }: {
   initialDisplayName?: string;
   initialBirthDate?: string;
+  initialFavDrinks?: FavDrink[];
+  initialDrinkingCapacity?: DrinkingCapacity | null;
+  initialStyleTags?: StyleTag[];
   onChange?: (values: DrinkerProfileValues) => void;
 }) {
   const [displayName, setDisplayName] = React.useState(initialDisplayName);
   const [birthDate, setBirthDate] = React.useState(initialBirthDate);
-  const [drinks, setDrinks] = React.useState<string[]>([]);
-  const [tolerance, setTolerance] = React.useState<string>("");
-  const [vibes, setVibes] = React.useState<string[]>([]);
+  const [drinks, setDrinks] = React.useState<string[]>(initialFavDrinks);
+  const [tolerance, setTolerance] = React.useState<string>(
+    initialDrinkingCapacity ?? "",
+  );
+  const [vibes, setVibes] = React.useState<string[]>(initialStyleTags);
   const [budget, setBudget] = React.useState<number[]>([200, 500]);
   const onChangeRef = React.useRef(onChange);
   onChangeRef.current = onChange;
+
+  React.useEffect(() => {
+    setDisplayName(initialDisplayName);
+  }, [initialDisplayName]);
+
+  React.useEffect(() => {
+    setBirthDate(initialBirthDate);
+  }, [initialBirthDate]);
+
+  React.useEffect(() => {
+    setDrinks(initialFavDrinks);
+  }, [initialFavDrinks]);
+
+  React.useEffect(() => {
+    setTolerance(initialDrinkingCapacity ?? "");
+  }, [initialDrinkingCapacity]);
+
+  React.useEffect(() => {
+    setVibes(initialStyleTags);
+  }, [initialStyleTags]);
 
   React.useEffect(() => {
     onChangeRef.current?.({

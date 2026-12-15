@@ -16,14 +16,14 @@ async function tryRefresh(): Promise<boolean> {
 
   refreshPromise = (async () => {
     const refreshToken = authStorage.getRefreshToken();
-    if (!refreshToken) return false;
 
     try {
       const res = await fetch(`${env.apiUrl}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         credentials: "include",
-        body: JSON.stringify({ refreshToken }),
+        // Cookie fallback: empty body when localStorage refresh is missing
+        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
       });
       if (!res.ok) {
         authStorage.clear();

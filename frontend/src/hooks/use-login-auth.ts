@@ -3,6 +3,10 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { API_ERROR_CODES, ApiError, authApi } from "@/lib/api";
+import {
+  deriveRequiresProfileSetup,
+  needsOnboarding,
+} from "@/lib/auth/needs-onboarding";
 import { env } from "@/lib/env";
 import { useAuth } from "@/providers/auth-provider";
 
@@ -55,6 +59,7 @@ declare global {
 export type LoginAuthSuccess = {
   requiresAgeVerification: boolean;
   requiresFaceKyc: boolean;
+  requiresProfileSetup: boolean;
   requiresOnboarding: boolean;
 };
 
@@ -137,17 +142,32 @@ export function useLoginAuth({
       const result = await authApi.loginGoogle({ idToken });
       const requiresFaceKyc =
         result.requiresFaceKyc ?? !result.user.isKycVerified;
-      const requiresOnboarding =
-        result.requiresOnboarding ??
-        (result.requiresAgeVerification || requiresFaceKyc);
+      const requiresProfileSetup = deriveRequiresProfileSetup(
+        {
+          ...result.user,
+          requiresProfileSetup:
+            result.requiresProfileSetup ?? result.user.requiresProfileSetup,
+          isProfileCompleted:
+            result.isProfileCompleted ?? result.user.isProfileCompleted,
+        },
+        result.requiresProfileSetup,
+      );
+      const requiresOnboarding = needsOnboarding({
+        requiresOnboarding: result.requiresOnboarding,
+        requiresAgeVerification: result.requiresAgeVerification,
+        requiresFaceKyc,
+        requiresProfileSetup,
+      });
       setSessionFromAuth({
         user: result.user,
         requiresAgeVerification: result.requiresAgeVerification,
         requiresFaceKyc,
+        requiresProfileSetup,
       });
       onSuccess?.({
         requiresAgeVerification: result.requiresAgeVerification,
         requiresFaceKyc,
+        requiresProfileSetup,
         requiresOnboarding,
       });
     } catch (error) {
@@ -259,17 +279,32 @@ export function useLoginAuth({
       const result = await authApi.verifyOtp(phone, otp);
       const requiresFaceKyc =
         result.requiresFaceKyc ?? !result.user.isKycVerified;
-      const requiresOnboarding =
-        result.requiresOnboarding ??
-        (result.requiresAgeVerification || requiresFaceKyc);
+      const requiresProfileSetup = deriveRequiresProfileSetup(
+        {
+          ...result.user,
+          requiresProfileSetup:
+            result.requiresProfileSetup ?? result.user.requiresProfileSetup,
+          isProfileCompleted:
+            result.isProfileCompleted ?? result.user.isProfileCompleted,
+        },
+        result.requiresProfileSetup,
+      );
+      const requiresOnboarding = needsOnboarding({
+        requiresOnboarding: result.requiresOnboarding,
+        requiresAgeVerification: result.requiresAgeVerification,
+        requiresFaceKyc,
+        requiresProfileSetup,
+      });
       setSessionFromAuth({
         user: result.user,
         requiresAgeVerification: result.requiresAgeVerification,
         requiresFaceKyc,
+        requiresProfileSetup,
       });
       onSuccess?.({
         requiresAgeVerification: result.requiresAgeVerification,
         requiresFaceKyc,
+        requiresProfileSetup,
         requiresOnboarding,
       });
     } catch (error) {

@@ -42,6 +42,8 @@ export type FaceLivenessSuccess = {
   kycVerified?: boolean;
   user?: AuthUser;
   requiresAgeVerification?: boolean;
+  requiresFaceKyc?: boolean;
+  requiresProfileSetup?: boolean;
 };
 
 type FaceLivenessScannerProps = {
@@ -701,6 +703,8 @@ export function FaceLivenessScanner({
           kycVerified: verified.kycVerified,
           user: verified.user,
           requiresAgeVerification: verified.requiresAgeVerification,
+          requiresFaceKyc: verified.requiresFaceKyc,
+          requiresProfileSetup: verified.requiresProfileSetup,
         });
         const matchText =
           verified.faceMatch?.status === "enrolled"

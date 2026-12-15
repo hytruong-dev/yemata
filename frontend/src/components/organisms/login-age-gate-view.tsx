@@ -9,6 +9,7 @@ import {
   LoginWelcomeStep,
 } from "@/components/molecules";
 import { useLoginAuth } from "@/hooks/use-login-auth";
+import { needsOnboarding } from "@/lib/auth/needs-onboarding";
 import { cn } from "@/lib/utils";
 
 type LoginStep = "welcome" | "phone" | "otp";
@@ -26,13 +27,29 @@ export function LoginAgeGateView() {
     otp,
     setOtp,
     googleMountKey: step,
-    onSuccess: ({ requiresAgeVerification }) => {
-      router.push(requiresAgeVerification ? "/kyc" : "/discover");
+    onSuccess: ({
+      requiresAgeVerification,
+      requiresFaceKyc,
+      requiresProfileSetup,
+      requiresOnboarding,
+    }) => {
+      const goKyc = needsOnboarding({
+        requiresOnboarding,
+        requiresAgeVerification,
+        requiresFaceKyc,
+        requiresProfileSetup,
+      });
+      router.push(goKyc ? "/kyc" : "/discover");
     },
   });
 
   function goToPhoneIfAdult() {
     if (!auth.requireAdult()) return;
+    setStep("phone");
+  }
+
+  /** Existing accounts: skip soft 18+ checkbox; BE Adult18Guard still enforces. */
+  function goToPhoneForLogin() {
     setStep("phone");
   }
 
@@ -70,7 +87,7 @@ export function LoginAgeGateView() {
             adultConfirmed={adultConfirmed}
             onAdultConfirmedChange={setAdultConfirmed}
             onContinue={goToPhoneIfAdult}
-            onGoToLogin={goToPhoneIfAdult}
+            onGoToLogin={goToPhoneForLogin}
             googleClientId={auth.googleClientId}
             showOfficialGoogleButton={auth.showOfficialGoogleButton}
             gisReady={auth.gisReady}
