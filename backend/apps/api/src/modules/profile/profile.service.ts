@@ -7,7 +7,7 @@ import {
   YEMATA_ERROR_CODES,
 } from '@yemata/shared';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
-import { evaluateKycRisk } from '../../common/utils/kyc-risk.util';
+import { evaluateKycRisk, hasCompletedOnboardingProfile } from '../../common/utils/kyc-risk.util';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 
@@ -157,6 +157,7 @@ export class ProfileService {
   private mapProfile(row: ProfileRow) {
     const hasRealDob = Boolean(row.birth_date && !row.birth_date.startsWith('2099'));
     const risk = evaluateKycRisk(row);
+    const isProfileCompleted = hasCompletedOnboardingProfile(row);
     return {
       id: row.id,
       phone: row.phone,
@@ -173,6 +174,8 @@ export class ProfileService {
       favFoods: row.fav_foods ?? [],
       styleTags: row.style_tags ?? [],
       earnedBadges: row.earned_badges ?? {},
+      isProfileCompleted,
+      requiresProfileSetup: !isProfileCompleted,
       isAdultVerified: hasRealDob && isAdult(row.birth_date),
       isKycVerified: risk.isKycVerified,
       kycVerifiedAt: risk.kycVerifiedAt,

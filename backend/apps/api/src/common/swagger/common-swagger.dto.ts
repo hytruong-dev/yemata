@@ -90,7 +90,15 @@ export class AuthUserSummaryDto {
 
   @ApiPropertyOptional({
     nullable: true,
-    enum: ['avatar_changed', 'new_device', 'inactivity_14d', 'low_trust_score', 'reported_suspicious'],
+    enum: [
+      'avatar_changed',
+      'new_device',
+      'inactivity_14d',
+      'low_trust_score',
+      'reported_suspicious',
+      'face_mismatch',
+      'face_enrollment_required',
+    ],
     example: null,
   })
   kycReverifyReason?: string | null;
@@ -109,6 +117,18 @@ export class AuthUserSummaryDto {
 
   @ApiProperty({ example: true })
   isAdultVerified!: boolean;
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'true khi đã hoàn tất Hồ sơ Thần Cồn (tên hiển thị, ngày sinh 18+, đồ uống & style)',
+  })
+  isProfileCompleted?: boolean;
+
+  @ApiPropertyOptional({
+    example: false,
+    description: 'true nếu còn thiếu thông tin Hồ sơ Thần Cồn -> Frontend cần mở bước hoàn thiện hồ sơ',
+  })
+  requiresProfileSetup?: boolean;
 }
 
 export class LivenessResponseDto {

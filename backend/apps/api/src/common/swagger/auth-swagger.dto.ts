@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { GENDERS } from '@yemata/shared';
+import { DRINKING_CAPACITIES, FAV_DRINKS, FAV_FOODS, GENDERS, STYLE_TAGS } from '@yemata/shared';
 import { AuthUserSummaryDto } from './common-swagger.dto';
 
 export class OtpRequestSwaggerDto {
@@ -25,12 +25,19 @@ export class OtpRequestResponseDto {
   resendAfterSeconds?: number;
 
   @ApiPropertyOptional({
-    enum: ['android_gateway', 'esms', 'speedsms', 'console'],
-    example: 'android_gateway',
+    enum: ['vonage', 'zalo_zns', 'telegram', 'android_gateway', 'esms', 'speedsms', 'console'],
+    example: 'vonage',
     description:
-      'Kênh gửi OTP đã sử dụng (`android_gateway`, `esms`, `speedsms`, hoặc `console` khi chưa cấu hình gateway)',
+      'Kênh gửi OTP đã sử dụng (`vonage`, `zalo_zns`, `telegram`, `android_gateway`, `esms`, `speedsms`, hoặc `console`)',
   })
-  deliveryChannel?: 'android_gateway' | 'esms' | 'speedsms' | 'console';
+  deliveryChannel?:
+    | 'vonage'
+    | 'zalo_zns'
+    | 'telegram'
+    | 'android_gateway'
+    | 'esms'
+    | 'speedsms'
+    | 'console';
 
   @ApiPropertyOptional({
     example: '482910',
@@ -59,12 +66,13 @@ export class GoogleAuthSwaggerDto {
 }
 
 export class RefreshTokenSwaggerDto {
-  @ApiProperty({
+  @ApiPropertyOptional({
     example: 'v8xK2p...base64url-refresh-token',
     minLength: 20,
-    description: 'Refresh Token nhận được khi đăng nhập / verify OTP',
+    description:
+      'Refresh Token nhận được khi đăng nhập / verify OTP (tùy chọn — nếu không truyền trong body sẽ tự động đọc từ HttpOnly Cookie `refresh_token`)',
   })
-  refreshToken!: string;
+  refreshToken?: string;
 }
 
 export class LogoutSwaggerDto {
@@ -88,6 +96,33 @@ export class VerifyAgeKycSwaggerDto {
 
   @ApiPropertyOptional({ enum: GENDERS, example: 'male' })
   gender?: string;
+
+  @ApiPropertyOptional({ enum: DRINKING_CAPACITIES, example: 'moderate' })
+  drinkingCapacity?: string;
+
+  @ApiPropertyOptional({
+    enum: FAV_DRINKS,
+    isArray: true,
+    maxItems: 3,
+    example: ['craft_beer', 'cocktail'],
+  })
+  favDrinks?: string[];
+
+  @ApiPropertyOptional({
+    enum: FAV_FOODS,
+    isArray: true,
+    maxItems: 5,
+    example: ['seafood_snails', 'bbq'],
+  })
+  favFoods?: string[];
+
+  @ApiPropertyOptional({
+    enum: STYLE_TAGS,
+    isArray: true,
+    maxItems: 3,
+    example: ['no_pressure', 'good_listener'],
+  })
+  styleTags?: string[];
 
   @ApiPropertyOptional({
     default: true,
@@ -157,6 +192,18 @@ export class AuthTokensResponseDto {
   })
   requiresOnboarding!: boolean;
 
+  @ApiProperty({
+    example: false,
+    description: 'true khi đã hoàn tất Hồ sơ Thần Cồn (tên hiển thị, ngày sinh 18+, đồ uống & style)',
+  })
+  isProfileCompleted!: boolean;
+
+  @ApiProperty({
+    example: true,
+    description: 'true nếu user cần hoàn thiện Hồ sơ Thần Cồn ở bước onboarding',
+  })
+  requiresProfileSetup!: boolean;
+
   @ApiProperty({ type: AuthUserSummaryDto })
   user!: AuthUserSummaryDto;
 
@@ -205,6 +252,12 @@ export class VerifyAgeKycResponseDto {
 
   @ApiProperty({ example: false })
   requiresOnboarding!: boolean;
+
+  @ApiProperty({ example: true })
+  isProfileCompleted!: boolean;
+
+  @ApiProperty({ example: false })
+  requiresProfileSetup!: boolean;
 
   @ApiProperty({ example: 15, description: 'Điểm Trust Score cộng thêm sau khi KYC Selfie' })
   trustScoreBonusApplied!: number;
@@ -459,6 +512,12 @@ export class KycLivenessVerifyResponseDto {
   @ApiProperty({ example: false })
   requiresOnboarding!: boolean;
 
+  @ApiProperty({ example: true })
+  isProfileCompleted!: boolean;
+
+  @ApiProperty({ example: false })
+  requiresProfileSetup!: boolean;
+
   @ApiProperty({ example: 15 })
   trustScoreBonusApplied!: number;
 
@@ -643,6 +702,12 @@ export class KycHandoffStatusResponseDto {
     description: 'true nếu user hoàn tất Selfie KYC trên Mobile trước khi nhập ngày sinh 18+ trên Desktop',
   })
   requiresAgeVerification?: boolean;
+
+  @ApiPropertyOptional({ example: false })
+  isProfileCompleted?: boolean;
+
+  @ApiPropertyOptional({ example: true })
+  requiresProfileSetup?: boolean;
 
   @ApiPropertyOptional({ example: 15 })
   trustScoreBonusApplied?: number;

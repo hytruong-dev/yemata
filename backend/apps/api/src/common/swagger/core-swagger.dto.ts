@@ -118,6 +118,18 @@ export class UserProfileResponseDto {
   })
   earnedBadges!: Record<string, number>;
 
+  @ApiProperty({
+    example: true,
+    description: 'true khi đã hoàn tất Hồ sơ Thần Cồn (tên hiển thị, ngày sinh 18+, đồ uống & style)',
+  })
+  isProfileCompleted!: boolean;
+
+  @ApiProperty({
+    example: false,
+    description: 'true nếu còn thiếu thông tin Hồ sơ Thần Cồn -> Frontend cần điều hướng onboarding',
+  })
+  requiresProfileSetup!: boolean;
+
   @ApiProperty({ example: true })
   isAdultVerified!: boolean;
 
@@ -132,7 +144,15 @@ export class UserProfileResponseDto {
 
   @ApiPropertyOptional({
     nullable: true,
-    enum: ['avatar_changed', 'new_device', 'inactivity_14d', 'low_trust_score', 'reported_suspicious'],
+    enum: [
+      'avatar_changed',
+      'new_device',
+      'inactivity_14d',
+      'low_trust_score',
+      'reported_suspicious',
+      'face_mismatch',
+      'face_enrollment_required',
+    ],
     example: null,
   })
   kycReverifyReason?: string | null;

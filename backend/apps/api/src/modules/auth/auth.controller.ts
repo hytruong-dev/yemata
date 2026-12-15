@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
   ApiBadRequestResponse,
@@ -19,16 +19,17 @@ import {
   CompleteKycHandoffSchema,
   GoogleAuthDto,
   GoogleAuthSchema,
+  OptionalRefreshTokenDto,
+  OptionalRefreshTokenSchema,
   OtpRequestDto,
   OtpRequestSchema,
   OtpVerifyDto,
   OtpVerifySchema,
-  RefreshTokenDto,
-  RefreshTokenSchema,
   VerifyAgeKycDto,
   VerifyAgeKycSchema,
   VerifyKycLivenessDto,
   VerifyKycLivenessSchema,
+  YEMATA_ERROR_CODES,
 } from '@yemata/shared';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthUserPayload, CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -75,7 +76,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Gửi mã OTP đăng nhập qua số điện thoại (FR-01)',
     description:
-      'Gửi mã OTP 6 chữ số tới SĐT Việt Nam (hiệu lực 5 phút) qua Android SMS Gateway miễn phí (`sms-gate.app`) hoặc eSMS.vn / SpeedSMS.vn khi đã cấu hình. Nếu chưa cấu hình ở môi trường dev sẽ trả về `devOtp` để test.',
+      'Gửi mã OTP 6 chữ số tới SĐT Việt Nam (hiệu lực 5 phút) qua Vonage, Zalo ZNS, Telegram Bot, Android SMS Gateway hoặc eSMS.vn / SpeedSMS.vn khi đã cấu hình. Nếu chưa cấu hình ở môi trường dev sẽ trả về `devOtp` để test.',
   })
   @ApiBody({ type: OtpRequestSwaggerDto })
   @ApiCreatedResponse({ type: OtpRequestResponseDto, description: 'Đã tạo và gửi mã OTP thành công' })
@@ -135,15 +136,28 @@ export class AuthController {
 
   @Public()
   @Post('refresh')
-  @ApiOperation({ summary: 'Làm mới Access Token bằng Refresh Token xoay vòng' })
-  @ApiBody({ type: RefreshTokenSwaggerDto })
+  @ApiOperation({
+    summary: 'Làm mới Access Token bằng Refresh Token xoay vòng',
+    description:
+      'Nhận `refreshToken` trong body hoặc tự động đọc từ HttpOnly Cookie `refresh_token` nếu body bỏ trống.',
+  })
+  @ApiBody({ type: RefreshTokenSwaggerDto, required: false })
   @ApiCreatedResponse({ type: RefreshTokensResponseDto, description: 'Cấp lại cặp token mới thành công' })
   @ApiUnauthorizedResponse({ type: ApiErrorResponseDto, description: 'Refresh token hết hạn hoặc đã bị thu hồi' })
   async refresh(
-    @Body(new ZodValidationPipe(RefreshTokenSchema)) dto: RefreshTokenDto,
+    @Body(new ZodValidationPipe(OptionalRefreshTokenSchema)) dto: OptionalRefreshTokenDto | undefined,
+    @Req() req: FastifyRequest & { cookies?: Record<string, string> },
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const result = await this.authService.refreshTokens(dto.refreshToken);
+    const token = dto?.refreshToken ?? req.cookies?.refresh_token;
+    if (!token || token.length < 20) {
+      throw new UnauthorizedException({
+        code: YEMATA_ERROR_CODES.AUTH_REFRESH_TOKEN_INVALID,
+        message: 'Refresh token không hợp lệ hoặc đã hết hạn.',
+        detail: 'Missing refresh token in both body and refresh_token cookie.',
+      });
+    }
+    const result = await this.authService.refreshTokens(token);
     this.setAuthCookies(reply, result.accessToken, result.refreshToken);
     return result;
   }
@@ -301,9 +315,9 @@ export class AuthController {
   @SkipAgeCheck()
   @Post('verify-age-kyc')
   @ApiOperation({
-    summary: 'Xác nhận đủ 18 tuổi, đồng ý Nghị định 13 & tải ảnh Selfie KYC (FR-01)',
+    summary: 'Xác nhận đủ 18 tuổi, đồng ý Nghị định 13 & cập nhật Hồ sơ Thần Cồn (FR-01)',
     description:
-      'Nếu dưới 18 tuổi sẽ bị chặn 24h. Nếu có `kycSelfieUrl` + `kycConsent = true` sẽ được cấp tích xanh KYC và cộng +15 Trust Score.',
+      'Nếu dưới 18 tuổi sẽ bị chặn 24h. Hỗ trợ lưu luôn `displayName`, `gender`, `drinkingCapacity`, `favDrinks`, `favFoods`, `styleTags` trong cùng request. Lưu ý: Face KYC bắt buộc thực hiện riêng qua `POST /api/auth/kyc-liveness/verify` hoặc `POST /api/auth/kyc-handoff/:token/complete`.',
   })
   @ApiBody({ type: VerifyAgeKycSwaggerDto })
   @ApiCreatedResponse({ type: VerifyAgeKycResponseDto, description: 'Xác nhận tuổi & KYC thành công, trả về JWT mới' })

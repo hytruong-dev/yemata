@@ -3,10 +3,15 @@ import {
   calculateEqualBillSplit,
   checkContentModeration,
   isAdult,
+  OptionalRefreshTokenSchema,
   roundUpToNearestThousand,
+  VerifyAgeKycSchema,
   VerifyKycLivenessSchema,
 } from '@yemata/shared';
-import { evaluateKycRisk } from '../../common/utils/kyc-risk.util';
+import {
+  evaluateKycRisk,
+  hasCompletedOnboardingProfile,
+} from '../../common/utils/kyc-risk.util';
 import { FaceBiometricsService } from '../face-biometrics/face-biometrics.service';
 
 describe('YÊMATA Shared Domain Rules (18+, Moderation, VietQR)', () => {
@@ -210,6 +215,56 @@ describe('YÊMATA Shared Domain Rules (18+, Moderation, VietQR)', () => {
         now,
       ),
     ).toMatchObject({ kycReverifyRequired: true, kycReverifyReason: 'face_mismatch' });
+  });
+
+  it('detects onboarding profile completion across OTP placeholder and Google accounts', () => {
+    // New OTP user: placeholder Yemata_XXXX & 2099-01-01 DOB -> incomplete
+    expect(
+      hasCompletedOnboardingProfile({
+        display_name: 'Yemata_8740',
+        birth_date: '2099-01-01',
+        fav_drinks: [],
+        style_tags: [],
+      }),
+    ).toBe(false);
+
+    // Real name (e.g. from Google) + valid DOB, but missing drinks/style tags -> incomplete
+    expect(
+      hasCompletedOnboardingProfile({
+        display_name: 'Quang Hy',
+        birth_date: '1998-05-10',
+        fav_drinks: [],
+        style_tags: ['chill_talk'],
+      }),
+    ).toBe(false);
+
+    // Completed Hồ sơ Thần Cồn -> complete
+    expect(
+      hasCompletedOnboardingProfile({
+        display_name: 'Quang Hy',
+        birth_date: '1998-05-10',
+        fav_drinks: ['craft_beer'],
+        style_tags: ['chill_talk'],
+      }),
+    ).toBe(true);
+  });
+
+  it('supports cookie-fallback OptionalRefreshTokenSchema and atomic VerifyAgeKycSchema profile fields', () => {
+    expect(OptionalRefreshTokenSchema.safeParse({}).success).toBe(true);
+    expect(OptionalRefreshTokenSchema.safeParse({ refreshToken: 'short' }).success).toBe(false);
+    expect(
+      OptionalRefreshTokenSchema.safeParse({ refreshToken: 'v8xK2p9mQ1rT4yB7zL0nC3' }).success,
+    ).toBe(true);
+
+    const parsedAgeKyc = VerifyAgeKycSchema.safeParse({
+      birthDate: '1998-05-10',
+      displayName: 'Quang Hy',
+      drinkingCapacity: 'moderate',
+      favDrinks: ['craft_beer', 'cocktail'],
+      styleTags: ['good_listener'],
+      gpsConsent: true,
+    });
+    expect(parsedAgeKyc.success).toBe(true);
   });
 });
 

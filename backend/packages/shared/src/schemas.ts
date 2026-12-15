@@ -44,12 +44,21 @@ export const RefreshTokenSchema = z.object({
 });
 export type RefreshTokenDto = z.infer<typeof RefreshTokenSchema>;
 
+export const OptionalRefreshTokenSchema = z.object({
+  refreshToken: z.string().min(20).optional(),
+});
+export type OptionalRefreshTokenDto = z.infer<typeof OptionalRefreshTokenSchema>;
+
 export const VerifyAgeKycSchema = z.object({
   birthDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày sinh phải có định dạng YYYY-MM-DD'),
   displayName: z.string().trim().min(2).max(80).optional(),
   gender: z.enum(GENDERS).optional(),
+  drinkingCapacity: z.enum(DRINKING_CAPACITIES).optional(),
+  favDrinks: z.array(z.enum(FAV_DRINKS)).max(3).optional(),
+  favFoods: z.array(z.enum(FAV_FOODS)).max(5).optional(),
+  styleTags: z.array(z.enum(STYLE_TAGS)).max(3).optional(),
   gpsConsent: z.boolean().default(true),
   kycConsent: z.boolean().default(true),
   kycGesture: z.string().trim().max(50).optional(),
