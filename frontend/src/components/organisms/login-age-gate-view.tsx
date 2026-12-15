@@ -9,30 +9,57 @@ import {
   LoginWelcomeStep,
 } from "@/components/molecules";
 import { useLoginAuth } from "@/hooks/use-login-auth";
+import { needsOnboarding } from "@/lib/auth/needs-onboarding";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 type LoginStep = "welcome" | "phone" | "otp";
+type AuthIntent = "register" | "login";
 
 export function LoginAgeGateView() {
   const router = useRouter();
   const [step, setStep] = React.useState<LoginStep>("welcome");
+  const [authIntent, setAuthIntent] = React.useState<AuthIntent>("register");
   const [adultConfirmed, setAdultConfirmed] = React.useState(false);
   const [phone, setPhone] = React.useState("");
   const [otp, setOtp] = React.useState("");
 
   const auth = useLoginAuth({
     adultConfirmed,
+    skipAdultGate: authIntent === "login",
     phone,
     otp,
     setOtp,
     googleMountKey: step,
-    onSuccess: ({ requiresAgeVerification }) => {
-      router.push(requiresAgeVerification ? "/kyc" : "/discover");
+    onSuccess: ({
+      requiresAgeVerification,
+      requiresFaceKyc,
+      requiresProfileSetup,
+      requiresOnboarding,
+    }) => {
+      const goKyc = needsOnboarding({
+        requiresOnboarding,
+        requiresAgeVerification,
+        requiresFaceKyc,
+        requiresProfileSetup,
+      });
+      router.push(goKyc ? "/kyc" : "/discover");
     },
   });
 
   function goToPhoneIfAdult() {
-    if (!auth.requireAdult()) return;
+    // Intent updates async — check checkbox directly for register path
+    setAuthIntent("register");
+    if (!adultConfirmed) {
+      toast.error("Bạn cần xác nhận đủ 18 tuổi.");
+      return;
+    }
+    setStep("phone");
+  }
+
+  /** Existing accounts: skip soft 18+ checkbox; BE Adult18Guard still enforces. */
+  function goToPhoneForLogin() {
+    setAuthIntent("login");
     setStep("phone");
   }
 
@@ -70,7 +97,7 @@ export function LoginAgeGateView() {
             adultConfirmed={adultConfirmed}
             onAdultConfirmedChange={setAdultConfirmed}
             onContinue={goToPhoneIfAdult}
-            onGoToLogin={goToPhoneIfAdult}
+            onGoToLogin={goToPhoneForLogin}
             googleClientId={auth.googleClientId}
             showOfficialGoogleButton={auth.showOfficialGoogleButton}
             gisReady={auth.gisReady}
@@ -87,7 +114,10 @@ export function LoginAgeGateView() {
           <LoginPhoneStep
             phone={phone}
             onPhoneChange={setPhone}
-            onBack={() => setStep("welcome")}
+            onBack={() => {
+              setAuthIntent("register");
+              setStep("welcome");
+            }}
             onContinue={() => void sendOtpAndGo()}
             sending={auth.sending}
             canResend={!auth.sending}

@@ -60,7 +60,6 @@ export function LoginGoogleButton({
           showOfficialGoogleButton && "pointer-events-none",
         )}
         tabIndex={showOfficialGoogleButton ? -1 : 0}
-        aria-hidden={showOfficialGoogleButton || undefined}
       >
         <GoogleGlyph />
         <span className="ml-2">{label}</span>

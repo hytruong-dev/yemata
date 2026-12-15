@@ -87,6 +87,10 @@ export interface AuthUser {
   kycReverifyReason?: KycReverifyReason | null;
   /** = !isKycVerified || kycReverifyRequired */
   requiresFaceKyc?: boolean;
+  /** Hồ sơ Thần Cồn complete (name + DOB + favDrinks + styleTags). */
+  isProfileCompleted?: boolean;
+  /** = !isProfileCompleted — force /kyc profile setup. */
+  requiresProfileSetup?: boolean;
   trustScore: number;
   accountStatus: "active" | "shadowbanned" | "banned";
   subscriptionTier: "free" | "plus";
@@ -105,7 +109,9 @@ export interface AuthTokensResponse {
   requiresFaceKyc?: boolean;
   kycReverifyRequired?: boolean;
   kycReverifyReason?: KycReverifyReason | null;
-  /** Age gate only for hard redirect to /kyc; face KYC is soft. */
+  isProfileCompleted?: boolean;
+  requiresProfileSetup?: boolean;
+  /** Composite onboarding flag from BE when present. */
   requiresOnboarding?: boolean;
   user: AuthUser;
   legalWarning: string;
@@ -198,6 +204,8 @@ export interface KycLivenessVerifyResponse {
   requiresFaceKyc: boolean;
   kycReverifyRequired?: boolean;
   kycReverifyReason?: KycReverifyReason | null;
+  isProfileCompleted?: boolean;
+  requiresProfileSetup?: boolean;
   requiresOnboarding: boolean;
   trustScoreBonusApplied: number;
   accessToken: string;
@@ -237,6 +245,8 @@ export interface UserProfile {
   kycReverifyReason?: KycReverifyReason | null;
   /** = !isKycVerified || kycReverifyRequired */
   requiresFaceKyc?: boolean;
+  isProfileCompleted?: boolean;
+  requiresProfileSetup?: boolean;
   trustScore: number;
   accountStatus: string;
   subscriptionTier: string;

@@ -3,6 +3,10 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { API_ERROR_CODES, ApiError, authApi } from "@/lib/api";
+import {
+  deriveRequiresProfileSetup,
+  needsOnboarding,
+} from "@/lib/auth/needs-onboarding";
 import { env } from "@/lib/env";
 import { useAuth } from "@/providers/auth-provider";
 
@@ -55,11 +59,27 @@ declare global {
 export type LoginAuthSuccess = {
   requiresAgeVerification: boolean;
   requiresFaceKyc: boolean;
+  requiresProfileSetup: boolean;
   requiresOnboarding: boolean;
 };
 
+function otpErrorMessage(error: unknown, fallback: string): string {
+  if (!(error instanceof ApiError)) return fallback;
+  if (error.code === API_ERROR_CODES.THROTTLE_RATE_LIMITED) {
+    return "Vui lòng chờ trước khi yêu cầu gửi lại mã mới.";
+  }
+  if (error.code === API_ERROR_CODES.AUTH_OTP_INVALID) {
+    return "Mã OTP không đúng hoặc đã hết hạn. Nếu nhập sai nhiều lần, hãy bấm Gửi lại mã.";
+  }
+  if (error.code === API_ERROR_CODES.SERVICE_UNAVAILABLE) {
+    return "Cổng gửi SMS tạm bận. Thử lại sau nhé.";
+  }
+  return error.message || fallback;
+}
+
 export function useLoginAuth({
   adultConfirmed,
+  skipAdultGate = false,
   phone,
   otp,
   setOtp,
@@ -67,6 +87,8 @@ export function useLoginAuth({
   googleMountKey,
 }: {
   adultConfirmed: boolean;
+  /** Existing-account login: skip soft 18+ checkbox (BE still enforces Adult18). */
+  skipAdultGate?: boolean;
   phone: string;
   otp: string;
   setOtp: (value: string) => void;
@@ -76,6 +98,7 @@ export function useLoginAuth({
 }) {
   const { setSessionFromAuth } = useAuth();
   const googleClientId = env.googleClientId;
+  const adultOk = skipAdultGate || adultConfirmed;
   const [secondsLeft, setSecondsLeft] = React.useState(0);
   const [resendSecondsLeft, setResendSecondsLeft] = React.useState(0);
   const [otpSent, setOtpSent] = React.useState(false);
@@ -137,17 +160,32 @@ export function useLoginAuth({
       const result = await authApi.loginGoogle({ idToken });
       const requiresFaceKyc =
         result.requiresFaceKyc ?? !result.user.isKycVerified;
-      const requiresOnboarding =
-        result.requiresOnboarding ??
-        (result.requiresAgeVerification || requiresFaceKyc);
+      const requiresProfileSetup = deriveRequiresProfileSetup(
+        {
+          ...result.user,
+          requiresProfileSetup:
+            result.requiresProfileSetup ?? result.user.requiresProfileSetup,
+          isProfileCompleted:
+            result.isProfileCompleted ?? result.user.isProfileCompleted,
+        },
+        result.requiresProfileSetup,
+      );
+      const requiresOnboarding = needsOnboarding({
+        requiresOnboarding: result.requiresOnboarding,
+        requiresAgeVerification: result.requiresAgeVerification,
+        requiresFaceKyc,
+        requiresProfileSetup,
+      });
       setSessionFromAuth({
         user: result.user,
         requiresAgeVerification: result.requiresAgeVerification,
         requiresFaceKyc,
+        requiresProfileSetup,
       });
       onSuccess?.({
         requiresAgeVerification: result.requiresAgeVerification,
         requiresFaceKyc,
+        requiresProfileSetup,
         requiresOnboarding,
       });
     } catch (error) {
@@ -180,7 +218,7 @@ export function useLoginAuth({
     if (
       !googleClientId ||
       !gisReady ||
-      !adultConfirmed ||
+      !adultOk ||
       verifying ||
       !googleBtnRef.current ||
       !window.google?.accounts?.id
@@ -209,12 +247,13 @@ export function useLoginAuth({
   }, [
     googleClientId,
     gisReady,
-    adultConfirmed,
+    adultOk,
     verifying,
     googleMountKey,
   ]);
 
   function requireAdult(): boolean {
+    if (skipAdultGate) return true;
     if (!adultConfirmed) {
       toast.error("Bạn cần xác nhận đủ 18 tuổi.");
       return false;
@@ -241,11 +280,7 @@ export function useLoginAuth({
       }
       return true;
     } catch (error) {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : "Không gửi được OTP. Thử lại nhé.";
-      toast.error(message);
+      toast.error(otpErrorMessage(error, "Không gửi được OTP. Thử lại nhé."));
       return false;
     } finally {
       setSending(false);
@@ -253,23 +288,38 @@ export function useLoginAuth({
   }
 
   async function handleVerify() {
-    if (!adultConfirmed || otp.length < 6) return;
+    if (!adultOk || otp.length < 6) return;
     setVerifying(true);
     try {
       const result = await authApi.verifyOtp(phone, otp);
       const requiresFaceKyc =
         result.requiresFaceKyc ?? !result.user.isKycVerified;
-      const requiresOnboarding =
-        result.requiresOnboarding ??
-        (result.requiresAgeVerification || requiresFaceKyc);
+      const requiresProfileSetup = deriveRequiresProfileSetup(
+        {
+          ...result.user,
+          requiresProfileSetup:
+            result.requiresProfileSetup ?? result.user.requiresProfileSetup,
+          isProfileCompleted:
+            result.isProfileCompleted ?? result.user.isProfileCompleted,
+        },
+        result.requiresProfileSetup,
+      );
+      const requiresOnboarding = needsOnboarding({
+        requiresOnboarding: result.requiresOnboarding,
+        requiresAgeVerification: result.requiresAgeVerification,
+        requiresFaceKyc,
+        requiresProfileSetup,
+      });
       setSessionFromAuth({
         user: result.user,
         requiresAgeVerification: result.requiresAgeVerification,
         requiresFaceKyc,
+        requiresProfileSetup,
       });
       onSuccess?.({
         requiresAgeVerification: result.requiresAgeVerification,
         requiresFaceKyc,
+        requiresProfileSetup,
         requiresOnboarding,
       });
     } catch (error) {
@@ -279,11 +329,7 @@ export function useLoginAuth({
       ) {
         setOtp("");
       }
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : "Xác thực OTP thất bại.";
-      toast.error(message);
+      toast.error(otpErrorMessage(error, "Xác thực OTP thất bại."));
     } finally {
       setVerifying(false);
     }
@@ -295,7 +341,7 @@ export function useLoginAuth({
   }
 
   const showOfficialGoogleButton =
-    Boolean(googleClientId) && adultConfirmed && gisReady && !verifying;
+    Boolean(googleClientId) && adultOk && gisReady && !verifying;
 
   return {
     googleClientId,
