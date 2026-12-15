@@ -96,7 +96,7 @@ export function KycProfileView() {
   }, [user?.isKycVerified, needsReverify]);
 
   function handleBack() {
-    if (requiresAgeVerification) {
+    if (requiresAgeVerification || requiresProfileSetup) {
       setLeaveDialogOpen(true);
       return;
     }
@@ -422,8 +422,8 @@ export function KycProfileView() {
           <AlertDialogHeader>
             <AlertDialogTitle>Thoát và đăng nhập lại?</AlertDialogTitle>
             <AlertDialogDescription>
-              Bạn chưa hoàn tất xác nhận 18+. Thoát sẽ đăng xuất phiên hiện tại
-              và quay lại màn đăng nhập.
+              Bạn chưa hoàn tất hồ sơ / xác nhận 18+. Thoát sẽ đăng xuất phiên
+              hiện tại và quay lại màn đăng nhập.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

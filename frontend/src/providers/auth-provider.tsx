@@ -19,7 +19,9 @@ import {
   deriveRequiresProfileSetup,
   needsOnboarding,
 } from "@/lib/auth/needs-onboarding";
+import { faceKycMessage } from "@/lib/kyc-messages";
 import { connectSocket, disconnectSocket } from "@/lib/socket";
+import { toast } from "sonner";
 
 type AuthStatus = "loading" | "anonymous" | "authenticated";
 
@@ -85,6 +87,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [kycReverifyRequired, setKycReverifyRequired] = React.useState(false);
   const [kycReverifyReason, setKycReverifyReason] =
     React.useState<KycReverifyReason | null>(null);
+  const lastReverifyToastKeyRef = React.useRef<string | null>(null);
 
   const refreshProfile = React.useCallback(async () => {
     const me = await profileApi.me();
@@ -332,6 +335,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       pathname !== "/kyc" &&
       !isKycHandoff
     ) {
+      if (requiresFaceKyc || kycReverifyRequired) {
+        const toastKey = `${user?.id ?? "anon"}:${kycReverifyReason ?? "face"}`;
+        if (lastReverifyToastKeyRef.current !== toastKey) {
+          lastReverifyToastKeyRef.current = toastKey;
+          toast.info(
+            faceKycMessage({
+              reverify: kycReverifyRequired || Boolean(kycReverifyReason),
+              reason: kycReverifyReason,
+            }),
+          );
+        }
+      }
       router.replace("/kyc");
       return;
     }
@@ -348,6 +363,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     requiresAgeVerification,
     requiresFaceKyc,
     requiresProfileSetup,
+    kycReverifyRequired,
+    kycReverifyReason,
+    user?.id,
     pathname,
     router,
   ]);
