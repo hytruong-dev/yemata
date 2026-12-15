@@ -1,5 +1,6 @@
 # YÊMATA — Danh Sách Việc Frontend Cần Làm Tiếp Theo (2026-12-14)
 
+> **Cập nhật mới nhất (2026-12-15):** Xem báo cáo rà soát toàn diện luồng **OTP / Google / KYC / Hồ sơ Thần Cồn (`AUTH_ONBOARDING_AUDIT_FOR_FE.md`)** tại **[AUTH_ONBOARDING_AUDIT_FOR_FE.md](./AUTH_ONBOARDING_AUDIT_FOR_FE.md)** (đã có cập nhật BE `isProfileCompleted` / `requiresProfileSetup`, atomic `/verify-age-kyc`, Google backfill, cookie refresh fallback và danh sách bug FE cần fix).  
 > **Cập nhật:** 2026-12-14 *(Sau khi Backend hoàn tất tích hợp SMS OTP thật + `X-Device-Id` CORS & kiểm thử trên Chrome DevTools MCP)*  
 > **Phạm vi:** Tài liệu bàn giao cho đội **Frontend (`frontend/`)** — Backend đã giữ nguyên 100% FE code hiện tại và chuẩn bị sẵn toàn bộ API/Swagger.  
 > **Swagger UI:** `http://localhost:4000/api/docs`

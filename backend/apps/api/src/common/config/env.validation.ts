@@ -25,10 +25,21 @@ export const EnvSchema = z.object({
   S3_BUCKET: z.string().optional().default('zomate-media'),
   S3_PUBLIC_URL: z.string().optional().default('http://localhost:4000/uploads'),
 
-  // Free Android SMS Gateway (sms-gate.app) & VN SMS Gateways (eSMS.vn / SpeedSMS.vn)
-  SMS_DRIVER: z.enum(['auto', 'android_gateway', 'esms', 'speedsms', 'console']).default('auto'),
+  // OTP Channels (Vonage / Zalo ZNS / Telegram Bot / Android SMS Gateway / eSMS.vn / SpeedSMS.vn)
+  SMS_DRIVER: z
+    .enum(['auto', 'vonage', 'zalo_zns', 'telegram', 'android_gateway', 'esms', 'speedsms', 'console'])
+    .default('auto'),
   SMS_REQUIRE_REAL: z.string().optional().default('false'),
   SMS_OTP_COOLDOWN_SECONDS: z.coerce.number().int().min(0).max(300).default(60),
+  VONAGE_API_KEY: z.string().optional().default(''),
+  VONAGE_API_SECRET: z.string().optional().default(''),
+  VONAGE_FROM: z.string().optional().default('YEMATA'),
+  ZALO_OA_ACCESS_TOKEN: z.string().optional().default(''),
+  ZALO_ZNS_TEMPLATE_ID: z.string().optional().default(''),
+  ZALO_ZNS_OTP_PARAM: z.string().optional().default('otp'),
+  ZALO_ZNS_MODE: z.enum(['development', 'production']).optional().default('development'),
+  TELEGRAM_BOT_TOKEN: z.string().optional().default(''),
+  TELEGRAM_CHAT_ID: z.string().optional().default(''),
   ANDROID_SMS_GATEWAY_USERNAME: z.string().optional().default(''),
   ANDROID_SMS_GATEWAY_PASSWORD: z.string().optional().default(''),
   ESMS_API_KEY: z.string().optional().default(''),

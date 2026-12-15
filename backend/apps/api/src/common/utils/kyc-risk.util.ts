@@ -41,6 +41,27 @@ const VALID_REASONS = new Set<KycReverifyReason>([
   'face_enrollment_required',
 ]);
 
+export interface ProfileCompletionInput {
+  display_name?: string | null;
+  birth_date?: string | null;
+  fav_drinks?: string[] | null;
+  style_tags?: string[] | null;
+}
+
+/**
+ * Checks whether a user has completed their "Hồ sơ Thần Cồn" onboarding fields
+ * (real displayName, verified 18+ birthDate, at least 1 favorite drink and 1 style tag).
+ */
+export function hasCompletedOnboardingProfile(user: ProfileCompletionInput): boolean {
+  const name = user.display_name?.trim() ?? '';
+  const hasRealName = name.length >= 2 && !/^Yemata_\d{4}$/i.test(name);
+  const hasBirthDate =
+    Boolean(user.birth_date) && !String(user.birth_date).startsWith('2099-');
+  const hasDrinks = Array.isArray(user.fav_drinks) && user.fav_drinks.length > 0;
+  const hasStyles = Array.isArray(user.style_tags) && user.style_tags.length > 0;
+  return hasRealName && hasBirthDate && hasDrinks && hasStyles;
+}
+
 export function hashDeviceFingerprint(rawFingerprint?: string | null): string | null {
   const normalized = rawFingerprint?.trim();
   if (!normalized) return null;

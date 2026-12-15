@@ -25,7 +25,11 @@ import {
 } from '@yemata/shared';
 import { REDIS_KEYS } from '../../common/constants/redis-keys';
 import { AuthUserPayload } from '../../common/decorators/current-user.decorator';
-import { evaluateKycRisk, hashDeviceFingerprint } from '../../common/utils/kyc-risk.util';
+import {
+  evaluateKycRisk,
+  hasCompletedOnboardingProfile,
+  hashDeviceFingerprint,
+} from '../../common/utils/kyc-risk.util';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import { NotificationService } from '../../infrastructure/notification/notification.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
@@ -39,8 +43,11 @@ interface UserAuthRow {
   id: string;
   phone: string | null;
   email: string | null;
+  google_id: string | null;
   display_name: string;
   birth_date: string;
+  fav_drinks: string[] | null;
+  style_tags: string[] | null;
   is_kyc_verified: boolean;
   kyc_verified_at: string | null;
   kyc_face_enrolled_at: string | null;
@@ -54,7 +61,7 @@ interface UserAuthRow {
 }
 
 const USER_AUTH_COLUMNS =
-  'id, phone, email, display_name, birth_date::text, is_kyc_verified, kyc_verified_at::text, kyc_face_enrolled_at::text, kyc_reverify_required, kyc_reverify_reason, last_device_hash, trust_score, account_status, subscription_tier, gps_consent_at::text';
+  'id, phone, email, google_id, display_name, birth_date::text, fav_drinks, style_tags, is_kyc_verified, kyc_verified_at::text, kyc_face_enrolled_at::text, kyc_reverify_required, kyc_reverify_reason, last_device_hash, trust_score, account_status, subscription_tier, gps_consent_at::text';
 
 @Injectable()
 export class AuthService {
@@ -128,8 +135,12 @@ export class AuthService {
     return {
       message:
         delivery.provider === 'console'
-          ? 'Mã OTP đã được tạo (chế độ dev — chưa cấu hình SMS gateway).'
-          : 'Mã OTP đã được gửi qua SMS tới số điện thoại của bạn.',
+          ? 'Mã OTP đã được tạo (chế độ dev — chưa cấu hình kênh gửi thật).'
+          : delivery.provider === 'telegram'
+            ? 'Mã OTP đã được gửi tới Telegram của bạn.'
+            : delivery.provider === 'zalo_zns'
+              ? 'Mã OTP đã được gửi qua Zalo tới số điện thoại của bạn.'
+              : 'Mã OTP đã được gửi qua SMS tới số điện thoại của bạn.',
       expiresInSeconds: 300,
       resendAfterSeconds: cooldownSeconds,
       deliveryChannel: delivery.provider,
@@ -204,6 +215,7 @@ export class AuthService {
     const tokens = await this.issueTokenPair(user);
     const requiresAgeVerification = !this.hasVerifiedAdultBirthDate(user.birth_date);
     const risk = evaluateKycRisk(user);
+    const isProfileCompleted = hasCompletedOnboardingProfile(user);
     return {
       ...tokens,
       isNewUser,
@@ -212,6 +224,8 @@ export class AuthService {
       kycReverifyRequired: risk.kycReverifyRequired,
       kycReverifyReason: risk.kycReverifyReason,
       requiresOnboarding: requiresAgeVerification || risk.requiresFaceKyc,
+      isProfileCompleted,
+      requiresProfileSetup: !isProfileCompleted,
       user: this.sanitizeUser(user),
       legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18,
     };
@@ -240,6 +254,20 @@ export class AuthService {
       );
       user = result.rows[0];
     } else {
+      // Backfill google_id if the existing user was matched by email
+      if (!user.google_id && googleSub) {
+        const backfilled = await this.db.query<UserAuthRow>(
+          `UPDATE users
+           SET google_id = COALESCE(google_id, $2),
+               updated_at = NOW()
+           WHERE id = $1 AND google_id IS NULL
+           RETURNING ${USER_AUTH_COLUMNS}`,
+          [user.id, googleSub],
+        );
+        if (backfilled.rows[0]) {
+          user = backfilled.rows[0];
+        }
+      }
       user = await this.applyLoginDeviceRiskCheck(user, deviceHash);
     }
 
@@ -254,6 +282,7 @@ export class AuthService {
     const tokens = await this.issueTokenPair(user);
     const requiresAgeVerification = !this.hasVerifiedAdultBirthDate(user.birth_date);
     const risk = evaluateKycRisk(user);
+    const isProfileCompleted = hasCompletedOnboardingProfile(user);
     return {
       ...tokens,
       isNewUser,
@@ -262,6 +291,8 @@ export class AuthService {
       kycReverifyRequired: risk.kycReverifyRequired,
       kycReverifyReason: risk.kycReverifyReason,
       requiresOnboarding: requiresAgeVerification || risk.requiresFaceKyc,
+      isProfileCompleted,
+      requiresProfileSetup: !isProfileCompleted,
       user: this.sanitizeUser(user),
       legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.UNDER_18,
     };
@@ -316,6 +347,10 @@ export class AuthService {
        SET birth_date = $2::date,
            display_name = COALESCE($3, display_name),
            gender = COALESCE($4, gender),
+           drinking_capacity = COALESCE($7, drinking_capacity),
+           fav_drinks = COALESCE($8::text[], fav_drinks),
+           fav_foods = COALESCE($9::text[], fav_foods),
+           style_tags = COALESCE($10::text[], style_tags),
            gps_consent_at = COALESCE(gps_consent_at, NOW()),
            kyc_consent_at = CASE WHEN $5 THEN COALESCE(kyc_consent_at, NOW()) ELSE kyc_consent_at END,
            last_device_hash = COALESCE($6, last_device_hash),
@@ -329,12 +364,17 @@ export class AuthService {
         dto.gender ?? null,
         dto.kycConsent,
         deviceHash,
+        dto.drinkingCapacity ?? null,
+        dto.favDrinks ?? null,
+        dto.favFoods ?? null,
+        dto.styleTags ?? null,
       ],
     );
 
     const user = updated.rows[0];
     const tokens = await this.issueTokenPair(user);
     const risk = evaluateKycRisk(user);
+    const isProfileCompleted = hasCompletedOnboardingProfile(user);
 
     return {
       ...tokens,
@@ -345,6 +385,8 @@ export class AuthService {
       kycReverifyRequired: risk.kycReverifyRequired,
       kycReverifyReason: risk.kycReverifyReason,
       requiresOnboarding: risk.requiresFaceKyc,
+      isProfileCompleted,
+      requiresProfileSetup: !isProfileCompleted,
       trustScoreBonusApplied: 0,
     };
   }
@@ -566,6 +608,7 @@ export class AuthService {
     const updatedUser = updated.rows[0];
     const tokens = await this.issueTokenPair(updatedUser);
     const requiresAgeVerification = !this.hasVerifiedAdultBirthDate(updatedUser.birth_date);
+    const isProfileCompleted = hasCompletedOnboardingProfile(updatedUser);
 
     return {
       livenessPassed: true,
@@ -576,6 +619,8 @@ export class AuthService {
       kycReverifyRequired: false,
       kycReverifyReason: null,
       requiresOnboarding: requiresAgeVerification,
+      isProfileCompleted,
+      requiresProfileSetup: !isProfileCompleted,
       trustScoreBonusApplied: kycBonus,
       ...tokens,
       user: this.sanitizeUser(updatedUser),
@@ -904,12 +949,15 @@ export class AuthService {
     const updatedUser = updated.rows[0];
     const tokens = await this.issueTokenPair(updatedUser);
     const requiresAgeVerification = !this.hasVerifiedAdultBirthDate(updatedUser.birth_date);
+    const isProfileCompleted = hasCompletedOnboardingProfile(updatedUser);
     const kycResult = {
       ...tokens,
       user: this.sanitizeUser(updatedUser),
       kycVerified: true,
       faceMatch,
       requiresAgeVerification,
+      isProfileCompleted,
+      requiresProfileSetup: !isProfileCompleted,
       trustScoreBonusApplied: kycBonus,
     };
 
@@ -1154,6 +1202,7 @@ export class AuthService {
 
   private sanitizeUser(user: UserAuthRow) {
     const risk = evaluateKycRisk(user);
+    const isProfileCompleted = hasCompletedOnboardingProfile(user);
     return {
       id: user.id,
       phone: user.phone,
@@ -1170,6 +1219,8 @@ export class AuthService {
       accountStatus: user.account_status,
       subscriptionTier: user.subscription_tier,
       isAdultVerified: this.hasVerifiedAdultBirthDate(user.birth_date),
+      isProfileCompleted,
+      requiresProfileSetup: !isProfileCompleted,
     };
   }
 

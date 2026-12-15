@@ -1,7 +1,7 @@
 # YÊMATA — Nhật Ký Cập Nhật Backend Cho Frontend
 
-> **Cập nhật:** 2026-12-14 *(Bổ sung SMS OTP Gateway thật + cooldown 60s + giới hạn 5 lần sai OTP + CORS `X-Device-Id`)*  
-> **Danh sách việc FE cần làm tiếp theo:** Xem chi tiết tại **[FE_NEXT_STEPS.md](./FE_NEXT_STEPS.md)**, **[FE_ACTION_PLAN_AFTER_KYC_V2.md](./FE_ACTION_PLAN_AFTER_KYC_V2.md)** và **[FACE_KYC_FLOW_FOR_FE.md](./FACE_KYC_FLOW_FOR_FE.md)**.  
+> **Cập nhật:** 2026-12-15 *(Đồng bộ Onboarding OTP/Google: `isProfileCompleted` + `requiresProfileSetup`, atomic `POST /api/auth/verify-age-kyc`, Google `google_id` backfill, cookie fallback cho `POST /api/auth/refresh`)*  
+> **Danh sách việc FE cần làm tiếp theo:** Xem chi tiết tại **[AUTH_ONBOARDING_AUDIT_FOR_FE.md](./AUTH_ONBOARDING_AUDIT_FOR_FE.md)**, **[FE_NEXT_STEPS.md](./FE_NEXT_STEPS.md)**, **[FE_ACTION_PLAN_AFTER_KYC_V2.md](./FE_ACTION_PLAN_AFTER_KYC_V2.md)** và **[FACE_KYC_FLOW_FOR_FE.md](./FACE_KYC_FLOW_FOR_FE.md)**.  
 > **Swagger UI:** `http://localhost:4000/api/docs`  
 > **OpenAPI 3.0 JSON:** `http://localhost:4000/api/docs-json`  
 > **Kiểm thử xác minh:** `14/14` Unit Tests + Live HTTPS E2E (enrolled / matched / mismatch `403 KYC_FACE_MISMATCH`) — **Passed 100%**.
