@@ -129,12 +129,21 @@ export const authApi = {
   },
 
   async logout() {
+    const accessToken = authStorage.getAccessToken();
     const refreshToken = authStorage.getRefreshToken();
     try {
-      await apiFetch<{ message: string }>("/auth/logout", {
-        method: "POST",
-        body: refreshToken ? { refreshToken } : {},
-      });
+      // BE logout requires JWT (not @Public). Skip network if session already gone
+      // to avoid AUTH_TOKEN_MISSING → cascading /auth/refresh noise.
+      if (accessToken || refreshToken) {
+        await apiFetch<{ message: string }>("/auth/logout", {
+          method: "POST",
+          body: refreshToken ? { refreshToken } : {},
+          // Do not attempt refresh on 401 during logout
+          skipRefresh: true,
+        });
+      }
+    } catch {
+      // Best-effort revoke — local clear always wins
     } finally {
       authStorage.clear();
     }
