@@ -332,7 +332,10 @@ export class DiscoveryService {
       const { distanceKm, distanceLabel } = formatPublicDistance(Number(t.distance_meters));
       const radarLat = Number(t.radar_lat);
       const radarLng = Number(t.radar_lng);
-      const remainingSlots = Math.max(0, t.max_slots - t.filled_slots);
+      const remainingSlots = Math.max(
+        0,
+        t.max_slots - t.current_members - t.filled_slots,
+      );
       return {
         id: t.id,
         title: t.title,

@@ -3,14 +3,15 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Send } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ChatComposer } from "@/components/organisms/chat-chrome";
+import { MatchSafetyMenu } from "@/components/organisms/match-safety-menu";
 import { DEMO_MEDIA } from "@/lib/demo-media";
 import { ApiError, chatApi } from "@/lib/api";
-import { isFaceKycGateError } from "@/lib/kyc-messages";
+import { isFaceKycAbortError, isFaceKycGateError } from "@/lib/kyc-messages";
 import { useFaceKycGate } from "@/providers/face-kyc-gate-provider";
 import { useAppChrome } from "@/components/templates/app-shell";
 
@@ -18,11 +19,13 @@ export function ConnectMatchView({
   matchId,
   partnerName,
   partnerAvatar,
+  partnerId,
   onSent,
 }: {
   matchId: string;
   partnerName: string;
   partnerAvatar?: string | null;
+  partnerId?: string | null;
   onSent?: () => void;
 }) {
   const router = useRouter();
@@ -67,7 +70,7 @@ export function ConnectMatchView({
       onSent?.();
     },
     onError: (error) => {
-      if (isFaceKycGateError(error)) return;
+      if (isFaceKycAbortError(error)) return;
       toast.error(
         error instanceof ApiError ? error.message : "Gửi tin nhắn thất bại",
       );
@@ -87,7 +90,7 @@ export function ConnectMatchView({
         <button
           type="button"
           aria-label="Quay lại"
-          onClick={() => router.push("/discover")}
+          onClick={() => router.push("/chat")}
           className="flex size-10 items-center justify-center text-white"
         >
           <ArrowLeft className="size-6" />
@@ -105,6 +108,12 @@ export function ConnectMatchView({
           <p className="text-[18px] font-extrabold">{partnerName}</p>
           <p className="text-[14px] font-medium text-[#2DD4EE]">Đã kết nối</p>
         </div>
+        <MatchSafetyMenu
+          matchId={matchId}
+          partnerId={partnerId}
+          partnerName={partnerName}
+          canReview={false}
+        />
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3">
@@ -126,30 +135,14 @@ export function ConnectMatchView({
         </Button>
       </div>
 
-      <form
-        className="mt-auto mb-5 flex items-center gap-2 rounded-2xl bg-[#122033] px-3 py-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          send(draft);
-        }}
-      >
-        <Input
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder="Nhắn tin"
-          className="h-11 border-0 bg-transparent text-[15px] text-white shadow-none placeholder:text-[#94A3B8] focus-visible:ring-0"
+      <div className="mt-auto mb-5">
+        <ChatComposer
+          draft={draft}
+          onDraftChange={setDraft}
+          onSend={() => send(draft)}
+          sending={sendMutation.isPending}
         />
-        <Button
-          type="submit"
-          size="icon"
-          variant="ghost"
-          aria-label="Gửi tin nhắn"
-          disabled={sendMutation.isPending}
-          className="size-10 text-[#2DD4EE] hover:bg-transparent hover:text-[#2DD4EE]"
-        >
-          <Send className="size-5" />
-        </Button>
-      </form>
+      </div>
     </div>
   );
 }

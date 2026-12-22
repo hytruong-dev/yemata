@@ -13,6 +13,15 @@ export type DrinkingCapacity =
   | "beginner"
   | "moderate"
   | "veteran";
+export type FavFood =
+  | "seafood_snails"
+  | "bbq"
+  | "hotpot"
+  | "light_snacks"
+  | "cold_cuts_cheese"
+  | "snails"
+  | "seafood"
+  | "vegetarian";
 export type FavDrink =
   | "bia_hoi"
   | "craft_beer"
@@ -368,9 +377,16 @@ export interface MatchListItem {
   scheduledTime?: string | null;
   confirmedByA: boolean;
   confirmedByB: boolean;
+  myConfirmed?: boolean;
+  partnerConfirmed?: boolean;
   createdAt: string;
   partner: MatchPartner;
-  venue?: { id: string; name: string; address?: string } | null;
+  venue?: {
+    id: string;
+    name: string;
+    address?: string;
+    vibeCategory?: VibeCategory | string | null;
+  } | null;
   unreadCount?: number;
   lastMessage?: MatchLastMessage | null;
 }
@@ -402,6 +418,8 @@ export interface GroupTableHost {
   trustScore?: number;
 }
 
+export type TableRequestStatus = "pending" | "approved" | "rejected";
+
 export interface GroupTableListItem {
   id: string;
   host: GroupTableHost;
@@ -422,6 +440,23 @@ export interface GroupTableListItem {
   expiresAt?: string | null;
   createdAt?: string | null;
   status: string;
+  meetAt?: string | null;
+  districtName?: string | null;
+  isHost?: boolean;
+  myRequestStatus?: TableRequestStatus | null;
+}
+
+export interface GroupTableMember {
+  id: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  isKycVerified?: boolean;
+}
+
+export interface GroupTableDetail extends GroupTableListItem {
+  members: GroupTableMember[];
+  venueAddress?: string | null;
+  tableNumber?: string | null;
 }
 
 export interface TableJoinRequestItem {
@@ -514,6 +549,21 @@ export interface UnreadSummary {
   rooms: UnreadRoomSummary[];
 }
 
+export interface ConversationInboxItem {
+  roomId: string;
+  roomType: RoomType;
+  title: string;
+  avatarUrl?: string | null;
+  vibeCategory?: VibeCategory | string | null;
+  unreadCount: number;
+  lastMessageAt?: string | null;
+  lastMessagePreview?: string | null;
+}
+
+export interface ConversationInboxResponse {
+  conversations: ConversationInboxItem[];
+}
+
 export interface IncomingInvite {
   swipeId: string;
   userId: string;
@@ -552,6 +602,8 @@ export interface PublicSafetyShare {
   ownerName?: string | null;
   venueName?: string | null;
   venueAddress?: string | null;
+  venueDistrict?: string | null;
+  vibeCategory?: VibeCategory | string | null;
   scheduledTime?: string | null;
   companion?: PublicSafetyShareCompanion | null;
   companionName?: string | null;

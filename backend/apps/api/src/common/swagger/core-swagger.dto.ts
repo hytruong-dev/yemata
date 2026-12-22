@@ -56,7 +56,7 @@ export class UpdateProfileSwaggerDto {
     enum: FAV_FOODS,
     isArray: true,
     maxItems: 5,
-    example: ['seafood_snails', 'bbq'],
+    example: ['hotpot', 'bbq', 'seafood'],
   })
   favFoods?: string[];
 
@@ -106,7 +106,7 @@ export class UserProfileResponseDto {
   @ApiProperty({ type: [String], example: ['craft_beer', 'cocktail'] })
   favDrinks!: string[];
 
-  @ApiProperty({ type: [String], example: ['seafood_snails', 'bbq'] })
+  @ApiProperty({ type: [String], example: ['hotpot', 'bbq', 'seafood'] })
   favFoods!: string[];
 
   @ApiProperty({ type: [String], example: ['no_pressure', 'good_listener'] })
@@ -623,8 +623,11 @@ export class CreateGroupTableSwaggerDto {
   @ApiPropertyOptional({ example: 2, minimum: 1, maximum: 10, default: 2 })
   currentMembers?: number;
 
-  @ApiProperty({ example: 3, minimum: 1, maximum: 6, description: 'Số chỗ cần tuyển thêm' })
+  @ApiProperty({ example: 3, minimum: 1, maximum: 6, description: 'Tổng sức chứa gồm chủ bàn' })
   maxSlots!: number;
+
+  @ApiPropertyOptional({ example: '2026-12-22T12:00:00.000Z', description: 'Giờ hẹn ISO' })
+  meetAt?: string;
 
   @ApiPropertyOptional({ example: 250000, minimum: 20000, maximum: 50000000 })
   estimatedBillVnd?: number;
@@ -726,6 +729,52 @@ export class GroupTableListItemDto {
 
   @ApiProperty({ example: '2026-11-30T16:00:00.000Z' })
   createdAt!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: '2026-12-22T12:00:00.000Z' })
+  meetAt!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Quận 1' })
+  districtName!: string | null;
+
+  @ApiProperty({ example: false })
+  isHost!: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['pending', 'approved', 'rejected'],
+  })
+  myRequestStatus!: 'pending' | 'approved' | 'rejected' | null;
+}
+
+export class GroupTableMemberDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ example: 'Minh Đức' })
+  displayName!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  avatarUrl!: string | null;
+
+  @ApiProperty({ example: true })
+  isKycVerified!: boolean;
+}
+
+export class GroupTableDetailDto extends GroupTableListItemDto {
+  @ApiProperty({ type: [GroupTableMemberDto] })
+  members!: GroupTableMemberDto[];
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Địa chỉ quán chỉ trả khi là chủ bàn hoặc đã được duyệt',
+  })
+  venueAddress!: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Số bàn chỉ trả khi là chủ bàn hoặc đã được duyệt',
+  })
+  tableNumber!: string | null;
 }
 
 export class CreateGroupTableResponseDto {
@@ -892,6 +941,12 @@ export class MatchListItemDto {
   @ApiProperty({ example: true })
   confirmedByB!: boolean;
 
+  @ApiProperty({ example: true, description: 'Người gọi API đã xác nhận quán' })
+  myConfirmed!: boolean;
+
+  @ApiProperty({ example: false, description: 'Đối phương đã xác nhận quán' })
+  partnerConfirmed!: boolean;
+
   @ApiProperty({ example: '2026-11-30T16:00:00.000Z' })
   createdAt!: string;
 
@@ -925,9 +980,15 @@ export class MatchListItemDto {
       id: '33333333-3333-4333-8333-333333333333',
       name: 'Pasteur Street Craft Beer',
       address: '144 Pasteur, Quận 1',
+      vibeCategory: 'craft_beer',
     },
   })
-  venue!: { id: string; name: string | null; address: string | null } | null;
+  venue!: {
+    id: string;
+    name: string | null;
+    address: string | null;
+    vibeCategory: string | null;
+  } | null;
 }
 
 export class ChatMessageResponseDto {
@@ -1096,6 +1157,12 @@ export class PublicSafetyShareResponseDto {
   @ApiPropertyOptional({ nullable: true, example: '144 Pasteur, Quận 1, TP.HCM' })
   venueAddress!: string | null;
 
+  @ApiPropertyOptional({ nullable: true, example: 'Quận 1' })
+  venueDistrict!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'hotpot_spirits' })
+  vibeCategory!: string | null;
+
   @ApiPropertyOptional({ nullable: true, example: '2026-11-30T19:30:00.000Z' })
   scheduledTime!: string | null;
 
@@ -1150,9 +1217,9 @@ export class CreateReviewSwaggerDto {
   @ApiPropertyOptional({
     enum: POSITIVE_BADGES,
     isArray: true,
-    maxItems: 2,
+    maxItems: 3,
     default: [],
-    example: ['punctual', 'fair_split'],
+    example: ['punctual', 'fair_split', 'no_pressure'],
   })
   positiveBadges?: string[];
 
@@ -1223,6 +1290,43 @@ export class CreateReportResponseDto {
   message!: string;
 }
 
+export class CreateBlockSwaggerDto {
+  @ApiProperty({ format: 'uuid', example: '66666666-6666-4666-8666-666666666666' })
+  blockedUserId!: string;
+}
+
+export class CreateBlockResponseDto {
+  @ApiProperty({ example: true })
+  blocked!: boolean;
+
+  @ApiProperty({ format: 'uuid' })
+  blockedUserId!: string;
+
+  @ApiProperty({ example: 'Đã chặn người này. Hai bạn sẽ không thể nhắn tin cho nhau.' })
+  message!: string;
+}
+
+export class BlockedUserItemDto {
+  @ApiProperty({ format: 'uuid' })
+  blockedUserId!: string;
+
+  @ApiProperty({ example: 'Minh Đức' })
+  displayName!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.yemata.vn/avatars/1.jpg' })
+  avatarUrl!: string | null;
+}
+
+export class UnblockResponseDto {
+  @ApiProperty({ example: true })
+  unblocked!: boolean;
+
+  @ApiProperty({ format: 'uuid' })
+  blockedUserId!: string;
+
+  @ApiProperty({ example: 'Đã bỏ chặn người này.' })
+  message!: string;
+}
 
 // ============================================================================
 // 9. MEDIA UPLOAD, UNREAD CHAT & INCOMING INVITES
@@ -1293,6 +1397,37 @@ export class UnreadSummaryResponseDto {
 
   @ApiProperty({ type: [UnreadRoomItemDto] })
   rooms!: UnreadRoomItemDto[];
+}
+
+export class ConversationInboxItemDto {
+  @ApiProperty({ format: 'uuid' })
+  roomId!: string;
+
+  @ApiProperty({ enum: ['match', 'table'], example: 'match' })
+  roomType!: 'match' | 'table';
+
+  @ApiProperty({ example: 'Minh Đức' })
+  title!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  avatarUrl!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'hotpot_spirits' })
+  vibeCategory!: string | null;
+
+  @ApiProperty({ example: 1 })
+  unreadCount!: number;
+
+  @ApiPropertyOptional({ nullable: true, example: '2026-12-04T10:10:00.000Z' })
+  lastMessageAt!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Hẹn lúc 7 giờ nhé!' })
+  lastMessagePreview!: string | null;
+}
+
+export class ConversationInboxResponseDto {
+  @ApiProperty({ type: [ConversationInboxItemDto] })
+  conversations!: ConversationInboxItemDto[];
 }
 
 export class IncomingInviteItemDto {

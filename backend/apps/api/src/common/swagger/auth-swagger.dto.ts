@@ -112,7 +112,7 @@ export class VerifyAgeKycSwaggerDto {
     enum: FAV_FOODS,
     isArray: true,
     maxItems: 5,
-    example: ['seafood_snails', 'bbq'],
+    example: ['hotpot', 'bbq'],
   })
   favFoods?: string[];
 

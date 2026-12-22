@@ -1,6 +1,7 @@
 import { apiFetch, toQuery } from "@/lib/api/client";
 import type {
   BillPolicy,
+  GroupTableDetail,
   GroupTableListItem,
   TableJoinRequestItem,
   VibeCategory,
@@ -11,6 +12,10 @@ export const tablesApi = {
     return apiFetch<{ tables: GroupTableListItem[] } | GroupTableListItem[]>(
       `/tables${toQuery(params)}`,
     ).then((data) => (Array.isArray(data) ? data : data.tables ?? []));
+  },
+
+  getById(tableId: string, params: { lat?: number; lng?: number } = {}) {
+    return apiFetch<GroupTableDetail>(`/tables/${tableId}${toQuery(params)}`);
   },
 
   create(body: {
@@ -27,8 +32,9 @@ export const tablesApi = {
     currentMembers?: number;
     estimatedBillVnd?: number;
     description?: string;
+    meetAt?: string;
   }) {
-    return apiFetch<GroupTableListItem>("/tables", {
+    return apiFetch<GroupTableListItem & { id: string }>("/tables", {
       method: "POST",
       body,
     });

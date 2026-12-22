@@ -37,6 +37,7 @@ import {
   CreateTableRequestSwaggerDto,
   DecideTableRequestResponseDto,
   DecideTableRequestSwaggerDto,
+  GroupTableDetailDto,
   GroupTableItemDto,
   TableApplicantRequestItemDto,
   TableJoinRequestResponseDto,
@@ -60,12 +61,16 @@ export class GroupTableController {
   @ApiQuery({ name: 'vibe', required: false, enum: ['all', ...VIBE_CATEGORIES], example: 'all' })
   @ApiOkResponse({ type: [GroupTableItemDto], description: 'Danh sách các bàn ghép đang mở quanh bạn' })
   @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'Thiếu tọa độ lat/lng' })
-  listTables(@Query(new ZodValidationPipe(GeoQuerySchema)) query: GeoQueryDto) {
+  listTables(
+    @Query(new ZodValidationPipe(GeoQuerySchema)) query: GeoQueryDto,
+    @CurrentUser() user: AuthUserPayload,
+  ) {
     return this.groupTableService.listNearbyTables({
       lat: query.lat,
       lng: query.lng,
       radiusMeters: query.radius ?? 5000,
       vibeCategory: query.vibe && query.vibe !== 'all' ? query.vibe : undefined,
+      userId: user.sub,
     });
   }
 
@@ -109,6 +114,31 @@ export class GroupTableController {
     @CurrentUser() user: AuthUserPayload,
   ) {
     return this.groupTableService.listTableRequests(tableId, user.sub);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Chi tiết bàn ghép (tọa độ đã làm mờ, không lộ địa chỉ khi chưa duyệt)' })
+  @ApiParam({ name: 'id', format: 'uuid', description: 'UUID của bàn ghép' })
+  @ApiQuery({ name: 'lat', required: false, type: Number })
+  @ApiQuery({ name: 'lng', required: false, type: Number })
+  @ApiOkResponse({ type: GroupTableDetailDto, description: 'Chi tiết bàn ghép' })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto, description: 'Không tìm thấy bàn ghép' })
+  getTable(
+    @Param('id', new ParseUUIDPipe()) tableId: string,
+    @CurrentUser() user: AuthUserPayload,
+    @Query('lat') lat?: string,
+    @Query('lng') lng?: string,
+  ) {
+    const parsedLat = lat != null ? Number(lat) : undefined;
+    const parsedLng = lng != null ? Number(lng) : undefined;
+    const coords =
+      parsedLat != null &&
+      parsedLng != null &&
+      Number.isFinite(parsedLat) &&
+      Number.isFinite(parsedLng)
+        ? { lat: parsedLat, lng: parsedLng }
+        : undefined;
+    return this.groupTableService.getTableById(tableId, user.sub, coords);
   }
 
   @UseGuards(KycVerifiedGuard)

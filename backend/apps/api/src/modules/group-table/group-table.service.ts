@@ -38,11 +38,99 @@ export class GroupTableService {
     private readonly groupTableQueue: Queue,
   ) {}
 
+  private remainingSlots(maxSlots: number, currentMembers: number, filledSlots: number) {
+    return Math.max(0, maxSlots - currentMembers - filledSlots);
+  }
+
+  private occupiedCount(currentMembers: number, filledSlots: number) {
+    return currentMembers + filledSlots;
+  }
+
+  private mapListRow(
+    row: {
+      id: string;
+      host_id: string;
+      host_name: string;
+      host_avatar: string | null;
+      host_trust_score: number;
+      host_kyc: boolean;
+      title: string;
+      venue_name_custom: string;
+      vibe_category: string;
+      bill_policy: string;
+      current_members: number;
+      max_slots: number;
+      filled_slots: number;
+      estimated_bill_vnd: number | null;
+      description: string | null;
+      status: string;
+      radar_lat: number;
+      radar_lng: number;
+      distance_meters: string;
+      expires_at: string;
+      created_at: string;
+      meet_at: string | null;
+      district_name: string | null;
+      my_request_status: string | null;
+    },
+    userId: string,
+  ) {
+    const { distanceKm, distanceLabel } = formatPublicDistance(Number(row.distance_meters));
+    const radarLat = Number(row.radar_lat);
+    const radarLng = Number(row.radar_lng);
+    const myRequestStatus =
+      row.my_request_status === 'pending' ||
+      row.my_request_status === 'approved' ||
+      row.my_request_status === 'rejected'
+        ? row.my_request_status
+        : null;
+    return {
+      id: row.id,
+      host: {
+        id: row.host_id,
+        displayName: row.host_name,
+        avatarUrl: row.host_avatar,
+        trustScore: row.host_trust_score,
+        isKycVerified: row.host_kyc,
+      },
+      title: row.title,
+      venueName: row.venue_name_custom,
+      vibeCategory: row.vibe_category,
+      billPolicy: row.bill_policy,
+      currentMembers: row.current_members,
+      maxSlots: row.max_slots,
+      filledSlots: row.filled_slots,
+      remainingSlots: this.remainingSlots(
+        row.max_slots,
+        row.current_members,
+        row.filled_slots,
+      ),
+      estimatedBillVnd: row.estimated_bill_vnd,
+      description: row.description,
+      status: row.status,
+      // Fuzzed coordinates only until approved (BR-05.1 & BR-06.2)
+      lat: radarLat,
+      lng: radarLng,
+      radarLat,
+      radarLng,
+      distanceMeters: Math.round(distanceKm * 1000),
+      distanceKm,
+      distanceLabel,
+      expiresAt: row.expires_at,
+      createdAt: row.created_at,
+      meetAt: row.meet_at,
+      districtName: row.district_name,
+      isHost: row.host_id === userId,
+      myRequestStatus,
+    };
+  }
+
   async listNearbyTables(params: {
     lat: number;
     lng: number;
     radiusMeters?: number;
     vibeCategory?: string;
+    userId: string;
   }) {
     const radius = Math.min(15_000, Math.max(1000, params.radiusMeters ?? 5000));
     const res = await this.db.query<{
@@ -67,6 +155,9 @@ export class GroupTableService {
       distance_meters: string;
       expires_at: string;
       created_at: string;
+      meet_at: string | null;
+      district_name: string | null;
+      my_request_status: string | null;
     }>(
       `SELECT
          gt.id, gt.host_id,
@@ -83,59 +174,144 @@ export class GroupTableService {
            gt.location,
            ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography
          )::numeric, 0)::text AS distance_meters,
-         gt.expires_at::text, gt.created_at::text
+         gt.expires_at::text, gt.created_at::text,
+         gt.meet_at::text, v.district AS district_name,
+         tr.status AS my_request_status
        FROM group_tables gt
        JOIN users u ON u.id = gt.host_id
-       WHERE gt.status = 'open'
-         AND gt.expires_at > NOW()
+       LEFT JOIN venues v ON v.id = gt.venue_id
+       LEFT JOIN table_requests tr
+         ON tr.table_id = gt.id AND tr.applicant_id = $5
+       WHERE gt.expires_at > NOW()
          AND u.account_status = 'active'
          AND ($3::text IS NULL OR gt.vibe_category = $3)
-         AND ST_DWithin(
-           gt.location,
-           ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
-           $4
+         AND (
+           (
+             gt.status = 'open'
+             AND ST_DWithin(
+               gt.location,
+               ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
+               $4
+             )
+           )
+           OR gt.host_id = $5
+           OR tr.id IS NOT NULL
          )
-       ORDER BY ST_Distance(gt.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC
+       ORDER BY
+         CASE WHEN gt.host_id = $5 OR tr.id IS NOT NULL THEN 0 ELSE 1 END,
+         ST_Distance(gt.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) ASC
        LIMIT 30`,
-      [params.lng, params.lat, params.vibeCategory ?? null, radius],
+      [params.lng, params.lat, params.vibeCategory ?? null, radius, params.userId],
     );
 
-    return res.rows.map((row) => {
-      const { distanceKm, distanceLabel } = formatPublicDistance(Number(row.distance_meters));
-      const radarLat = Number(row.radar_lat);
-      const radarLng = Number(row.radar_lng);
-      return {
-        id: row.id,
-        host: {
-          id: row.host_id,
-          displayName: row.host_name,
-          avatarUrl: row.host_avatar,
-          trustScore: row.host_trust_score,
-          isKycVerified: row.host_kyc,
-        },
-        title: row.title,
-        venueName: row.venue_name_custom,
-        vibeCategory: row.vibe_category,
-        billPolicy: row.bill_policy,
-        currentMembers: row.current_members,
-        maxSlots: row.max_slots,
-        filledSlots: row.filled_slots,
-        remainingSlots: Math.max(0, row.max_slots - row.filled_slots),
-        estimatedBillVnd: row.estimated_bill_vnd,
-        description: row.description,
-        status: row.status,
-        // Fuzzed coordinates only until approved (BR-05.1 & BR-06.2)
-        lat: radarLat,
-        lng: radarLng,
-        radarLat,
-        radarLng,
-        distanceMeters: Math.round(distanceKm * 1000),
-        distanceKm,
-        distanceLabel,
-        expiresAt: row.expires_at,
-        createdAt: row.created_at,
-      };
-    });
+    return res.rows.map((row) => this.mapListRow(row, params.userId));
+  }
+
+  async getTableById(tableId: string, userId: string, coords?: { lat: number; lng: number }) {
+    const res = await this.db.query<{
+      id: string;
+      host_id: string;
+      host_name: string;
+      host_avatar: string | null;
+      host_trust_score: number;
+      host_kyc: boolean;
+      title: string;
+      venue_name_custom: string;
+      venue_address: string | null;
+      table_number: string | null;
+      vibe_category: string;
+      bill_policy: string;
+      current_members: number;
+      max_slots: number;
+      filled_slots: number;
+      estimated_bill_vnd: number | null;
+      description: string | null;
+      status: string;
+      radar_lat: number;
+      radar_lng: number;
+      distance_meters: string;
+      expires_at: string;
+      created_at: string;
+      meet_at: string | null;
+      district_name: string | null;
+      my_request_status: string | null;
+    }>(
+      `SELECT
+         gt.id, gt.host_id,
+         u.display_name AS host_name,
+         u.avatar_url AS host_avatar,
+         u.trust_score AS host_trust_score,
+         u.is_kyc_verified AS host_kyc,
+         gt.title, gt.venue_name_custom, gt.venue_address, gt.table_number,
+         gt.vibe_category, gt.bill_policy,
+         gt.current_members, gt.max_slots, gt.filled_slots, gt.estimated_bill_vnd,
+         gt.description, gt.status,
+         ST_Y(gt.fuzzed_location::geometry) AS radar_lat,
+         ST_X(gt.fuzzed_location::geometry) AS radar_lng,
+         ROUND(ST_Distance(
+           gt.location,
+           ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography
+         )::numeric, 0)::text AS distance_meters,
+         gt.expires_at::text, gt.created_at::text,
+         gt.meet_at::text, v.district AS district_name,
+         tr.status AS my_request_status
+       FROM group_tables gt
+       JOIN users u ON u.id = gt.host_id
+       LEFT JOIN venues v ON v.id = gt.venue_id
+       LEFT JOIN table_requests tr
+         ON tr.table_id = gt.id AND tr.applicant_id = $4
+       WHERE gt.id = $1
+         AND gt.expires_at > NOW()`,
+      [
+        tableId,
+        coords?.lng ?? 106.7009,
+        coords?.lat ?? 10.7769,
+        userId,
+      ],
+    );
+
+    const row = res.rows[0];
+    if (!row) {
+      throw new NotFoundException({
+        code: YEMATA_ERROR_CODES.TABLE_NOT_FOUND,
+        message: 'Không tìm thấy bàn ghép.',
+        detail: `Group table ${tableId} does not exist or has expired.`,
+      });
+    }
+
+    const mapped = this.mapListRow(row, userId);
+    const membersRes = await this.db.query<{
+      id: string;
+      display_name: string;
+      avatar_url: string | null;
+      is_kyc_verified: boolean;
+    }>(
+      `SELECT u.id, u.display_name, u.avatar_url, u.is_kyc_verified, 0 AS sort_order
+       FROM users u
+       WHERE u.id = $2
+       UNION ALL
+       SELECT u.id, u.display_name, u.avatar_url, u.is_kyc_verified, 1 AS sort_order
+       FROM table_requests tr
+       JOIN users u ON u.id = tr.applicant_id
+       WHERE tr.table_id = $1 AND tr.status = 'approved'
+       ORDER BY sort_order, display_name`,
+      [tableId, row.host_id],
+    );
+
+    const canSeeVenue =
+      mapped.isHost || mapped.myRequestStatus === 'approved';
+
+    return {
+      ...mapped,
+      members: membersRes.rows.map((member) => ({
+        id: member.id,
+        displayName: member.display_name,
+        avatarUrl: member.avatar_url,
+        isKycVerified: member.is_kyc_verified,
+      })),
+      venueAddress: canSeeVenue ? row.venue_address : null,
+      tableNumber: canSeeVenue ? row.table_number : null,
+    };
   }
 
   async createTable(
@@ -183,6 +359,7 @@ export class GroupTableService {
     const fuzzed = fuzzCoordinatesForSession({ lat: dto.lat, lng: dto.lng }, tableId);
     const ttlMs = YEMATA_CONSTANTS.GROUP_TABLE_TTL_HOURS * 60 * 60 * 1000;
     const expiresAt = new Date(Date.now() + ttlMs);
+    const meetAt = dto.meetAt ? new Date(dto.meetAt) : null;
 
     const inserted = await this.db.query<{
       id: string;
@@ -191,21 +368,24 @@ export class GroupTableService {
       status: string;
       max_slots: number;
       filled_slots: number;
+      current_members: number;
       expires_at: string;
+      meet_at: string | null;
     }>(
       `INSERT INTO group_tables (
         id, host_id, title, venue_id, venue_name_custom, venue_address, table_number,
         vibe_category, bill_policy, location, fuzzed_location,
         current_members, max_slots, filled_slots, estimated_bill_vnd, description,
-        status, expires_at
+        status, expires_at, meet_at
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7,
         $8, $9,
         ST_SetSRID(ST_MakePoint($10, $11), 4326)::geography,
         ST_SetSRID(ST_MakePoint($12, $13), 4326)::geography,
-        $14, $15, 0, $16, $17, 'open', $18
+        $14, $15, 0, $16, $17, 'open', $18, $19
       )
-      RETURNING id, title, venue_name_custom, status, max_slots, filled_slots, expires_at::text`,
+      RETURNING id, title, venue_name_custom, status, max_slots, filled_slots,
+                current_members, expires_at::text, meet_at::text`,
       [
         tableId,
         hostId,
@@ -225,6 +405,7 @@ export class GroupTableService {
         dto.estimatedBillVnd ?? null,
         dto.description ?? null,
         expiresAt.toISOString(),
+        meetAt && !Number.isNaN(meetAt.getTime()) ? meetAt.toISOString() : null,
       ],
     );
 
@@ -246,8 +427,14 @@ export class GroupTableService {
       venueNameCustom: row.venue_name_custom,
       maxSlots: row.max_slots,
       filledSlots: row.filled_slots,
-      remainingSlots: Math.max(0, row.max_slots - row.filled_slots),
+      currentMembers: row.current_members,
+      remainingSlots: this.remainingSlots(
+        row.max_slots,
+        row.current_members,
+        row.filled_slots,
+      ),
       expiresAt: row.expires_at,
+      meetAt: row.meet_at,
       lat: fuzzed.lat,
       lng: fuzzed.lng,
       radarLocation: fuzzed,
@@ -270,8 +457,12 @@ export class GroupTableService {
       venue_name_custom: string;
       status: string;
       expires_at: string;
+      current_members: number;
+      max_slots: number;
+      filled_slots: number;
     }>(
-      `SELECT id, host_id, venue_name_custom, status, expires_at::text
+      `SELECT id, host_id, venue_name_custom, status, expires_at::text,
+              current_members, max_slots, filled_slots
        FROM group_tables WHERE id = $1`,
       [tableId],
     );
@@ -290,7 +481,11 @@ export class GroupTableService {
         detail: 'Host cannot submit a join request to their own table.',
       });
     }
-    if (table.status !== 'open' || new Date(table.expires_at) <= new Date()) {
+    if (
+      table.status !== 'open' ||
+      new Date(table.expires_at) <= new Date() ||
+      this.remainingSlots(table.max_slots, table.current_members, table.filled_slots) <= 0
+    ) {
       throw new BadRequestException({
         code: YEMATA_ERROR_CODES.TABLE_CLOSED_OR_FULL,
         message: 'Bàn này đã đủ chỗ hoặc đã đóng.',
@@ -428,10 +623,11 @@ export class GroupTableService {
             table_number: string | null;
             max_slots: number;
             filled_slots: number;
+            current_members: number;
             status: string;
           }>(
             `SELECT id, host_id, venue_name_custom, venue_address, table_number,
-                    max_slots, filled_slots, status
+                    max_slots, filled_slots, current_members, status
              FROM group_tables
              WHERE id = $1
              FOR UPDATE`,
@@ -496,16 +692,22 @@ export class GroupTableService {
           }
 
           // Approving: verify slot availability inside lock + transaction
-          if (table.status !== 'open' || table.filled_slots >= table.max_slots) {
+          if (
+            table.status !== 'open' ||
+            this.occupiedCount(table.current_members, table.filled_slots) >= table.max_slots
+          ) {
             throw new ConflictException({
               code: YEMATA_ERROR_CODES.TABLE_CLOSED_OR_FULL,
               message: 'Bàn đã đủ chỗ, không thể duyệt thêm thành viên.',
-              detail: `Table ${tableId} filled_slots=${table.filled_slots}/${table.max_slots}, status=${table.status}.`,
+              detail: `Table ${tableId} occupied=${this.occupiedCount(table.current_members, table.filled_slots)}/${table.max_slots}, status=${table.status}.`,
             });
           }
 
           const nextFilled = table.filled_slots + 1;
-          const nextTableStatus = nextFilled >= table.max_slots ? 'closed' : 'open';
+          const nextTableStatus =
+            this.occupiedCount(table.current_members, nextFilled) >= table.max_slots
+              ? 'closed'
+              : 'open';
 
           await client.query(
             `UPDATE table_requests SET status = 'approved' WHERE id = $1`,

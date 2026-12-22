@@ -126,6 +126,7 @@ export const CreateGroupTableSchema = z.object({
   maxSlots: z.number().int().min(1).max(6),
   estimatedBillVnd: z.number().int().min(20000).max(50000000).optional(),
   description: z.string().trim().max(400).optional(),
+  meetAt: z.string().datetime().optional(),
 });
 export type CreateGroupTableDto = z.infer<typeof CreateGroupTableSchema>;
 
@@ -214,8 +215,8 @@ export const CreateReviewSchema = z.object({
           ? POSITIVE_BADGE_ALIASES[item.trim().toLowerCase()] ?? item
           : item,
       );
-      return Array.from(new Set(mapped)).slice(0, 2);
-    }, z.array(z.enum(POSITIVE_BADGES)).max(2))
+      return Array.from(new Set(mapped)).slice(0, 3);
+    }, z.array(z.enum(POSITIVE_BADGES)).max(3))
     .default([]),
   negativeFlag: z.preprocess((val) => {
     if (typeof val !== 'string' || !val.trim()) return undefined;
@@ -344,4 +345,9 @@ export const CreateReportSchema = z.object({
   blockUser: z.boolean().default(true),
 });
 export type CreateReportDto = z.infer<typeof CreateReportSchema>;
+
+export const CreateBlockSchema = z.object({
+  blockedUserId: z.string().uuid(),
+});
+export type CreateBlockDto = z.infer<typeof CreateBlockSchema>;
 

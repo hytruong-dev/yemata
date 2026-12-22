@@ -34,6 +34,7 @@ import {
   ConfirmVenueSwaggerDto,
   GetMessagesResponseDto,
   MarkConversationReadResponseDto,
+  ConversationInboxResponseDto,
   MatchListItemDto,
   SendMessageSwaggerDto,
   UnreadSummaryResponseDto,
@@ -74,6 +75,18 @@ export class ChatController {
     @Body(new ZodValidationPipe(ConfirmVenueSchema)) dto: ConfirmVenueDto,
   ) {
     return this.chatService.confirmVenue(matchId, user.sub, dto);
+  }
+
+  @Get('conversations')
+  @ApiOperation({
+    summary: 'Hộp thư Tin nhắn: hội thoại Match 1-1 và Group Table đã duyệt',
+  })
+  @ApiOkResponse({
+    type: ConversationInboxResponseDto,
+    description: 'Danh sách hội thoại kèm preview, unread và avatar/title',
+  })
+  listConversations(@CurrentUser() user: AuthUserPayload) {
+    return this.chatService.listConversations(user.sub);
   }
 
   @Get('conversations/unread-summary')

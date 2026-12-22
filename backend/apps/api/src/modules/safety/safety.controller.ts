@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -17,6 +17,8 @@ import {
 } from '@nestjs/swagger';
 import {
   buildRideHailingDeepLinks,
+  CreateBlockDto,
+  CreateBlockSchema,
   CreateReportDto,
   CreateReportSchema,
   CreateReviewDto,
@@ -29,6 +31,10 @@ import { Public } from '../../common/decorators/public.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   ApiErrorResponseDto,
+  CreateBlockResponseDto,
+  CreateBlockSwaggerDto,
+  BlockedUserItemDto,
+  UnblockResponseDto,
   CreateReportResponseDto,
   CreateReportSwaggerDto,
   CreateReviewResponseDto,
@@ -128,5 +134,45 @@ export class SafetyController {
     @Body(new ZodValidationPipe(CreateReportSchema)) dto: CreateReportDto,
   ) {
     return this.safetyService.createReport(user.sub, dto);
+  }
+
+  @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
+  @Post('safety/blocks')
+  @ApiOperation({
+    summary: 'Chặn người dùng từ chat 1-1 mà không bắt buộc tạo báo cáo',
+  })
+  @ApiBody({ type: CreateBlockSwaggerDto })
+  @ApiCreatedResponse({ type: CreateBlockResponseDto, description: 'Đã chặn người dùng' })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'Không thể tự chặn chính mình' })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto, description: 'Không tìm thấy người dùng' })
+  createBlock(
+    @CurrentUser() user: AuthUserPayload,
+    @Body(new ZodValidationPipe(CreateBlockSchema)) dto: CreateBlockDto,
+  ) {
+    return this.safetyService.createBlock(user.sub, dto);
+  }
+
+  @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
+  @Get('safety/blocks')
+  @ApiOperation({ summary: 'Danh sách người đã chặn' })
+  @ApiOkResponse({ type: [BlockedUserItemDto], description: 'Danh sách người đã chặn' })
+  listBlocks(@CurrentUser() user: AuthUserPayload) {
+    return this.safetyService.listBlocks(user.sub);
+  }
+
+  @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
+  @Delete('safety/blocks/:blockedUserId')
+  @ApiOperation({ summary: 'Bỏ chặn người dùng' })
+  @ApiParam({ name: 'blockedUserId', format: 'uuid' })
+  @ApiOkResponse({ type: UnblockResponseDto, description: 'Đã bỏ chặn' })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto, description: 'Không tìm thấy người đã chặn' })
+  unblockUser(
+    @CurrentUser() user: AuthUserPayload,
+    @Param('blockedUserId', new ParseUUIDPipe()) blockedUserId: string,
+  ) {
+    return this.safetyService.unblockUser(user.sub, blockedUserId);
   }
 }
