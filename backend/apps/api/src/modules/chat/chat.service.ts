@@ -44,9 +44,11 @@ export class ChatService {
       partner_avatar: string | null;
       partner_trust_score: number;
       partner_kyc: boolean;
+      user_a_id: string;
       venue_id: string | null;
       venue_name: string | null;
       venue_address: string | null;
+      venue_vibe: string | null;
       unread_count: string;
       last_msg_id: string | null;
       last_msg_type: string | null;
@@ -59,8 +61,9 @@ export class ChatService {
          m.confirmed_by_a, m.confirmed_by_b, m.created_at::text,
          u.id AS partner_id, u.display_name AS partner_name,
          u.avatar_url AS partner_avatar, u.trust_score AS partner_trust_score,
-         u.is_kyc_verified AS partner_kyc,
+         u.is_kyc_verified AS partner_kyc, m.user_a_id,
          v.id AS venue_id, v.name AS venue_name, v.address AS venue_address,
+         v.vibe_category AS venue_vibe,
          COALESCE((
            SELECT COUNT(*)::text
            FROM messages msg
@@ -90,38 +93,44 @@ export class ChatService {
        LIMIT 50`,
       [userId],
     );
-    return res.rows.map((row) => ({
-      ...row,
-      meetupStatus: row.meetup_status,
-      scheduledTime: row.scheduled_time,
-      confirmedByA: row.confirmed_by_a,
-      confirmedByB: row.confirmed_by_b,
-      createdAt: row.created_at,
-      unreadCount: Number(row.unread_count ?? 0),
-      lastMessage: row.last_msg_id
-        ? {
-            id: row.last_msg_id,
-            msgType: row.last_msg_type,
-            content: row.last_msg_content,
-            senderId: row.last_msg_sender_id,
-            createdAt: row.last_msg_created_at,
-          }
-        : null,
-      partner: {
-        id: row.partner_id,
-        displayName: row.partner_name,
-        avatarUrl: row.partner_avatar,
-        trustScore: row.partner_trust_score,
-        isKycVerified: row.partner_kyc,
-      },
-      venue: row.venue_id
-        ? {
-            id: row.venue_id,
-            name: row.venue_name,
-            address: row.venue_address,
-          }
-        : null,
-    }));
+    return res.rows.map((row) => {
+      const isUserA = row.user_a_id === userId;
+      return {
+        ...row,
+        meetupStatus: row.meetup_status,
+        scheduledTime: row.scheduled_time,
+        confirmedByA: row.confirmed_by_a,
+        confirmedByB: row.confirmed_by_b,
+        myConfirmed: isUserA ? row.confirmed_by_a : row.confirmed_by_b,
+        partnerConfirmed: isUserA ? row.confirmed_by_b : row.confirmed_by_a,
+        createdAt: row.created_at,
+        unreadCount: Number(row.unread_count ?? 0),
+        lastMessage: row.last_msg_id
+          ? {
+              id: row.last_msg_id,
+              msgType: row.last_msg_type,
+              content: row.last_msg_content,
+              senderId: row.last_msg_sender_id,
+              createdAt: row.last_msg_created_at,
+            }
+          : null,
+        partner: {
+          id: row.partner_id,
+          displayName: row.partner_name,
+          avatarUrl: row.partner_avatar,
+          trustScore: row.partner_trust_score,
+          isKycVerified: row.partner_kyc,
+        },
+        venue: row.venue_id
+          ? {
+              id: row.venue_id,
+              name: row.venue_name,
+              address: row.venue_address,
+              vibeCategory: row.venue_vibe,
+            }
+          : null,
+      };
+    });
   }
 
   /**
@@ -223,6 +232,7 @@ export class ChatService {
         venueId: venue.id,
         venueName: venue.name,
         venueAddress: venue.address,
+        vibeCategory: venue.vibe_category,
         scheduledTime: dto.scheduledTime,
         meetupStatus: nextStatus,
         bothConfirmed,
@@ -257,7 +267,12 @@ export class ChatService {
       matchId,
       meetupStatus: nextStatus,
       bothConfirmed,
-      venue: { id: venue.id, name: venue.name, address: venue.address },
+      venue: {
+        id: venue.id,
+        name: venue.name,
+        address: venue.address,
+        vibeCategory: venue.vibe_category,
+      },
       scheduledTime: dto.scheduledTime,
       message: msg,
       legalWarning: YEMATA_CONSTANTS.LEGAL_WARNINGS.DONT_DRINK_AND_DRIVE,
@@ -413,6 +428,93 @@ export class ChatService {
 
     const totalUnread = rooms.reduce((sum, r) => sum + r.unreadCount, 0);
     return { totalUnread, rooms };
+  }
+
+  async listConversations(userId: string) {
+    const res = await this.db.query<{
+      room_type: 'match' | 'table';
+      room_id: string;
+      title: string;
+      avatar_url: string | null;
+      vibe_category: string | null;
+      unread_count: string;
+      last_message_at: string | null;
+      last_message_preview: string | null;
+      sort_at: string;
+    }>(
+      `WITH user_rooms AS (
+         SELECT
+           'match'::text AS room_type,
+           m.id AS room_id,
+           u.display_name AS title,
+           u.avatar_url AS avatar_url,
+           NULL::text AS vibe_category,
+           m.created_at AS created_at
+         FROM matches m
+         JOIN users u ON u.id = CASE WHEN m.user_a_id = $1 THEN m.user_b_id ELSE m.user_a_id END
+         WHERE m.user_a_id = $1 OR m.user_b_id = $1
+         UNION ALL
+         SELECT
+           'table'::text AS room_type,
+           gt.id AS room_id,
+           gt.title AS title,
+           NULL::text AS avatar_url,
+           gt.vibe_category AS vibe_category,
+           gt.created_at AS created_at
+         FROM group_tables gt
+         WHERE gt.host_id = $1
+            OR EXISTS (
+              SELECT 1 FROM table_requests tr
+              WHERE tr.table_id = gt.id
+                AND tr.applicant_id = $1
+                AND tr.status = 'approved'
+            )
+       )
+       SELECT
+         ur.room_type,
+         ur.room_id,
+         ur.title,
+         ur.avatar_url,
+         ur.vibe_category,
+         (
+           SELECT COUNT(*)::text
+           FROM messages msg
+           LEFT JOIN conversation_reads cr
+             ON cr.room_type = ur.room_type AND cr.room_id = ur.room_id AND cr.user_id = $1
+           WHERE ((ur.room_type = 'match' AND msg.match_id = ur.room_id)
+               OR (ur.room_type = 'table' AND msg.table_id = ur.room_id))
+             AND msg.sender_id <> $1
+             AND msg.created_at > COALESCE(cr.last_read_at, '1970-01-01'::timestamptz)
+         ) AS unread_count,
+         lm.created_at::text AS last_message_at,
+         lm.content AS last_message_preview,
+         COALESCE(lm.created_at, ur.created_at)::text AS sort_at
+       FROM user_rooms ur
+       LEFT JOIN LATERAL (
+         SELECT content, created_at
+         FROM messages msg
+         WHERE (ur.room_type = 'match' AND msg.match_id = ur.room_id)
+            OR (ur.room_type = 'table' AND msg.table_id = ur.room_id)
+         ORDER BY msg.created_at DESC
+         LIMIT 1
+       ) lm ON TRUE
+       ORDER BY COALESCE(lm.created_at, ur.created_at) DESC
+       LIMIT 80`,
+      [userId],
+    );
+
+    return {
+      conversations: res.rows.map((row) => ({
+        roomId: row.room_id,
+        roomType: row.room_type,
+        title: row.title,
+        avatarUrl: row.avatar_url,
+        vibeCategory: row.vibe_category,
+        unreadCount: Number(row.unread_count ?? 0),
+        lastMessageAt: row.last_message_at,
+        lastMessagePreview: row.last_message_preview,
+      })),
+    };
   }
 
   private async upsertConversationRead(

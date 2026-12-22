@@ -44,6 +44,14 @@ export function isFaceKycGateError(error: unknown): error is ApiError {
   );
 }
 
+export function isFaceKycAbortError(error: unknown): boolean {
+  return (
+    isFaceKycGateError(error) ||
+    (error instanceof Error &&
+      error.message.startsWith("Cần xác thực khuôn mặt"))
+  );
+}
+
 export function isFaceBiometricError(error: unknown): error is ApiError {
   return (
     error instanceof ApiError &&

@@ -85,13 +85,21 @@ function AppShellInner({
   const lenDenActive = live.isActive;
   const [hideNavState, setHideNav] = React.useState(false);
 
-  const connectedChat =
-    pathname === "/chat" && searchParams.get("connected") === "1";
+  const chatPanel = searchParams.get("panel");
+  const hideChatNav =
+    pathname === "/chat" &&
+    Boolean(
+      searchParams.get("matchId") ||
+        searchParams.get("tableId") ||
+        searchParams.get("connected") === "1" ||
+        chatPanel === "split" ||
+        chatPanel === "qr",
+    );
   const hideNav =
     hideNavProp ||
     hideNavState ||
     pathname.startsWith("/match") ||
-    connectedChat;
+    hideChatNav;
 
   const unreadQuery = useQuery({
     queryKey: ["conversations", "unread-summary"],

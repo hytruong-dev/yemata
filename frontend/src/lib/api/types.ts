@@ -368,9 +368,16 @@ export interface MatchListItem {
   scheduledTime?: string | null;
   confirmedByA: boolean;
   confirmedByB: boolean;
+  myConfirmed?: boolean;
+  partnerConfirmed?: boolean;
   createdAt: string;
   partner: MatchPartner;
-  venue?: { id: string; name: string; address?: string } | null;
+  venue?: {
+    id: string;
+    name: string;
+    address?: string;
+    vibeCategory?: VibeCategory | string | null;
+  } | null;
   unreadCount?: number;
   lastMessage?: MatchLastMessage | null;
 }
@@ -531,6 +538,21 @@ export interface UnreadRoomSummary {
 export interface UnreadSummary {
   totalUnread: number;
   rooms: UnreadRoomSummary[];
+}
+
+export interface ConversationInboxItem {
+  roomId: string;
+  roomType: RoomType;
+  title: string;
+  avatarUrl?: string | null;
+  vibeCategory?: VibeCategory | string | null;
+  unreadCount: number;
+  lastMessageAt?: string | null;
+  lastMessagePreview?: string | null;
+}
+
+export interface ConversationInboxResponse {
+  conversations: ConversationInboxItem[];
 }
 
 export interface IncomingInvite {

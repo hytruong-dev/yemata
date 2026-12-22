@@ -941,6 +941,12 @@ export class MatchListItemDto {
   @ApiProperty({ example: true })
   confirmedByB!: boolean;
 
+  @ApiProperty({ example: true, description: 'Người gọi API đã xác nhận quán' })
+  myConfirmed!: boolean;
+
+  @ApiProperty({ example: false, description: 'Đối phương đã xác nhận quán' })
+  partnerConfirmed!: boolean;
+
   @ApiProperty({ example: '2026-11-30T16:00:00.000Z' })
   createdAt!: string;
 
@@ -974,9 +980,15 @@ export class MatchListItemDto {
       id: '33333333-3333-4333-8333-333333333333',
       name: 'Pasteur Street Craft Beer',
       address: '144 Pasteur, Quận 1',
+      vibeCategory: 'craft_beer',
     },
   })
-  venue!: { id: string; name: string | null; address: string | null } | null;
+  venue!: {
+    id: string;
+    name: string | null;
+    address: string | null;
+    vibeCategory: string | null;
+  } | null;
 }
 
 export class ChatMessageResponseDto {
@@ -1342,6 +1354,37 @@ export class UnreadSummaryResponseDto {
 
   @ApiProperty({ type: [UnreadRoomItemDto] })
   rooms!: UnreadRoomItemDto[];
+}
+
+export class ConversationInboxItemDto {
+  @ApiProperty({ format: 'uuid' })
+  roomId!: string;
+
+  @ApiProperty({ enum: ['match', 'table'], example: 'match' })
+  roomType!: 'match' | 'table';
+
+  @ApiProperty({ example: 'Minh Đức' })
+  title!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  avatarUrl!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'hotpot_spirits' })
+  vibeCategory!: string | null;
+
+  @ApiProperty({ example: 1 })
+  unreadCount!: number;
+
+  @ApiPropertyOptional({ nullable: true, example: '2026-12-04T10:10:00.000Z' })
+  lastMessageAt!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Hẹn lúc 7 giờ nhé!' })
+  lastMessagePreview!: string | null;
+}
+
+export class ConversationInboxResponseDto {
+  @ApiProperty({ type: [ConversationInboxItemDto] })
+  conversations!: ConversationInboxItemDto[];
 }
 
 export class IncomingInviteItemDto {

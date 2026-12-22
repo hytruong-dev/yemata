@@ -2,12 +2,22 @@ import { apiFetch, toQuery } from "@/lib/api/client";
 import type {
   BillSplitResponse,
   ChatMessage,
+  ConversationInboxItem,
+  ConversationInboxResponse,
   MsgType,
   RoomType,
   UnreadSummary,
 } from "@/lib/api/types";
 
 export const chatApi = {
+  listConversations() {
+    return apiFetch<ConversationInboxResponse | ConversationInboxItem[]>(
+      "/conversations",
+    ).then((data) =>
+      Array.isArray(data) ? data : (data.conversations ?? []),
+    );
+  },
+
   unreadSummary() {
     return apiFetch<UnreadSummary>("/conversations/unread-summary");
   },
