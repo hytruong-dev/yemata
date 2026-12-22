@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -9,7 +10,7 @@ import {
   type LiveSession,
   type UpsertLiveSessionInput,
 } from "@/lib/api";
-import { getCurrentPosition } from "@/lib/geo";
+import { GeoAccessError } from "@/lib/geo";
 import { isFaceKycGateError } from "@/lib/kyc-messages";
 import { useFaceKycGate } from "@/providers/face-kyc-gate-provider";
 
@@ -33,6 +34,8 @@ function normalizeLiveSession(data: unknown): LiveSession | null {
     return {
       ...(session as unknown as LiveSession),
       isActive: true,
+      createdAt:
+        typeof session.createdAt === "string" ? session.createdAt : null,
       remainingSeconds: remainingFromExpiresAt(expiresAt),
     };
   }
@@ -64,19 +67,43 @@ export function useLiveSession() {
     refetchInterval: (q) => (q.state.data?.isActive ? 30_000 : false),
   });
 
+  React.useEffect(() => {
+    if (!query.data?.isActive || !query.data.expiresAt) return;
+
+    const tick = () => {
+      queryClient.setQueryData(
+        ["sessions", "live"],
+        (prev: LiveSession | null | undefined) => {
+          if (!prev?.expiresAt) return prev ?? null;
+          return {
+            ...prev,
+            remainingSeconds: remainingFromExpiresAt(prev.expiresAt),
+          };
+        },
+      );
+    };
+
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [query.data?.isActive, query.data?.expiresAt, queryClient]);
+
   const upsert = useMutation({
     mutationFn: async (partial?: Partial<UpsertLiveSessionInput>) => {
-      const geo = await getCurrentPosition();
+      if (partial?.lat == null || partial?.lng == null) {
+        throw new GeoAccessError("unavailable");
+      }
+
       const body: UpsertLiveSessionInput = {
-        timeSlot: partial?.timeSlot ?? "now",
-        vibeCategory: partial?.vibeCategory ?? "craft_beer",
-        billPolicy: partial?.billPolicy ?? "campuchia",
-        statusQuote: partial?.statusQuote ?? "Đang Lên Đèn trên YÊMATA",
-        lat: partial?.lat ?? geo.lat,
-        lng: partial?.lng ?? geo.lng,
-        districtName: partial?.districtName ?? "TP.HCM",
-        searchRadiusMeters: partial?.searchRadiusMeters ?? 3000,
-        tonightSelfieUrl: partial?.tonightSelfieUrl,
+        timeSlot: partial.timeSlot ?? "tonight",
+        vibeCategory: partial.vibeCategory ?? "craft_beer",
+        billPolicy: partial.billPolicy ?? "campuchia",
+        statusQuote: partial.statusQuote ?? "Đang Lên Đèn trên YÊMATA",
+        lat: partial.lat,
+        lng: partial.lng,
+        districtName: partial.districtName ?? "TP.HCM",
+        searchRadiusMeters: partial.searchRadiusMeters ?? 3000,
+        tonightSelfieUrl: partial.tonightSelfieUrl,
       };
 
       try {
@@ -92,25 +119,14 @@ export function useLiveSession() {
       }
     },
     onSuccess: (data) => {
-      const prev = queryClient.getQueryData<LiveSession | null>([
-        "sessions",
-        "live",
-      ]);
       queryClient.setQueryData(
         ["sessions", "live"],
         normalizeLiveSession({ ...data, isActive: true }),
       );
-      if (!prev?.isActive) {
-        toast.success(
-          data.isVerifiedTonight
-            ? "Đã bật Lên Đèn kèm check-in tối nay!"
-            : "Đã bật Lên Đèn!",
-        );
-      }
     },
     onError: (error) => {
       if (isFaceKycGateError(error)) return;
-      // Face check-in mismatches are handled by LenDenHomeView (richer copy).
+      if (error instanceof GeoAccessError) return;
       if (
         error instanceof ApiError &&
         (error.code === "KYC_FACE_MISMATCH" ||
@@ -131,7 +147,6 @@ export function useLiveSession() {
     mutationFn: () => sessionsApi.end(),
     onSuccess: () => {
       queryClient.setQueryData(["sessions", "live"], null);
-      toast.message("Đã tắt Lên Đèn");
     },
     onError: (error) => {
       toast.error(
@@ -163,7 +178,7 @@ export function useLiveSession() {
               sessionId: data.sessionId,
               isActive: true,
               expiresAt: data.expiresAt,
-              timeSlot: "now",
+              timeSlot: "tonight",
               vibeCategory: "craft_beer",
               billPolicy: "campuchia",
               searchRadiusMeters: 3000,
@@ -179,7 +194,6 @@ export function useLiveSession() {
         },
       );
       await queryClient.invalidateQueries({ queryKey: ["sessions", "live"] });
-      toast.success("Đã gia hạn thêm 2 giờ");
     },
     onError: (error) => {
       if (isFaceKycGateError(error)) return;
@@ -194,7 +208,7 @@ export function useLiveSession() {
   const isActive = Boolean(query.data?.isActive);
 
   function formatRemaining(seconds?: number | null) {
-    if (!seconds || seconds <= 0) return "00:00:00";
+    if (seconds == null || seconds <= 0) return "00:00:00";
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
     const s = seconds % 60;
