@@ -30,6 +30,7 @@ import {
 import { isFaceKycGateError } from "@/lib/kyc-messages";
 import { readMatchResult } from "@/lib/match-storage";
 import { ConnectMatchView } from "@/components/organisms/connect-match-view";
+import { TableGroupChatView } from "@/components/organisms/table-group-chat-view";
 import {
   bindSocketEvents,
   joinRoom,
@@ -52,6 +53,15 @@ function formatTime(iso: string) {
 }
 
 export function ChatVietQrView() {
+  const searchParams = useSearchParams();
+  const tableId = searchParams.get("tableId") || "";
+  if (tableId) {
+    return <TableGroupChatView tableId={tableId} />;
+  }
+  return <MatchChatVietQrView />;
+}
+
+function MatchChatVietQrView() {
   const { ensureFaceKyc } = useFaceKycGate();
   const searchParams = useSearchParams();
   const router = useRouter();

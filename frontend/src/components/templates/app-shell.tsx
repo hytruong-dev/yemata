@@ -139,6 +139,7 @@ function AppShellInner({
                 const active =
                   (item.href === "/discover" && isDiscoverPath(pathname)) ||
                   (item.href === "/chat" && isChatPath(pathname)) ||
+                  (item.href === "/tables" && pathname.startsWith("/tables")) ||
                   pathname === item.href;
                 const showUnread = item.href === "/chat" && totalUnread > 0;
                 return (
@@ -234,7 +235,7 @@ function AppShellInner({
               href="/tables"
               className={cn(
                 "flex flex-col items-center gap-1 text-[11px] font-medium",
-                pathname === "/tables" ? "text-[#2DD4EE]" : "text-[#94A3B8]",
+                pathname.startsWith("/tables") ? "text-[#2DD4EE]" : "text-[#94A3B8]",
               )}
             >
               <Users className="size-5" />

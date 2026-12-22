@@ -402,6 +402,8 @@ export interface GroupTableHost {
   trustScore?: number;
 }
 
+export type TableRequestStatus = "pending" | "approved" | "rejected";
+
 export interface GroupTableListItem {
   id: string;
   host: GroupTableHost;
@@ -422,6 +424,23 @@ export interface GroupTableListItem {
   expiresAt?: string | null;
   createdAt?: string | null;
   status: string;
+  meetAt?: string | null;
+  districtName?: string | null;
+  isHost?: boolean;
+  myRequestStatus?: TableRequestStatus | null;
+}
+
+export interface GroupTableMember {
+  id: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  isKycVerified?: boolean;
+}
+
+export interface GroupTableDetail extends GroupTableListItem {
+  members: GroupTableMember[];
+  venueAddress?: string | null;
+  tableNumber?: string | null;
 }
 
 export interface TableJoinRequestItem {

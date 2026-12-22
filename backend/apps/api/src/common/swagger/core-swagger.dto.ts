@@ -623,8 +623,11 @@ export class CreateGroupTableSwaggerDto {
   @ApiPropertyOptional({ example: 2, minimum: 1, maximum: 10, default: 2 })
   currentMembers?: number;
 
-  @ApiProperty({ example: 3, minimum: 1, maximum: 6, description: 'Số chỗ cần tuyển thêm' })
+  @ApiProperty({ example: 3, minimum: 1, maximum: 6, description: 'Tổng sức chứa gồm chủ bàn' })
   maxSlots!: number;
+
+  @ApiPropertyOptional({ example: '2026-12-22T12:00:00.000Z', description: 'Giờ hẹn ISO' })
+  meetAt?: string;
 
   @ApiPropertyOptional({ example: 250000, minimum: 20000, maximum: 50000000 })
   estimatedBillVnd?: number;
@@ -726,6 +729,52 @@ export class GroupTableListItemDto {
 
   @ApiProperty({ example: '2026-11-30T16:00:00.000Z' })
   createdAt!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: '2026-12-22T12:00:00.000Z' })
+  meetAt!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Quận 1' })
+  districtName!: string | null;
+
+  @ApiProperty({ example: false })
+  isHost!: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['pending', 'approved', 'rejected'],
+  })
+  myRequestStatus!: 'pending' | 'approved' | 'rejected' | null;
+}
+
+export class GroupTableMemberDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ example: 'Minh Đức' })
+  displayName!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  avatarUrl!: string | null;
+
+  @ApiProperty({ example: true })
+  isKycVerified!: boolean;
+}
+
+export class GroupTableDetailDto extends GroupTableListItemDto {
+  @ApiProperty({ type: [GroupTableMemberDto] })
+  members!: GroupTableMemberDto[];
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Địa chỉ quán chỉ trả khi là chủ bàn hoặc đã được duyệt',
+  })
+  venueAddress!: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Số bàn chỉ trả khi là chủ bàn hoặc đã được duyệt',
+  })
+  tableNumber!: string | null;
 }
 
 export class CreateGroupTableResponseDto {

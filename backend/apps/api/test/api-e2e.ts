@@ -862,7 +862,7 @@ async function main() {
           lat: exactC.lat,
           lng: exactC.lng,
           currentMembers: 2,
-          maxSlots: 1,
+          maxSlots: 3,
           estimatedBillVnd: 180000,
         },
       });
@@ -967,7 +967,8 @@ async function main() {
           vibeCategory: 'craft_beer',
           lat: exactA.lat,
           lng: exactA.lng,
-          maxSlots: 2,
+          currentMembers: 1,
+          maxSlots: 3,
         },
       });
 

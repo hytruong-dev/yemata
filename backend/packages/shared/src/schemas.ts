@@ -126,6 +126,7 @@ export const CreateGroupTableSchema = z.object({
   maxSlots: z.number().int().min(1).max(6),
   estimatedBillVnd: z.number().int().min(20000).max(50000000).optional(),
   description: z.string().trim().max(400).optional(),
+  meetAt: z.string().datetime().optional(),
 });
 export type CreateGroupTableDto = z.infer<typeof CreateGroupTableSchema>;
 
