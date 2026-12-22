@@ -17,6 +17,8 @@ import {
 } from '@nestjs/swagger';
 import {
   buildRideHailingDeepLinks,
+  CreateBlockDto,
+  CreateBlockSchema,
   CreateReportDto,
   CreateReportSchema,
   CreateReviewDto,
@@ -29,6 +31,8 @@ import { Public } from '../../common/decorators/public.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   ApiErrorResponseDto,
+  CreateBlockResponseDto,
+  CreateBlockSwaggerDto,
   CreateReportResponseDto,
   CreateReportSwaggerDto,
   CreateReviewResponseDto,
@@ -128,5 +132,22 @@ export class SafetyController {
     @Body(new ZodValidationPipe(CreateReportSchema)) dto: CreateReportDto,
   ) {
     return this.safetyService.createReport(user.sub, dto);
+  }
+
+  @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
+  @Post('safety/blocks')
+  @ApiOperation({
+    summary: 'Chặn người dùng từ chat 1-1 mà không bắt buộc tạo báo cáo',
+  })
+  @ApiBody({ type: CreateBlockSwaggerDto })
+  @ApiCreatedResponse({ type: CreateBlockResponseDto, description: 'Đã chặn người dùng' })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto, description: 'Không thể tự chặn chính mình' })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto, description: 'Không tìm thấy người dùng' })
+  createBlock(
+    @CurrentUser() user: AuthUserPayload,
+    @Body(new ZodValidationPipe(CreateBlockSchema)) dto: CreateBlockDto,
+  ) {
+    return this.safetyService.createBlock(user.sub, dto);
   }
 }

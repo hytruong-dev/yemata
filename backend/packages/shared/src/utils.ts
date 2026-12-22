@@ -137,10 +137,13 @@ export function buildRideHailingDeepLinks(params?: {
   warningMessage: string;
   legalWarning: string;
 } {
+  const destName = params?.destName?.trim();
   const query =
     params?.destLat !== undefined && params?.destLng !== undefined
-      ? `?dropoff_lat=${params.destLat}&dropoff_lng=${params.destLng}&dropoff_name=${encodeURIComponent(params.destName ?? 'Home')}`
-      : '';
+      ? `?dropoff_lat=${params.destLat}&dropoff_lng=${params.destLng}&dropoff_name=${encodeURIComponent(destName || 'Home')}`
+      : destName
+        ? `?dropoff_name=${encodeURIComponent(destName)}`
+        : '';
 
   const xanhUrl = `xanhsm://booking${query}`;
   return {

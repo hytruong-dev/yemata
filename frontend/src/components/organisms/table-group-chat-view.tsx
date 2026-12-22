@@ -269,7 +269,7 @@ export function TableGroupChatView({ tableId }: { tableId: string }) {
         </Button>
         <Button
           type="button"
-          onClick={() => router.push("/safety")}
+          onClick={() => router.push(`/safety?tableId=${tableId}`)}
           className="h-11 flex-1 rounded-full bg-[#122033] text-[14px] font-semibold text-white hover:bg-[#1B2A40]"
         >
           <Shield className="size-4" />

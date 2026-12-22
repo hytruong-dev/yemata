@@ -296,6 +296,26 @@ export class ChatService {
           detail: `User ${userId} is not a participant of match ${roomId}.`,
         });
       }
+
+      const blocked = await this.db.query<{ blocked: boolean }>(
+        `SELECT EXISTS (
+           SELECT 1
+           FROM matches m
+           JOIN blocks b ON (
+             (b.blocker_id = m.user_a_id AND b.blocked_id = m.user_b_id)
+             OR (b.blocker_id = m.user_b_id AND b.blocked_id = m.user_a_id)
+           )
+           WHERE m.id = $1
+         ) AS blocked`,
+        [roomId],
+      );
+      if (blocked.rows[0]?.blocked) {
+        throw new ForbiddenException({
+          code: YEMATA_ERROR_CODES.CHAT_ROOM_FORBIDDEN,
+          message: 'Hai bạn đã chặn nhau nên không thể nhắn tin.',
+          detail: `Match ${roomId} is blocked for user ${userId}.`,
+        });
+      }
       return;
     }
 
@@ -379,8 +399,13 @@ export class ChatService {
     }>(
       `WITH user_rooms AS (
          SELECT 'match'::text AS room_type, id AS room_id
-         FROM matches
-         WHERE user_a_id = $1 OR user_b_id = $1
+         FROM matches m
+         WHERE (m.user_a_id = $1 OR m.user_b_id = $1)
+           AND NOT EXISTS (
+             SELECT 1 FROM blocks b
+             WHERE (b.blocker_id = m.user_a_id AND b.blocked_id = m.user_b_id)
+                OR (b.blocker_id = m.user_b_id AND b.blocked_id = m.user_a_id)
+           )
          UNION ALL
          SELECT 'table'::text AS room_type, id AS room_id
          FROM group_tables
@@ -452,7 +477,12 @@ export class ChatService {
            m.created_at AS created_at
          FROM matches m
          JOIN users u ON u.id = CASE WHEN m.user_a_id = $1 THEN m.user_b_id ELSE m.user_a_id END
-         WHERE m.user_a_id = $1 OR m.user_b_id = $1
+         WHERE (m.user_a_id = $1 OR m.user_b_id = $1)
+           AND NOT EXISTS (
+             SELECT 1 FROM blocks b
+             WHERE (b.blocker_id = m.user_a_id AND b.blocked_id = m.user_b_id)
+                OR (b.blocker_id = m.user_b_id AND b.blocked_id = m.user_a_id)
+           )
          UNION ALL
          SELECT
            'table'::text AS room_type,

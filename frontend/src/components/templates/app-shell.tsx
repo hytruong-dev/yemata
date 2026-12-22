@@ -99,6 +99,8 @@ function AppShellInner({
     hideNavProp ||
     hideNavState ||
     pathname.startsWith("/match") ||
+    pathname === "/safety" ||
+    pathname.startsWith("/safety/") ||
     hideChatNav;
 
   const unreadQuery = useQuery({

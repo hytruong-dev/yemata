@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ChatComposer } from "@/components/organisms/chat-chrome";
+import { MatchSafetyMenu } from "@/components/organisms/match-safety-menu";
 import { DEMO_MEDIA } from "@/lib/demo-media";
 import { ApiError, chatApi } from "@/lib/api";
 import { isFaceKycAbortError, isFaceKycGateError } from "@/lib/kyc-messages";
@@ -18,11 +19,13 @@ export function ConnectMatchView({
   matchId,
   partnerName,
   partnerAvatar,
+  partnerId,
   onSent,
 }: {
   matchId: string;
   partnerName: string;
   partnerAvatar?: string | null;
+  partnerId?: string | null;
   onSent?: () => void;
 }) {
   const router = useRouter();
@@ -105,6 +108,12 @@ export function ConnectMatchView({
           <p className="text-[18px] font-extrabold">{partnerName}</p>
           <p className="text-[14px] font-medium text-[#2DD4EE]">Đã kết nối</p>
         </div>
+        <MatchSafetyMenu
+          matchId={matchId}
+          partnerId={partnerId}
+          partnerName={partnerName}
+          canReview={false}
+        />
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3">

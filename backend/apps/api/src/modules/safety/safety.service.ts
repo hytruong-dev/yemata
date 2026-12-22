@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import {
   buildRideHailingDeepLinks,
+  CreateBlockDto,
   CreateReportDto,
   CreateReviewDto,
   CreateSafetyLinkDto,
@@ -43,6 +44,8 @@ export class SafetyService {
     let venueName = dto.venueName ?? 'Quán nhậu chưa xác định';
     let venueAddress = dto.venueAddress ?? null;
     let scheduledTime: string | null = null;
+    let venueDistrict: string | null = null;
+    let vibeCategory: string | null = null;
     let companionSnapshot: Record<string, unknown> = {};
 
     if (dto.matchId) {
@@ -54,6 +57,8 @@ export class SafetyService {
         meetup_status: string;
         venue_name: string | null;
         venue_address: string | null;
+        venue_district: string | null;
+        venue_vibe: string | null;
         partner_id: string;
         partner_name: string;
         partner_avatar: string | null;
@@ -62,6 +67,7 @@ export class SafetyService {
       }>(
         `SELECT m.id, m.user_a_id, m.user_b_id, m.scheduled_time::text, m.meetup_status,
                 v.name AS venue_name, v.address AS venue_address,
+                v.district AS venue_district, v.vibe_category AS venue_vibe,
                 u.id AS partner_id, u.display_name AS partner_name,
                 u.avatar_url AS partner_avatar, u.is_kyc_verified AS partner_kyc,
                 u.trust_score AS partner_trust
@@ -83,12 +89,16 @@ export class SafetyService {
       venueName = match.venue_name ?? venueName;
       venueAddress = match.venue_address ?? venueAddress;
       scheduledTime = match.scheduled_time;
+      venueDistrict = match.venue_district;
+      vibeCategory = match.venue_vibe;
       companionSnapshot = {
         type: 'match',
         partnerName: match.partner_name,
         partnerAvatar: match.partner_avatar,
         partnerKycVerified: match.partner_kyc,
         partnerTrustScore: match.partner_trust,
+        venueDistrict,
+        vibeCategory,
       };
 
       if (dto.checkInNow && match.meetup_status === 'confirmed') {
@@ -102,15 +112,29 @@ export class SafetyService {
         title: string;
         venue_name_custom: string;
         venue_address: string | null;
+        meet_at: string | null;
+        vibe_category: string | null;
+        venue_district: string | null;
+        venue_vibe: string | null;
         host_name: string;
         host_avatar: string | null;
+        allowed: boolean;
       }>(
-        `SELECT gt.title, gt.venue_name_custom, gt.venue_address,
-                u.display_name AS host_name, u.avatar_url AS host_avatar
+        `SELECT gt.title, gt.venue_name_custom, gt.venue_address, gt.meet_at::text,
+                gt.vibe_category, v.district AS venue_district,
+                COALESCE(v.vibe_category, gt.vibe_category) AS venue_vibe,
+                u.display_name AS host_name, u.avatar_url AS host_avatar,
+                (
+                  gt.host_id = $2 OR EXISTS (
+                    SELECT 1 FROM table_requests tr
+                    WHERE tr.table_id = gt.id AND tr.applicant_id = $2 AND tr.status = 'approved'
+                  )
+                ) AS allowed
          FROM group_tables gt
          JOIN users u ON u.id = gt.host_id
+         LEFT JOIN venues v ON v.id = gt.venue_id
          WHERE gt.id = $1`,
-        [dto.tableId],
+        [dto.tableId, userId],
       );
       const table = tableRes.rows[0];
       if (!table) {
@@ -120,14 +144,26 @@ export class SafetyService {
           detail: `Group table ${dto.tableId} does not exist.`,
         });
       }
+      if (!table.allowed) {
+        throw new ForbiddenException({
+          code: YEMATA_ERROR_CODES.CHAT_ROOM_FORBIDDEN,
+          message: 'Chỉ chủ bàn và thành viên đã duyệt mới được chia sẻ cuộc hẹn.',
+          detail: `User ${userId} is not approved for group table ${dto.tableId}.`,
+        });
+      }
 
       venueName = table.venue_name_custom;
       venueAddress = table.venue_address;
+      scheduledTime = table.meet_at;
+      venueDistrict = table.venue_district;
+      vibeCategory = table.venue_vibe ?? table.vibe_category;
       companionSnapshot = {
         type: 'group_table',
         tableTitle: table.title,
         hostName: table.host_name,
         hostAvatar: table.host_avatar,
+        venueDistrict,
+        vibeCategory,
       };
     }
 
@@ -198,6 +234,8 @@ export class SafetyService {
     }
 
     const snap = (row.companion_snapshot ?? {}) as Record<string, unknown>;
+    const venueDistrict = typeof snap.venueDistrict === 'string' ? snap.venueDistrict : null;
+    const vibeCategory = typeof snap.vibeCategory === 'string' ? snap.vibeCategory : null;
     const companionName =
       typeof snap.partnerName === 'string'
         ? snap.partnerName
@@ -219,6 +257,8 @@ export class SafetyService {
       ownerName: row.owner_name,
       venueName: row.venue_name,
       venueAddress: row.venue_address,
+      venueDistrict,
+      vibeCategory,
       scheduledTime: row.scheduled_time,
       companion: row.companion_snapshot,
       companionName,
@@ -338,6 +378,39 @@ export class SafetyService {
       trustUpdate,
       permanentlyBanned,
       message: 'Cảm ơn bạn đã đóng góp đánh giá văn minh cho cộng đồng YÊMATA!',
+    };
+  }
+
+  async createBlock(blockerId: string, dto: CreateBlockDto) {
+    if (blockerId === dto.blockedUserId) {
+      throw new BadRequestException({
+        code: YEMATA_ERROR_CODES.BLOCK_SELF_FORBIDDEN,
+        message: 'Không thể tự chặn chính mình.',
+        detail: `blockerId and blockedUserId are identical (${blockerId}).`,
+      });
+    }
+
+    const userRes = await this.db.query<{ id: string }>(
+      `SELECT id FROM users WHERE id = $1`,
+      [dto.blockedUserId],
+    );
+    if (!userRes.rows[0]) {
+      throw new NotFoundException({
+        code: YEMATA_ERROR_CODES.PROFILE_NOT_FOUND,
+        message: 'Không tìm thấy người dùng cần chặn.',
+        detail: `User ${dto.blockedUserId} does not exist.`,
+      });
+    }
+
+    await this.db.query(
+      `INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [blockerId, dto.blockedUserId],
+    );
+
+    return {
+      blocked: true,
+      blockedUserId: dto.blockedUserId,
+      message: 'Đã chặn người này. Hai bạn sẽ không thể nhắn tin cho nhau.',
     };
   }
 

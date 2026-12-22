@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api/client";
+import { apiFetch, toQuery } from "@/lib/api/client";
 import type {
   PublicSafetyShare,
   RideHailingLinks,
@@ -25,8 +25,8 @@ export const safetyApi = {
     });
   },
 
-  rideLinks() {
-    return apiFetch<RideHailingLinks>("/safety/ride-links");
+  rideLinks(params: { name?: string; lat?: number; lng?: number } = {}) {
+    return apiFetch<RideHailingLinks>(`/safety/ride-links${toQuery(params)}`);
   },
 
   report(body: {
@@ -41,5 +41,15 @@ export const safetyApi = {
       method: "POST",
       body,
     });
+  },
+
+  blockUser(blockedUserId: string) {
+    return apiFetch<{ blocked: boolean; blockedUserId: string; message: string }>(
+      "/safety/blocks",
+      {
+        method: "POST",
+        body: { blockedUserId },
+      },
+    );
   },
 };

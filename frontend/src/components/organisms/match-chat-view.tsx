@@ -14,6 +14,7 @@ import {
   useHideChatNav,
 } from "@/components/organisms/chat-chrome";
 import { ConnectMatchView } from "@/components/organisms/connect-match-view";
+import { MatchSafetyMenu } from "@/components/organisms/match-safety-menu";
 import { DEMO_MEDIA } from "@/lib/demo-media";
 import { tableCoverForVibe } from "@/lib/discover-format";
 import { formatMeetupWhen, mapsSearchUrl } from "@/lib/chat-format";
@@ -62,6 +63,7 @@ export function MatchChatView({ matchId }: { matchId: string }) {
   const messagesQuery = useQuery({
     queryKey: ["messages", matchId],
     enabled: Boolean(matchId),
+    retry: false,
     queryFn: () => chatApi.history(matchId, { roomType: "match", limit: 50 }),
   });
 
@@ -205,6 +207,7 @@ export function MatchChatView({ matchId }: { matchId: string }) {
           match?.partner?.displayName || storedMatch?.partnerName || "Đối phương"
         }
         partnerAvatar={match?.partner?.avatarUrl}
+        partnerId={match?.partner?.id}
         onSent={() => {
           router.replace(`/chat?matchId=${matchId}`);
         }}
@@ -259,13 +262,21 @@ export function MatchChatView({ matchId }: { matchId: string }) {
           </AvatarFallback>
         </Avatar>
         <p className="text-[22px] font-extrabold">{partnerName}</p>
+        <MatchSafetyMenu
+          matchId={matchId}
+          partnerId={match?.partner?.id}
+          partnerName={partnerName}
+          canReview={bothConfirmed}
+        />
       </div>
 
       <ScrollArea className="mt-6 flex-1">
         <div className="flex flex-col gap-3 pb-4">
           {matchesQuery.isError || messagesQuery.isError ? (
             <p className="text-center text-sm text-[#94A3B8]">
-              Không mở được cuộc trò chuyện.
+              {messagesQuery.error instanceof ApiError
+                ? messagesQuery.error.message
+                : "Không mở được cuộc trò chuyện."}
             </p>
           ) : null}
           {messages.map((msg) => (
@@ -377,7 +388,7 @@ export function MatchChatView({ matchId }: { matchId: string }) {
           draft={draft}
           onDraftChange={setDraft}
           onSend={sendMessage}
-          disabled={!match}
+          disabled={!match || !messagesQuery.isSuccess}
           sending={sendMutation.isPending}
         />
       </div>

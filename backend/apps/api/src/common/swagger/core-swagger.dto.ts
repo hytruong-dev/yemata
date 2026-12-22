@@ -1157,6 +1157,12 @@ export class PublicSafetyShareResponseDto {
   @ApiPropertyOptional({ nullable: true, example: '144 Pasteur, Quận 1, TP.HCM' })
   venueAddress!: string | null;
 
+  @ApiPropertyOptional({ nullable: true, example: 'Quận 1' })
+  venueDistrict!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'hotpot_spirits' })
+  vibeCategory!: string | null;
+
   @ApiPropertyOptional({ nullable: true, example: '2026-11-30T19:30:00.000Z' })
   scheduledTime!: string | null;
 
@@ -1211,9 +1217,9 @@ export class CreateReviewSwaggerDto {
   @ApiPropertyOptional({
     enum: POSITIVE_BADGES,
     isArray: true,
-    maxItems: 2,
+    maxItems: 3,
     default: [],
-    example: ['punctual', 'fair_split'],
+    example: ['punctual', 'fair_split', 'no_pressure'],
   })
   positiveBadges?: string[];
 
@@ -1281,6 +1287,22 @@ export class CreateReportResponseDto {
     example:
       'Báo cáo của bạn đã được ghi nhận và bảo vệ an toàn ngay lập tức. Cảm ơn bạn đã giúp cộng đồng YÊMATA văn minh hơn!',
   })
+  message!: string;
+}
+
+export class CreateBlockSwaggerDto {
+  @ApiProperty({ format: 'uuid', example: '66666666-6666-4666-8666-666666666666' })
+  blockedUserId!: string;
+}
+
+export class CreateBlockResponseDto {
+  @ApiProperty({ example: true })
+  blocked!: boolean;
+
+  @ApiProperty({ format: 'uuid' })
+  blockedUserId!: string;
+
+  @ApiProperty({ example: 'Đã chặn người này. Hai bạn sẽ không thể nhắn tin cho nhau.' })
   message!: string;
 }
 

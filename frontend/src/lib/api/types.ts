@@ -593,6 +593,8 @@ export interface PublicSafetyShare {
   ownerName?: string | null;
   venueName?: string | null;
   venueAddress?: string | null;
+  venueDistrict?: string | null;
+  vibeCategory?: VibeCategory | string | null;
   scheduledTime?: string | null;
   companion?: PublicSafetyShareCompanion | null;
   companionName?: string | null;
