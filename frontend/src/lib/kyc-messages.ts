@@ -77,3 +77,44 @@ export function faceMismatchToastMessage(error: ApiError): string {
   }
   return error.message;
 }
+
+const FACE_UNCLEAR_RE =
+  /tối|không nhận diện|không thấy|chưa thấy|mờ|quality|sáng hơn|low.?quality|not detected/i;
+
+export function mapKycFaceErrorCopy(input: {
+  code?: string;
+  message: string;
+}): { title: string; subtitle: string } {
+  const unclear =
+    input.code === API_ERROR_CODES.KYC_FACE_NOT_DETECTED ||
+    input.code === API_ERROR_CODES.KYC_FACE_LOW_QUALITY ||
+    FACE_UNCLEAR_RE.test(input.message);
+  if (unclear) {
+    return {
+      title: "Chưa thấy rõ mặt",
+      subtitle: "Đưa mặt vào vùng sáng hơn.",
+    };
+  }
+  if (input.code === API_ERROR_CODES.KYC_FACE_MISMATCH) {
+    return {
+      title: "Khuôn mặt chưa khớp",
+      subtitle: input.message,
+    };
+  }
+  if (input.code === API_ERROR_CODES.KYC_FACE_MULTIPLE) {
+    return {
+      title: "Chỉ một người trong khung",
+      subtitle: input.message,
+    };
+  }
+  if (input.code === API_ERROR_CODES.KYC_LIVENESS_SESSION_EXPIRED) {
+    return {
+      title: "Phiên quét đã hết",
+      subtitle: "Thử lại để tạo phiên mới.",
+    };
+  }
+  return {
+    title: "Chưa xác minh được",
+    subtitle: input.message || "Thử lại giúp mình nhé.",
+  };
+}

@@ -32,6 +32,7 @@ import {
   STEP_TO_EXPECTED_GESTURE,
 } from "@/lib/liveness/mediapipe-liveness";
 import { cn } from "@/lib/utils";
+import { KycFaceCircle } from "@/components/molecules/kyc-v3-shell";
 
 export type FaceLivenessSuccess = {
   selfieUrl: string;
@@ -46,6 +47,13 @@ export type FaceLivenessSuccess = {
   requiresProfileSetup?: boolean;
 };
 
+export type FaceLivenessFail = {
+  code?: string;
+  message: string;
+  previewUrl?: string | null;
+  cameraUnavailable?: boolean;
+};
+
 type FaceLivenessScannerProps = {
   /** Authenticated desktop/mobile uses session+verify; handoff uses public upload. */
   mode: "authenticated" | "handoff";
@@ -56,7 +64,11 @@ type FaceLivenessScannerProps = {
   presetMinMotionScore?: number;
   disabled?: boolean;
   className?: string;
+  variant?: "classic" | "v3";
+  autoStart?: boolean;
+  kycConsent?: boolean;
   onCameraUnavailable?: () => void;
+  onFail?: (error: FaceLivenessFail) => void;
   onSuccess: (result: FaceLivenessSuccess) => void | Promise<void>;
 };
 
@@ -140,9 +152,14 @@ export function FaceLivenessScanner({
   presetMinFrames = 3,
   disabled,
   className,
+  variant = "classic",
+  autoStart = false,
+  kycConsent = false,
   onCameraUnavailable,
+  onFail,
   onSuccess,
 }: FaceLivenessScannerProps) {
+  const v3 = variant === "v3";
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
   const rafRef = React.useRef<number | null>(null);
@@ -155,7 +172,11 @@ export function FaceLivenessScanner({
   const [minFrames, setMinFrames] = React.useState(presetMinFrames);
   const [progress, setProgress] = React.useState(0);
   const [borderTone, setBorderTone] = React.useState<BorderTone>("neutral");
-  const [liveStatus, setLiveStatus] = React.useState<string>("Đưa khuôn mặt vào khung oval");
+  const [liveStatus, setLiveStatus] = React.useState<string>(
+    variant === "v3"
+      ? "Đưa khuôn mặt vào khung tròn"
+      : "Đưa khuôn mặt vào khung oval",
+  );
   const [wrongReason, setWrongReason] = React.useState<string | null>(null);
   const [faceDetected, setFaceDetected] = React.useState(false);
   const [cameraError, setCameraError] = React.useState<string | null>(null);
@@ -182,6 +203,8 @@ export function FaceLivenessScanner({
   const sessionIdRef = React.useRef<string | null>(null);
   const finalizingRef = React.useRef(false);
   const activeModeRef = React.useRef<"steps" | "aligning">("steps");
+  const lastPreviewRef = React.useRef<string | null>(null);
+  const autoStartedRef = React.useRef(false);
 
   const stopLoop = React.useCallback(() => {
     if (rafRef.current != null) {
@@ -644,11 +667,12 @@ export function FaceLivenessScanner({
       setPhase("uploading");
       setBorderTone("matching");
       setWrongReason(null);
-      const blob = await captureSelfieBlob();
-      const file = new File([blob], `kyc-liveness-${Date.now()}.jpg`, {
-        type: "image/jpeg",
-      });
-      const previewUrl = URL.createObjectURL(blob);
+    const blob = await captureSelfieBlob();
+    const file = new File([blob], `kyc-liveness-${Date.now()}.jpg`, {
+      type: "image/jpeg",
+    });
+    const previewUrl = URL.createObjectURL(blob);
+    lastPreviewRef.current = previewUrl;
 
       let selfieUrl: string;
       if (mode === "handoff") {
@@ -686,7 +710,7 @@ export function FaceLivenessScanner({
           sessionId: activeSessionId,
           selfieUrl,
           ...telemetry,
-          kycConsent: true,
+          kycConsent,
           gpsConsent: true,
         });
         setPhase("done");
@@ -706,17 +730,19 @@ export function FaceLivenessScanner({
           requiresFaceKyc: verified.requiresFaceKyc,
           requiresProfileSetup: verified.requiresProfileSetup,
         });
-        const matchText =
-          verified.faceMatch?.status === "enrolled"
-            ? "Đã đăng ký khuôn mặt chủ tài khoản ✓"
-            : verified.faceMatch?.similarity != null
-              ? `Khớp chủ tài khoản ${verified.faceMatch.similarity}% ✓`
-              : "KYC Đã xác thực ✓";
-        toast.success(
-          verified.trustScoreBonusApplied > 0
-            ? `${matchText} (+${verified.trustScoreBonusApplied} Trust)`
-            : matchText,
-        );
+        if (!v3) {
+          const matchText =
+            verified.faceMatch?.status === "enrolled"
+              ? "Đã đăng ký khuôn mặt chủ tài khoản ✓"
+              : verified.faceMatch?.similarity != null
+                ? `Khớp chủ tài khoản ${verified.faceMatch.similarity}% ✓`
+                : "KYC Đã xác thực ✓";
+          toast.success(
+            verified.trustScoreBonusApplied > 0
+              ? `${matchText} (+${verified.trustScoreBonusApplied} Trust)`
+              : matchText,
+          );
+        }
         return;
       }
 
@@ -725,15 +751,36 @@ export function FaceLivenessScanner({
       setVerifyError(null);
       stopCamera();
       await onSuccess({ selfieUrl, previewUrl, telemetry, trustBonus });
-      toast.success("Đã quét khuôn mặt & cử chỉ hợp lệ — đang đối chiếu 1:1...");
+      if (!v3) {
+        toast.success("Đã quét khuôn mặt & cử chỉ hợp lệ — đang đối chiếu 1:1...");
+      }
     } catch (error) {
       finalizingRef.current = false;
+      let failPreview = lastPreviewRef.current;
+      if (!failPreview) {
+        try {
+          const blob = await captureSelfieBlob();
+          failPreview = URL.createObjectURL(blob);
+          lastPreviewRef.current = failPreview;
+        } catch {
+          failPreview = null;
+        }
+      }
       stopCamera();
 
       if (
         error instanceof ApiError &&
         error.code === API_ERROR_CODES.KYC_LIVENESS_SESSION_EXPIRED
       ) {
+        if (v3) {
+          onFail?.({
+            code: error.code,
+            message: error.message,
+            previewUrl: failPreview,
+          });
+          setPhase("idle");
+          return;
+        }
         toast.message("Phiên quét hết hạn — đang tạo phiên mới...");
         setPhase("idle");
         void handleStart();
@@ -751,13 +798,25 @@ export function FaceLivenessScanner({
           faceMatch: body?.faceMatch,
         });
         setWrongReason(error.message);
-        toast.error(error.message);
+        if (v3) {
+          onFail?.({
+            code: error.code,
+            message: error.message,
+            previewUrl: failPreview,
+          });
+        } else {
+          toast.error(error.message);
+        }
       } else {
         const message =
           error instanceof Error ? error.message : "Quét khuôn mặt thất bại. Thử lại nhé.";
         setVerifyError({ message });
         setWrongReason(message);
-        toast.error(message);
+        if (v3) {
+          onFail?.({ message, previewUrl: failPreview });
+        } else {
+          toast.error(message);
+        }
       }
     }
   }
@@ -814,10 +873,32 @@ export function FaceLivenessScanner({
             ? error.message
             : "Không mở được Camera hoặc mô hình nhận diện.";
       setCameraError(message);
-      toast.error(message);
-      onCameraUnavailable?.();
+      const errorName = error instanceof Error ? error.name : "";
+      const cameraUnavailable =
+        /NotAllowedError|NotFoundError|NotReadableError|OverconstrainedError|AbortError|SecurityError/i.test(
+          errorName,
+        ) ||
+        /camera|getUserMedia|NotAllowed|NotFound|NotReadable|Overconstrained|Permission|video source|khung Camera/i.test(
+          message,
+        );
+      if (v3) {
+        onFail?.({
+          message,
+          cameraUnavailable,
+        });
+      } else {
+        toast.error(message);
+      }
+      if (cameraUnavailable) onCameraUnavailable?.();
     }
   }
+
+  React.useEffect(() => {
+    if (!autoStart || autoStartedRef.current || disabled) return;
+    autoStartedRef.current = true;
+    void handleStart();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- start once per mount
+  }, [autoStart, disabled]);
 
   const currentStep = steps[stepIndex];
   const busy =
@@ -827,6 +908,57 @@ export function FaceLivenessScanner({
     phase === "aligning_snapshot" ||
     phase === "uploading" ||
     phase === "verifying";
+
+  const instruction =
+    phase === "aligning_snapshot"
+      ? "Nhìn thẳng camera"
+      : currentStep?.instruction || liveStatus || "Thực hiện cử chỉ trước camera";
+  const stepTotal = steps.length || 1;
+  const stepNow =
+    phase === "aligning_snapshot" || phase === "uploading" || phase === "verifying"
+      ? stepTotal
+      : Math.min(stepIndex + 1, stepTotal);
+  const arcProgress =
+    phase === "uploading" || phase === "verifying" ? 100 : progress;
+
+  if (v3) {
+    return (
+      <div className={cn("flex flex-1 flex-col", className)}>
+        <h1 className="mt-6 text-[28px] font-extrabold leading-tight text-white">
+          {instruction}
+        </h1>
+        <p className="mt-1 text-[22px] font-medium text-[#94A3B8]">
+          {stepNow} / {stepTotal}
+        </p>
+        <div className="mt-10 flex flex-1 items-start justify-center">
+          <KycFaceCircle progress={arcProgress} tone="cyan">
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              className={cn(
+                "size-full object-cover scale-x-[-1]",
+                phase === "idle" ||
+                  phase === "starting" ||
+                  phase === "loading_model"
+                  ? "opacity-0"
+                  : "opacity-100",
+              )}
+            />
+            {(phase === "idle" ||
+              phase === "starting" ||
+              phase === "loading_model" ||
+              phase === "uploading" ||
+              phase === "verifying") && (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <Loader2 className="size-8 animate-spin text-[#2DD4EE]" />
+              </div>
+            )}
+          </KycFaceCircle>
+        </div>
+      </div>
+    );
+  }
 
   const frameRingClass =
     borderTone === "wrong"

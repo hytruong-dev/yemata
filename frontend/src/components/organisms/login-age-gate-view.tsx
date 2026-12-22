@@ -37,13 +37,13 @@ export function LoginAgeGateView() {
       requiresProfileSetup,
       requiresOnboarding,
     }) => {
-      const goKyc = needsOnboarding({
+      const goOnboarding = needsOnboarding({
         requiresOnboarding,
         requiresAgeVerification,
         requiresFaceKyc,
         requiresProfileSetup,
       });
-      router.push(goKyc ? "/kyc" : "/discover");
+      router.push(goOnboarding ? "/onboarding" : "/discover");
     },
   });
 

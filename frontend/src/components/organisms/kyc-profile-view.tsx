@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -14,20 +14,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
-import type { DrinkingCapacity, FaceMatchResult, FavDrink, StyleTag } from "@/lib/api/types";
-import {
-  KycBadge,
-  PrimaryGradientButton,
-  YemataLogo,
-} from "@/components/atoms";
+import type { DrinkingCapacity, FavDrink, StyleTag } from "@/lib/api/types";
+import { PrimaryGradientButton, YemataLogo } from "@/components/atoms";
 import {
   DrinkerProfileCard,
   type DrinkerProfileValues,
-  FaceLivenessScanner,
-  KycQrHandoffCard,
 } from "@/components/molecules";
 import { isAdult, isFutureBirthDate, UNDER_18_WARNING } from "@/lib/age";
 import { ApiError, authApi, profileApi } from "@/lib/api";
@@ -46,24 +38,12 @@ export function KycProfileView() {
     setSessionFromAuth,
     refreshProfile,
     requiresAgeVerification,
-    requiresFaceKyc,
     requiresProfileSetup,
     logout,
   } = useAuth();
-  const needsReverify = Boolean(user?.kycReverifyRequired) || requiresFaceKyc;
-  const [kycVerified, setKycVerified] = React.useState(
-    Boolean(user?.isKycVerified) && !needsReverify,
-  );
-  const [forceRescan, setForceRescan] = React.useState(false);
-  const [faceMatch, setFaceMatch] = React.useState<FaceMatchResult | null>(null);
-  const [showHandoffHint, setShowHandoffHint] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [leaving, setLeaving] = React.useState(false);
   const [leaveDialogOpen, setLeaveDialogOpen] = React.useState(false);
-  const [selfiePreview, setSelfiePreview] = React.useState<string | null>(null);
-  const [selfieUrl, setSelfieUrl] = React.useState<string | null>(null);
-  const [trustBonus, setTrustBonus] = React.useState(15);
-  const faceSectionRef = React.useRef<HTMLDivElement>(null);
   const profileRef = React.useRef<DrinkerProfileValues>({
     displayName: "",
     birthDate: "",
@@ -86,14 +66,6 @@ export function KycProfileView() {
     () => (profile?.styleTags ?? []) as StyleTag[],
     [profile?.styleTags],
   );
-
-  React.useEffect(() => {
-    if (user?.isKycVerified && !needsReverify) {
-      setKycVerified(true);
-    } else if (needsReverify) {
-      setKycVerified(false);
-    }
-  }, [user?.isKycVerified, needsReverify]);
 
   function handleBack() {
     if (requiresAgeVerification || requiresProfileSetup) {
@@ -192,9 +164,6 @@ export function KycProfileView() {
           requiresProfileSetup: profileSetup,
           skipProfileRefresh: true,
         });
-        if (ageResult.kycVerified || ageResult.user.isKycVerified) {
-          setKycVerified(true);
-        }
       } else {
         await profileApi.update({
           displayName,
@@ -205,21 +174,8 @@ export function KycProfileView() {
       }
 
       await refreshProfile().catch(() => undefined);
-
-      // Stay on /kyc until Face KYC done on this page (or soft-skip later via gate)
-      if (!kycVerified || forceRescan) {
-        toast.success(
-          "Đã lưu hồ sơ. Tiếp tục quét khuôn mặt để mở đủ tính năng nhé!",
-        );
-        faceSectionRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        });
-        return;
-      }
-
       toast.success("Đã lưu hồ sơ. Tiếp tục khám phá nhé!");
-      router.push("/lenden");
+      router.push("/discover");
     } catch (error) {
       toast.error(
         error instanceof ApiError
@@ -232,14 +188,6 @@ export function KycProfileView() {
       setSaving(false);
     }
   }
-
-  const progressValue = !requiresAgeVerification
-    ? kycVerified
-      ? 100
-      : 75
-    : kycVerified
-      ? 70
-      : 40;
 
   return (
     <div className="min-h-screen bg-[#050D1E] px-4 py-5 lg:px-10">
@@ -273,116 +221,9 @@ export function KycProfileView() {
           <div className="yemata-glass rounded-2xl px-4 py-3 text-xs leading-relaxed text-[#CBD5E1]">
             Nhập{" "}
             <span className="font-bold text-[#F8FAFC]">ngày sinh thật</span> để
-            mở xem giao diện. Quét khuôn mặt có thể làm ngay tại đây hoặc khi
-            bấm Lên Đèn / Quẹt lần đầu.
+            mở xem giao diện. Quét khuôn mặt sẽ được hỏi khi tính năng cần.
           </div>
         ) : null}
-
-        <div className="flex items-center gap-3">
-          <Progress
-            value={progressValue}
-            className="h-2.5 flex-1 bg-[#0F1D36]"
-          />
-          <span className="text-xs font-extrabold text-[#38BDF8]">
-            {progressValue}%
-          </span>
-        </div>
-
-        <div ref={faceSectionRef} className="scroll-mt-4">
-          {kycVerified && !forceRescan ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-950/25 px-4 py-3">
-              <div className="flex items-center gap-3">
-                <Avatar className="size-14 border-2 border-emerald-400/70">
-                  <AvatarImage
-                    src={selfiePreview || undefined}
-                    alt="Selfie KYC"
-                    className="object-cover"
-                  />
-                  <AvatarFallback className="bg-[#13223D] text-sm font-bold text-[#F8FAFC]">
-                    {(user?.displayName || "YM").slice(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex flex-col gap-1.5">
-                  <KycBadge
-                    label={
-                      faceMatch?.status === "matched" &&
-                      faceMatch.similarity != null
-                        ? `Khớp chủ tài khoản ${faceMatch.similarity}% ✓`
-                        : `KYC Đã xác thực ✓ (+${trustBonus} Trust)`
-                    }
-                    className="px-3 py-1 text-xs"
-                  />
-                  <p className="text-xs text-[#94A3B8]">
-                    {faceMatch?.status === "enrolled"
-                      ? "Đã lưu mẫu sinh trắc khuôn mặt gốc. Mọi lần quét sau sẽ đối chiếu 1:1."
-                      : "Đã xác thực khuôn mặt chủ tài khoản. Tiếp tục điền hồ sơ bên dưới."}
-                  </p>
-                </div>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setForceRescan(true)}
-                className="border-[#38BDF8]/40 bg-[#071633] text-xs text-[#38BDF8] hover:bg-[#0D2147]"
-              >
-                <RefreshCw className="size-3.5" />
-                Quét đối chiếu lại
-              </Button>
-            </div>
-          ) : (
-            <>
-              <FaceLivenessScanner
-                mode="authenticated"
-                onCameraUnavailable={() => setShowHandoffHint(true)}
-                onSuccess={async (result) => {
-                  setSelfieUrl(result.selfieUrl);
-                  setSelfiePreview(result.previewUrl);
-                  setTrustBonus(result.trustBonus ?? 15);
-                  setFaceMatch(result.faceMatch ?? null);
-                  setKycVerified(Boolean(result.kycVerified ?? true));
-                  setForceRescan(false);
-                  if (result.user) {
-                    setSessionFromAuth({
-                      user: result.user,
-                      requiresAgeVerification:
-                        result.requiresAgeVerification ??
-                        requiresAgeVerification,
-                      requiresFaceKyc: false,
-                      requiresProfileSetup: deriveRequiresProfileSetup(
-                        result.user,
-                        result.requiresProfileSetup,
-                      ),
-                      kycReverifyRequired: false,
-                      skipProfileRefresh: true,
-                    });
-                  }
-                }}
-              />
-              <div className="mt-3 space-y-2">
-                {showHandoffHint ? (
-                  <p className="rounded-xl border border-amber-500/35 bg-amber-950/25 px-3 py-2 text-xs text-amber-100">
-                    Máy này không mở được Camera — quét QR bằng điện thoại bên
-                    dưới.
-                  </p>
-                ) : (
-                  <p className="text-center text-[11px] text-[#64748B]">
-                    Có thể bỏ qua quét mặt tạm thời — sẽ được yêu cầu khi Lên Đèn
-                    / Quẹt / Chat.
-                  </p>
-                )}
-                <div className={showHandoffHint ? "block" : "hidden lg:block"}>
-                  <KycQrHandoffCard
-                    onVerified={() => {
-                      setKycVerified(true);
-                      setShowHandoffHint(false);
-                    }}
-                  />
-                </div>
-              </div>
-            </>
-          )}
-        </div>
 
         <DrinkerProfileCard
           initialDisplayName={initialDisplayName}

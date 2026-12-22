@@ -1,5 +1,6 @@
 export * from "./login-age-gate-view";
 export * from "./kyc-profile-view";
+export * from "./kyc-face-flow";
 export * from "./len-den-home-view";
 export * from "./geo-radar-panel";
 export * from "./discovery-swipe-view";

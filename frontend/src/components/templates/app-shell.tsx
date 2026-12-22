@@ -115,7 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href="/kyc"
               className="rounded-lg px-3 py-2 text-[#94A3B8] hover:bg-[#0F1D36] hover:text-[#F8FAFC]"
             >
-              Xác thực KYC (QR)
+              Xác minh khuôn mặt
             </Link>
             <Link
               href="/settings"

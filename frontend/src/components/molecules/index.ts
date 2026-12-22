@@ -4,6 +4,7 @@ export * from "./login-otp-step";
 export * from "./login-google-button";
 export * from "./kyc-qr-handoff-card";
 export * from "./face-liveness-scanner";
+export * from "./kyc-v3-shell";
 export * from "./tonight-checkin-dialog";
 export * from "./drinker-profile-card";
 export * from "./len-den-hero-card";
