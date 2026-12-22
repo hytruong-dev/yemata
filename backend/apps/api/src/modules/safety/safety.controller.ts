@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -33,6 +33,8 @@ import {
   ApiErrorResponseDto,
   CreateBlockResponseDto,
   CreateBlockSwaggerDto,
+  BlockedUserItemDto,
+  UnblockResponseDto,
   CreateReportResponseDto,
   CreateReportSwaggerDto,
   CreateReviewResponseDto,
@@ -149,5 +151,28 @@ export class SafetyController {
     @Body(new ZodValidationPipe(CreateBlockSchema)) dto: CreateBlockDto,
   ) {
     return this.safetyService.createBlock(user.sub, dto);
+  }
+
+  @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
+  @Get('safety/blocks')
+  @ApiOperation({ summary: 'Danh sách người đã chặn' })
+  @ApiOkResponse({ type: [BlockedUserItemDto], description: 'Danh sách người đã chặn' })
+  listBlocks(@CurrentUser() user: AuthUserPayload) {
+    return this.safetyService.listBlocks(user.sub);
+  }
+
+  @ApiBearerAuth()
+  @ApiCookieAuth('access_token')
+  @Delete('safety/blocks/:blockedUserId')
+  @ApiOperation({ summary: 'Bỏ chặn người dùng' })
+  @ApiParam({ name: 'blockedUserId', format: 'uuid' })
+  @ApiOkResponse({ type: UnblockResponseDto, description: 'Đã bỏ chặn' })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto, description: 'Không tìm thấy người đã chặn' })
+  unblockUser(
+    @CurrentUser() user: AuthUserPayload,
+    @Param('blockedUserId', new ParseUUIDPipe()) blockedUserId: string,
+  ) {
+    return this.safetyService.unblockUser(user.sub, blockedUserId);
   }
 }

@@ -9,8 +9,8 @@ import {
   LogOut,
   MessageCircle,
   Search,
+  Settings,
   ShieldCheck,
-  User,
   Users,
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
@@ -26,7 +26,7 @@ const NAV_ITEMS = [
   { href: "/tables", label: "Ghép bàn", icon: Users },
   { href: "/lenden", label: "Lên Đèn", icon: Lamp },
   { href: "/chat", label: "Tin nhắn", icon: MessageCircle },
-  { href: "/settings", label: "Cá nhân", icon: User },
+  { href: "/settings", label: "Cá nhân", icon: Settings },
 ];
 
 type AppChromeValue = {
@@ -101,6 +101,7 @@ function AppShellInner({
     pathname.startsWith("/match") ||
     pathname === "/safety" ||
     pathname.startsWith("/safety/") ||
+    pathname.startsWith("/settings/") ||
     hideChatNav;
 
   const unreadQuery = useQuery({
@@ -150,6 +151,7 @@ function AppShellInner({
                   (item.href === "/discover" && isDiscoverPath(pathname)) ||
                   (item.href === "/chat" && isChatPath(pathname)) ||
                   (item.href === "/tables" && pathname.startsWith("/tables")) ||
+                  (item.href === "/settings" && pathname.startsWith("/settings")) ||
                   pathname === item.href;
                 const showUnread = item.href === "/chat" && totalUnread > 0;
                 return (
@@ -285,10 +287,10 @@ function AppShellInner({
               href="/settings"
               className={cn(
                 "flex flex-col items-center gap-1 text-[11px] font-medium",
-                pathname === "/settings" ? "text-[#2DD4EE]" : "text-[#94A3B8]",
+                pathname.startsWith("/settings") ? "text-[#2DD4EE]" : "text-[#94A3B8]",
               )}
             >
-              <User className="size-5" />
+              <Settings className="size-5" />
               <span>Cá nhân</span>
             </Link>
           </nav>

@@ -56,7 +56,7 @@ export class UpdateProfileSwaggerDto {
     enum: FAV_FOODS,
     isArray: true,
     maxItems: 5,
-    example: ['seafood_snails', 'bbq'],
+    example: ['hotpot', 'bbq', 'seafood'],
   })
   favFoods?: string[];
 
@@ -106,7 +106,7 @@ export class UserProfileResponseDto {
   @ApiProperty({ type: [String], example: ['craft_beer', 'cocktail'] })
   favDrinks!: string[];
 
-  @ApiProperty({ type: [String], example: ['seafood_snails', 'bbq'] })
+  @ApiProperty({ type: [String], example: ['hotpot', 'bbq', 'seafood'] })
   favFoods!: string[];
 
   @ApiProperty({ type: [String], example: ['no_pressure', 'good_listener'] })
@@ -1306,6 +1306,27 @@ export class CreateBlockResponseDto {
   message!: string;
 }
 
+export class BlockedUserItemDto {
+  @ApiProperty({ format: 'uuid' })
+  blockedUserId!: string;
+
+  @ApiProperty({ example: 'Minh Đức' })
+  displayName!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: 'https://cdn.yemata.vn/avatars/1.jpg' })
+  avatarUrl!: string | null;
+}
+
+export class UnblockResponseDto {
+  @ApiProperty({ example: true })
+  unblocked!: boolean;
+
+  @ApiProperty({ format: 'uuid' })
+  blockedUserId!: string;
+
+  @ApiProperty({ example: 'Đã bỏ chặn người này.' })
+  message!: string;
+}
 
 // ============================================================================
 // 9. MEDIA UPLOAD, UNREAD CHAT & INCOMING INVITES

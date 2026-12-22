@@ -27,6 +27,9 @@ export const FAV_FOODS = [
   'hotpot',
   'light_snacks',
   'cold_cuts_cheese',
+  'snails',
+  'seafood',
+  'vegetarian',
 ] as const;
 export type FavFood = (typeof FAV_FOODS)[number];
 

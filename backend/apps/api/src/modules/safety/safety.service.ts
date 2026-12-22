@@ -414,6 +414,50 @@ export class SafetyService {
     };
   }
 
+  async listBlocks(blockerId: string) {
+    const res = await this.db.query<{
+      blocked_user_id: string;
+      display_name: string;
+      avatar_url: string | null;
+    }>(
+      `SELECT b.blocked_id AS blocked_user_id, u.display_name, u.avatar_url
+       FROM blocks b
+       INNER JOIN users u ON u.id = b.blocked_id
+       WHERE b.blocker_id = $1
+       ORDER BY b.created_at DESC`,
+      [blockerId],
+    );
+
+    return res.rows.map((row) => ({
+      blockedUserId: row.blocked_user_id,
+      displayName: row.display_name,
+      avatarUrl: row.avatar_url,
+    }));
+  }
+
+  async unblockUser(blockerId: string, blockedUserId: string) {
+    const deleted = await this.db.query<{ blocked_id: string }>(
+      `DELETE FROM blocks
+       WHERE blocker_id = $1 AND blocked_id = $2
+       RETURNING blocked_id`,
+      [blockerId, blockedUserId],
+    );
+
+    if (!deleted.rows[0]) {
+      throw new NotFoundException({
+        code: YEMATA_ERROR_CODES.PROFILE_NOT_FOUND,
+        message: 'Không tìm thấy người đã chặn.',
+        detail: `Block ${blockerId} -> ${blockedUserId} does not exist.`,
+      });
+    }
+
+    return {
+      unblocked: true,
+      blockedUserId,
+      message: 'Đã bỏ chặn người này.',
+    };
+  }
+
   /**
    * Emergency Report + Instant Block/Unmatch (FR-09 BR-09.1 & Risk Matrix #1).
    */

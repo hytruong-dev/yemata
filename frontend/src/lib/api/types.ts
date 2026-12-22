@@ -13,6 +13,15 @@ export type DrinkingCapacity =
   | "beginner"
   | "moderate"
   | "veteran";
+export type FavFood =
+  | "seafood_snails"
+  | "bbq"
+  | "hotpot"
+  | "light_snacks"
+  | "cold_cuts_cheese"
+  | "snails"
+  | "seafood"
+  | "vegetarian";
 export type FavDrink =
   | "bia_hoi"
   | "craft_beer"

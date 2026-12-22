@@ -52,4 +52,24 @@ export const safetyApi = {
       },
     );
   },
+
+  listBlocks() {
+    return apiFetch<
+      Array<{
+        blockedUserId: string;
+        displayName: string;
+        avatarUrl: string | null;
+      }>
+    >("/safety/blocks");
+  },
+
+  unblockUser(blockedUserId: string) {
+    return apiFetch<{
+      unblocked: boolean;
+      blockedUserId: string;
+      message: string;
+    }>(`/safety/blocks/${blockedUserId}`, {
+      method: "DELETE",
+    });
+  },
 };
