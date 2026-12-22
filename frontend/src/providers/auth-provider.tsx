@@ -19,9 +19,7 @@ import {
   deriveRequiresProfileSetup,
   needsOnboarding,
 } from "@/lib/auth/needs-onboarding";
-import { faceKycMessage } from "@/lib/kyc-messages";
 import { connectSocket, disconnectSocket } from "@/lib/socket";
-import { toast } from "sonner";
 
 type AuthStatus = "loading" | "anonymous" | "authenticated";
 
@@ -29,14 +27,14 @@ type AuthContextValue = {
   status: AuthStatus;
   user: AuthUser | null;
   profile: UserProfile | null;
-  /** Hard redirect to /kyc — birth date 18+ only (Hybrid Layer 1). */
+  /** Hard redirect to /onboarding — birth date 18+ only (Hybrid Layer 1). */
   requiresAgeVerification: boolean;
   /**
    * Soft Face KYC flag: !isKycVerified || kycReverifyRequired.
-   * Interactive actions also open FaceKyc modal; routing may send to /kyc.
+   * Interactive actions open the full-screen Face KYC gate.
    */
   requiresFaceKyc: boolean;
-  /** Incomplete Hồ sơ Thần Cồn — hard redirect to /kyc. */
+  /** Incomplete Hồ sơ Thần Cồn — hard redirect to /onboarding. */
   requiresProfileSetup: boolean;
   kycReverifyRequired: boolean;
   kycReverifyReason: KycReverifyReason | null;
@@ -87,7 +85,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [kycReverifyRequired, setKycReverifyRequired] = React.useState(false);
   const [kycReverifyReason, setKycReverifyReason] =
     React.useState<KycReverifyReason | null>(null);
-  const lastReverifyToastKeyRef = React.useRef<string | null>(null);
 
   const refreshProfile = React.useCallback(async () => {
     const me = await profileApi.me();
@@ -325,47 +322,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const onboardingNeeded = needsOnboarding({
       requiresAgeVerification,
-      requiresFaceKyc,
       requiresProfileSetup,
     });
 
     if (
       status === "authenticated" &&
       onboardingNeeded &&
-      pathname !== "/kyc" &&
+      pathname !== "/onboarding" &&
       !isKycHandoff
     ) {
-      if (requiresFaceKyc || kycReverifyRequired) {
-        const toastKey = `${user?.id ?? "anon"}:${kycReverifyReason ?? "face"}`;
-        if (lastReverifyToastKeyRef.current !== toastKey) {
-          lastReverifyToastKeyRef.current = toastKey;
-          toast.info(
-            faceKycMessage({
-              reverify: kycReverifyRequired || Boolean(kycReverifyReason),
-              reason: kycReverifyReason,
-            }),
-          );
-        }
-      }
-      router.replace("/kyc");
+      router.replace("/onboarding");
       return;
     }
 
     if (
       status === "authenticated" &&
       !onboardingNeeded &&
-      pathname === "/login"
+      (pathname === "/login" || pathname === "/onboarding")
     ) {
       router.replace("/discover");
     }
   }, [
     status,
     requiresAgeVerification,
-    requiresFaceKyc,
     requiresProfileSetup,
-    kycReverifyRequired,
-    kycReverifyReason,
-    user?.id,
     pathname,
     router,
   ]);

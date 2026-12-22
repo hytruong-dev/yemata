@@ -1,18 +1,18 @@
 "use client";
 
 import { Suspense } from "react";
-import { MatchMidpointView } from "@/components/organisms";
+import { ChooseVenueView } from "@/components/organisms";
 import { AppShell } from "@/components/templates";
 
 export default function MatchPage() {
   return (
-    <AppShell>
+    <AppShell hideNav>
       <Suspense
         fallback={
-          <div className="p-6 text-sm text-[#94A3B8]">Đang tải match...</div>
+          <div className="p-6 text-sm text-[#94A3B8]">Đang tải quán...</div>
         }
       >
-        <MatchMidpointView />
+        <ChooseVenueView />
       </Suspense>
     </AppShell>
   );

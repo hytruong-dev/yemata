@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Phone, Plus, Send, Smile, Video } from "lucide-react";
+import { ArrowLeft, Heart, Phone, Plus, Send, Smile, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -23,10 +23,13 @@ import {
   ApiError,
   chatApi,
   matchesApi,
+  swipesApi,
   type ChatMessage,
   type MatchListItem,
 } from "@/lib/api";
 import { isFaceKycGateError } from "@/lib/kyc-messages";
+import { readMatchResult } from "@/lib/match-storage";
+import { ConnectMatchView } from "@/components/organisms/connect-match-view";
 import {
   bindSocketEvents,
   joinRoom,
@@ -51,10 +54,14 @@ function formatTime(iso: string) {
 export function ChatVietQrView() {
   const { ensureFaceKyc } = useFaceKycGate();
   const searchParams = useSearchParams();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const connected = searchParams.get("connected") === "1";
+  const queryMatchId = searchParams.get("matchId") || "";
+  const storedMatch = React.useMemo(() => readMatchResult(), []);
   const [selectedMatchId, setSelectedMatchId] = React.useState(
-    searchParams.get("matchId") || "",
+    queryMatchId,
   );
   const [draft, setDraft] = React.useState("");
   const [billQrUrl, setBillQrUrl] = React.useState<string | null>(null);
@@ -65,6 +72,11 @@ export function ChatVietQrView() {
   const matchesQuery = useQuery({
     queryKey: ["matches"],
     queryFn: () => matchesApi.list(),
+  });
+
+  const incomingQuery = useQuery({
+    queryKey: ["swipes", "incoming"],
+    queryFn: () => swipesApi.incoming(),
   });
 
   const matches = matchesQuery.data ?? [];
@@ -225,6 +237,56 @@ export function ChatVietQrView() {
     : "Chưa chốt quán";
 
   const messages = messagesQuery.data ?? [];
+  const inviteCount = incomingQuery.data?.totalCount ?? incomingQuery.data?.invites.length ?? 0;
+  const showConnect =
+    Boolean(queryMatchId || selectedMatchId) &&
+    (connected ||
+      (Boolean(queryMatchId) &&
+        messagesQuery.isSuccess &&
+        messages.length === 0 &&
+        !activeMatch?.venue));
+
+  if (showConnect) {
+    const connectId = queryMatchId || selectedMatchId || storedMatch?.matchId || "";
+    return (
+      <ConnectMatchView
+        matchId={connectId}
+        partnerName={
+          activeMatch?.partner?.displayName ||
+          storedMatch?.partnerName ||
+          "Đối phương"
+        }
+        partnerAvatar={activeMatch?.partner?.avatarUrl}
+        onSent={() => {
+          if (connectId) router.replace(`/chat?matchId=${connectId}`);
+        }}
+      />
+    );
+  }
+
+  const invitesRow = (
+    <Link
+      href="/invites"
+      className="mx-auto mb-3 flex w-full max-w-[430px] items-center justify-between rounded-2xl border border-white/10 bg-[#0B1628] px-4 py-3 text-white lg:max-w-none"
+    >
+      <span className="flex items-center gap-3">
+        <span className="flex size-10 items-center justify-center rounded-full bg-[#2DD4EE]/15 text-[#2DD4EE]">
+          <Heart className="size-5" />
+        </span>
+        <span>
+          <span className="block text-[15px] font-bold">Lời mời</span>
+          <span className="block text-[12px] text-[#94A3B8]">
+            {inviteCount > 0 ? `${inviteCount} lời mời đang chờ` : "Xem lời mời đã nhận"}
+          </span>
+        </span>
+      </span>
+      {inviteCount > 0 ? (
+        <span className="min-w-5 rounded-full bg-[#2DD4EE] px-1.5 text-center text-[10px] font-bold text-black">
+          {inviteCount > 99 ? "99+" : inviteCount}
+        </span>
+      ) : null}
+    </Link>
+  );
 
   const billPanel = (
     <div className="flex flex-col gap-4">
@@ -477,6 +539,7 @@ export function ChatVietQrView() {
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-4 lg:px-6 lg:py-6">
+      {invitesRow}
       <Tabs defaultValue="chat" className="lg:hidden">
         <TabsList className="mb-3 grid w-full grid-cols-2 border border-[#1E3A6E] bg-[#0C1A36]">
           <TabsTrigger value="chat">Chat & Chốt Kèo</TabsTrigger>

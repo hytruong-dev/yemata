@@ -417,6 +417,9 @@ export interface GroupTableListItem {
   lat: number;
   lng: number;
   distanceMeters?: number | null;
+  distanceLabel?: string | null;
+  expiresAt?: string | null;
+  createdAt?: string | null;
   status: string;
 }
 

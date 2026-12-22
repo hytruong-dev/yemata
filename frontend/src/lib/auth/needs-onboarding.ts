@@ -4,19 +4,19 @@ export const OTP_PLACEHOLDER_NAME_RE = /^Yemata_\d{4}$/i;
 /** BE temporary birth date before Age Gate. */
 export const PLACEHOLDER_BIRTH_DATE = "2099-01-01";
 
+/**
+ * Hard routing gate: age + Thần Cồn profile only.
+ * Face KYC is a soft feature gate (Để sau được) — BE `requiresOnboarding`
+ * currently ORs Face KYC, so FE ignores that composite flag.
+ */
 export function needsOnboarding(flags: {
   requiresOnboarding?: boolean;
   requiresAgeVerification?: boolean;
   requiresFaceKyc?: boolean;
   requiresProfileSetup?: boolean;
 }) {
-  if (typeof flags.requiresOnboarding === "boolean") {
-    return flags.requiresOnboarding;
-  }
   return Boolean(
-    flags.requiresAgeVerification ||
-      flags.requiresFaceKyc ||
-      flags.requiresProfileSetup,
+    flags.requiresAgeVerification || flags.requiresProfileSetup,
   );
 }
 
