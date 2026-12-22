@@ -24,7 +24,7 @@ import {
 } from "@/lib/api";
 import { getCurrentPosition } from "@/lib/geo";
 import { isFaceKycGateError } from "@/lib/kyc-messages";
-import { readMatchResult } from "@/components/organisms/discovery-swipe-view";
+import { readMatchResult } from "@/lib/match-storage";
 import { useAuth } from "@/providers/auth-provider";
 import { useFaceKycGate } from "@/providers/face-kyc-gate-provider";
 
