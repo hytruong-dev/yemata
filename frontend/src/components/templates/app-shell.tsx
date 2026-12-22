@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Lamp,
@@ -77,6 +77,7 @@ function AppShellInner({
   hideNav: boolean;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const { logout, user, status } = useAuth();
@@ -200,7 +201,13 @@ function AppShellInner({
             <Switch
               checked={lenDenActive}
               disabled={live.upsert.isPending || live.end.isPending}
-              onCheckedChange={(next) => void live.toggle(next)}
+              onCheckedChange={(next) => {
+                if (next) {
+                  router.push("/lenden");
+                  return;
+                }
+                void live.end.mutateAsync();
+              }}
               aria-label="Bật tắt Lên Đèn"
             />
           </div>

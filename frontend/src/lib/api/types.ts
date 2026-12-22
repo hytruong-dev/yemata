@@ -271,6 +271,7 @@ export interface LiveSession {
   searchRadiusMeters: number;
   radarLocation?: Coordinates | null;
   expiresAt?: string | null;
+  createdAt?: string | null;
   remainingSeconds?: number | null;
   isVerifiedTonight?: boolean;
   tonightVerifiedAt?: string | null;
